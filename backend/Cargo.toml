@@ -37,4 +37,4 @@ tokio-rustls = { version = "0.26", default-features = false, features = ["ring",
 webpki-roots = "1"
 x509-parser = "0.18"
 hickory-resolver = "0.26"
-surge-ping = "0.8"
+surge-ping = "0.9"
