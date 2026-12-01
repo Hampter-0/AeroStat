@@ -2,7 +2,6 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::Json;
 use chrono::{DateTime, Utc};
-use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use webauthn_rs::prelude::{
@@ -331,7 +330,7 @@ pub async fn start_login(State(state): State<AppState>) -> Result<Json<LoginChal
         .start_discoverable_authentication()
         .map_err(|e| ApiError::BadRequest(format!("Could not start signing in: {e}")))?;
     let mut bytes = [0u8; 16];
-    rand::thread_rng().fill_bytes(&mut bytes);
+    rand::fill(&mut bytes[..]);
     let challenge_id = hex::encode(bytes);
     passkeys::save_state(&state.redis, &login_key(&challenge_id), &authentication).await?;
     Ok(Json(LoginChallenge {

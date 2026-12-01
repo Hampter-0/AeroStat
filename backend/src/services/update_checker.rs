@@ -7,9 +7,10 @@ use tokio::sync::RwLock;
 
 const REPOSITORY: &str = "Hampter-0/AeroStat";
 const INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
-/// A manual check within this many seconds of the last one reuses its result,
-/// so clicking the button can't run into GitHub's rate limit.
-const MIN_SECONDS_BETWEEN_CHECKS: i64 = 30;
+/// GitHub allows 60 anonymous requests an hour per IP, and also counts a
+/// 304 Not Modified then. A button click within a minute of the last check
+/// quietly reuses that result, so clicking never runs into the limit.
+const REUSE_SECONDS: i64 = 60;
 const USER_AGENT: &str = concat!(
     "AeroStat/",
     env!("CARGO_PKG_VERSION"),
@@ -38,6 +39,9 @@ pub struct UpdateState {
     pub releases: Vec<ReleaseInfo>,
     pub checked_at: Option<DateTime<Utc>>,
     pub error: Option<String>,
+    /// GitHub's ETag for the release list, so an unchanged list comes back as
+    /// a small 304 Not Modified.
+    etag: Option<String>,
 }
 
 pub type UpdateCache = Arc<RwLock<UpdateState>>;
@@ -102,28 +106,31 @@ async fn mail_new_version(cache: &UpdateCache, db: &sqlx::PgPool) {
     );
 }
 
-/// Checks now, unless the last check was less than half a minute ago.
-/// Returns how many seconds to wait when it didn't check, or None when it did.
-pub async fn check_now(cache: &UpdateCache) -> Option<i64> {
-    let since = cache
+/// The "Check for updates" button. It never refuses; right after another
+/// check it returns that result instead of asking GitHub again.
+pub async fn check_now(cache: &UpdateCache) {
+    let recent = cache
         .read()
         .await
         .checked_at
-        .map(|at| (Utc::now() - at).num_seconds());
-    if let Some(seconds) = since.filter(|seconds| *seconds < MIN_SECONDS_BETWEEN_CHECKS) {
-        return Some((MIN_SECONDS_BETWEEN_CHECKS - seconds).max(1));
+        .is_some_and(|at| (Utc::now() - at).num_seconds() < REUSE_SECONDS);
+    if !recent {
+        check(cache).await;
     }
-    check(cache).await;
-    None
 }
 
 async fn check(cache: &UpdateCache) {
-    let result = fetch_releases().await;
+    let etag = cache.read().await.etag.clone();
+    let result = fetch_releases(etag).await;
     let mut state = cache.write().await;
     state.checked_at = Some(Utc::now());
     match result {
-        Ok(releases) => {
+        Ok(Fetched::Unchanged) => {
             state.error = None;
+        }
+        Ok(Fetched::Releases { releases, etag }) => {
+            state.error = None;
+            state.etag = etag;
             // The highest version, not the most recently published one, in
             // case an older line gets a patch release later.
             let newest = releases
@@ -147,28 +154,50 @@ async fn check(cache: &UpdateCache) {
     }
 }
 
-async fn fetch_releases() -> anyhow::Result<Vec<ReleaseInfo>> {
+enum Fetched {
+    Unchanged,
+    Releases {
+        releases: Vec<ReleaseInfo>,
+        etag: Option<String>,
+    },
+}
+
+async fn fetch_releases(etag: Option<String>) -> anyhow::Result<Fetched> {
     let client = reqwest::Client::builder()
         .user_agent(USER_AGENT)
         .timeout(Duration::from_secs(15))
         .build()?;
-    let response = client
+    let mut request = client
         .get(format!(
             "https://api.github.com/repos/{REPOSITORY}/releases?per_page=15"
         ))
-        .header("accept", "application/vnd.github+json")
-        .send()
-        .await?;
-    let releases: Vec<GithubRelease> = response.error_for_status()?.json().await?;
-    Ok(releases
-        .into_iter()
-        .filter(|release| !release.draft && !release.prerelease)
-        .map(|release| ReleaseInfo {
-            version: release.tag_name.trim_start_matches('v').to_string(),
-            url: release.html_url,
-            published_at: release.published_at,
-        })
-        .collect())
+        .header("accept", "application/vnd.github+json");
+    if let Some(etag) = etag {
+        request = request.header("if-none-match", etag);
+    }
+    let response = request.send().await?;
+    if response.status() == reqwest::StatusCode::NOT_MODIFIED {
+        return Ok(Fetched::Unchanged);
+    }
+    let response = response.error_for_status()?;
+    let etag = response
+        .headers()
+        .get("etag")
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_string);
+    let releases: Vec<GithubRelease> = response.json().await?;
+    Ok(Fetched::Releases {
+        releases: releases
+            .into_iter()
+            .filter(|release| !release.draft && !release.prerelease)
+            .map(|release| ReleaseInfo {
+                version: release.tag_name.trim_start_matches('v').to_string(),
+                url: release.html_url,
+                published_at: release.published_at,
+            })
+            .collect(),
+        etag,
+    })
 }
 
 fn parse_version(text: &str) -> Option<(u64, u64, u64)> {

@@ -5,9 +5,8 @@ use std::sync::OnceLock;
 
 use aes_gcm::aead::{Aead, KeyInit};
 use aes_gcm::{Aes256Gcm, Nonce};
-use rand::{Rng, RngCore};
 use sha2::{Digest, Sha256};
-use totp_rs::{Algorithm, Secret, TOTP};
+use totp_rs::{Algorithm, Builder, Secret, Totp};
 
 /// Each code is valid for 30 seconds; one step either side is accepted for clock drift.
 const STEP_SECONDS: u64 = 30;
@@ -43,7 +42,7 @@ pub fn decrypt(text: &str) -> anyhow::Result<Vec<u8>> {
 
 fn seal(cipher: &Aes256Gcm, plain: &[u8]) -> anyhow::Result<String> {
     let mut nonce = [0u8; 12];
-    rand::thread_rng().fill_bytes(&mut nonce);
+    rand::fill(&mut nonce[..]);
     let sealed = cipher
         .encrypt(&Nonce::from(nonce), plain)
         .map_err(|_| anyhow::anyhow!("could not encrypt"))?;
@@ -66,11 +65,7 @@ fn open(cipher: &Aes256Gcm, text: &str) -> anyhow::Result<Vec<u8>> {
 }
 
 pub fn new_secret() -> Vec<u8> {
-    Secret::generate_secret().to_bytes().unwrap_or_else(|_| {
-        let mut bytes = vec![0u8; 20];
-        rand::thread_rng().fill_bytes(&mut bytes);
-        bytes
-    })
+    Secret::generate().as_bytes().to_vec()
 }
 
 /// The issuer and account name can't contain ':' in an otpauth link.
@@ -78,22 +73,22 @@ fn label(text: &str) -> String {
     text.replace(':', " ")
 }
 
-pub fn totp(secret: Vec<u8>, issuer: &str, account: &str) -> anyhow::Result<TOTP> {
-    TOTP::new(
-        Algorithm::SHA1,
-        6,
-        1,
-        STEP_SECONDS,
-        secret,
-        Some(label(issuer)),
-        label(account),
-    )
-    .map_err(|e| anyhow::anyhow!("{e:?}"))
+pub fn totp(secret: Vec<u8>, issuer: &str, account: &str) -> anyhow::Result<Totp> {
+    Builder::new()
+        .with_algorithm(Algorithm::SHA1)
+        .with_digits(6)
+        .with_skew(1)
+        .with_step_duration(STEP_SECONDS)
+        .with_secret(secret)
+        .with_issuer(Some(label(issuer)))
+        .with_account_name(label(account))
+        .build()
+        .map_err(|e| anyhow::anyhow!("{e:?}"))
 }
 
 /// Returns the time step the code belongs to, if it is right and newer than
 /// the last one used. Comparing in constant time keeps timing from leaking it.
-pub fn check_app_code(totp: &TOTP, code: &str, last_step: Option<i64>) -> Option<i64> {
+pub fn check_app_code(totp: &Totp, code: &str, last_step: Option<i64>) -> Option<i64> {
     let code = code.trim().replace(' ', "");
     if code.len() != 6 || !code.chars().all(|c| c.is_ascii_digit()) {
         return None;
@@ -102,7 +97,7 @@ pub fn check_app_code(totp: &TOTP, code: &str, last_step: Option<i64>) -> Option
     let current = now / STEP_SECONDS;
     let mut matched = None;
     for step in [current - 1, current, current + 1] {
-        let expected = totp.generate(step * STEP_SECONDS);
+        let expected = totp.generate(step * STEP_SECONDS).to_string();
         if constant_eq(expected.as_bytes(), code.as_bytes()) {
             matched = Some(step as i64);
         }
@@ -129,7 +124,7 @@ fn constant_eq(a: &[u8], b: &[u8]) -> bool {
 
 /// Six digits for a code sent by email.
 pub fn new_email_code() -> String {
-    format!("{:06}", rand::thread_rng().gen_range(0..1_000_000))
+    format!("{:06}", rand::random_range(0..1_000_000))
 }
 
 pub fn hash_code(code: &str) -> String {
@@ -147,11 +142,10 @@ pub fn codes_match(code: &str, hash: &str) -> bool {
 
 /// Ten codes like "k7m2p-x9qrt-4vbn" with their hashes; only the hashes are stored.
 pub fn new_recovery_codes() -> Vec<(String, String)> {
-    let mut rng = rand::thread_rng();
     (0..RECOVERY_CODE_COUNT)
         .map(|_| {
             let chars: String = (0..15)
-                .map(|_| RECOVERY_ALPHABET[rng.gen_range(0..RECOVERY_ALPHABET.len())] as char)
+                .map(|_| RECOVERY_ALPHABET[rand::random_range(0..RECOVERY_ALPHABET.len())] as char)
                 .collect();
             let code = format!("{}-{}-{}", &chars[0..5], &chars[5..10], &chars[10..15]);
             let hash = hash_code(&code);
@@ -193,6 +187,52 @@ mod tests {
     fn refuses_another_key() {
         let other = Aes256Gcm::new_from_slice(&[8u8; 32]).unwrap();
         assert!(open(&other, STORED).is_err());
+    }
+
+    // The RFC 6238 test secret. Authenticator apps set up before a library
+    // update must keep producing codes that match, so these must never change.
+    fn test_totp() -> Totp {
+        totp(b"12345678901234567890".to_vec(), "AeroStat", "alex").unwrap()
+    }
+
+    #[test]
+    fn app_codes_match_the_standard() {
+        let totp = test_totp();
+        assert_eq!(totp.generate(59).to_string(), "287082");
+        assert_eq!(totp.generate(1111111109).to_string(), "081804");
+        assert_eq!(totp.generate(1234567890).to_string(), "005924");
+        assert_eq!(totp.generate(2000000000).to_string(), "279037");
+    }
+
+    #[test]
+    fn setup_link_stays_the_same() {
+        assert_eq!(
+            test_totp().to_url().unwrap(),
+            "otpauth://totp/AeroStat:alex?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=AeroStat"
+        );
+    }
+
+    #[test]
+    fn accepts_the_current_code_once() {
+        let totp = test_totp();
+        let now = chrono::Utc::now().timestamp() as u64;
+        let code = totp.generate(now).to_string();
+        let step = check_app_code(&totp, &code, None).expect("current code is accepted");
+        assert!(check_app_code(&totp, &code, Some(step)).is_none());
+        assert!(check_app_code(&totp, "12345", None).is_none());
+    }
+
+    #[test]
+    fn makes_codes_of_the_right_shape() {
+        assert_eq!(new_email_code().len(), 6);
+        assert!(new_email_code().chars().all(|c| c.is_ascii_digit()));
+        let codes = new_recovery_codes();
+        assert_eq!(codes.len(), RECOVERY_CODE_COUNT);
+        for (code, hash) in codes {
+            assert!(looks_like_recovery_code(&code));
+            assert!(codes_match(&code, &hash));
+        }
+        assert_eq!(new_secret().len(), 20);
     }
 
     #[test]

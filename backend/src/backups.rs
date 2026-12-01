@@ -7,7 +7,6 @@ use std::process::Stdio;
 use std::sync::OnceLock;
 
 use chrono::{DateTime, Utc};
-use rand::Rng;
 use serde::{Deserialize, Serialize};
 use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
@@ -241,7 +240,7 @@ pub async fn create(
     })?;
 
     let now = Utc::now();
-    let suffix: u16 = rand::thread_rng().gen_range(0x1000..=0xffff);
+    let suffix: u16 = rand::random_range(0x1000..=0xffff);
     let id = format!(
         "aerostat-{}-{}-{:x}",
         now.format("%Y%m%d-%H%M%S"),
@@ -340,7 +339,7 @@ where
     tokio::fs::create_dir_all(&config.dir).await?;
 
     let now = Utc::now();
-    let suffix: u16 = rand::thread_rng().gen_range(0x1000..=0xffff);
+    let suffix: u16 = rand::random_range(0x1000..=0xffff);
     let id = format!(
         "aerostat-{}-{}-{:x}",
         now.format("%Y%m%d-%H%M%S"),

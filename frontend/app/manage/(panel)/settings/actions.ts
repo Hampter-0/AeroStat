@@ -94,7 +94,6 @@ interface CheckResult {
   latest: string | null
   update_available: boolean
   check_error: string | null
-  wait_seconds?: number | null
 }
 
 export async function checkForUpdates(): Promise<FormState> {
@@ -105,12 +104,6 @@ export async function checkForUpdates(): Promise<FormState> {
     return { error: errorMessage(error), success: null }
   }
   revalidatePath('/manage', 'layout')
-  if (typeof result.wait_seconds === 'number') {
-    return {
-      error: 'Checked less than 30 seconds ago. Try again in ' + result.wait_seconds + ' seconds.',
-      success: null,
-    }
-  }
   if (result.check_error) {
     return { error: result.check_error, success: null }
   }

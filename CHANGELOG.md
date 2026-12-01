@@ -4,6 +4,13 @@ What changed in each release. The GitHub release for a version shows its section
 
 Add a section per release, newest first, with the version as the heading (`## 1.2.3`). Use `###` headings inside it, for example New, Fixes and Changes.
 
+## 0.32.4
+
+### Changes
+
+- **Check for updates** no longer makes you wait: click it as often as you like. Right after a check it shows that result again instead of asking GitHub, so it never runs into GitHub's limit.
+- Updated more libraries to their newest major versions: authenticator app codes (totp-rs 6), random numbers for tokens and codes (rand 0.10), ping checks (surge-ping 0.9), request logging (tower-http 0.7) and TypeScript 6. Existing authenticator apps keep working; tests check that the codes match the standard.
+
 ## 0.32.3
 
 ### Changes
