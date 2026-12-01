@@ -152,10 +152,18 @@ pub async fn run(db: &PgPool) -> anyhow::Result<()> {
             .bind(service.usual_ms.or(service.limit_ms))
             .execute(db)
             .await?;
+        sqlx::query("INSERT INTO slow_periods (service_id, started_at) VALUES ($1, now())")
+            .bind(&service.id)
+            .execute(db)
+            .await?;
     }
     let cleared: Vec<String> = normal.iter().chain(quiet.iter()).cloned().collect();
     if !cleared.is_empty() {
         sqlx::query("UPDATE services SET slow_since = NULL, slow_ms = NULL, slow_usual_ms = NULL WHERE id = ANY($1)")
+            .bind(&cleared)
+            .execute(db)
+            .await?;
+        sqlx::query("UPDATE slow_periods SET ended_at = now() WHERE ended_at IS NULL AND service_id = ANY($1)")
             .bind(&cleared)
             .execute(db)
             .await?;

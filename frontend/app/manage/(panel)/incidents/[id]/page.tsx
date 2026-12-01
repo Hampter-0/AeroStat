@@ -1,6 +1,5 @@
-import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
-import { ChevronLeft, ExternalLink } from '@/components/icons'
+import { ExternalLink } from '@/components/icons'
 import DeleteForm from '@/components/manage/DeleteForm'
 import IncidentForm from '@/components/manage/incidents/IncidentForm'
 import PostUpdateForm from '@/components/manage/updates/PostUpdateForm'
@@ -13,6 +12,7 @@ import { can, requireUser } from '@/lib/manage'
 import { deleteIncident, deleteUpdate, editUpdate, postUpdate } from '../actions'
 import PageHeader from '@/components/manage/PageHeader'
 import StateBadge from '@/components/StateBadge'
+import BackLink from '@/components/BackLink'
 
 export const metadata = {
   title: 'Incident',
@@ -40,9 +40,7 @@ export default async function ManageIncidentPage({ params }: { params: Promise<{
 
   return (
     <div className="manage-page">
-      <Link href="/manage/incidents" className="back-button">
-        <ChevronLeft /> Incidents
-      </Link>
+      <BackLink href="/manage/incidents" label="Incidents" />
 
       <PageHeader
         badge={<StateBadge tone={incidentTone(incident.status, incident.severity)}>{formatStatus(incident.status)}</StateBadge>}

@@ -195,7 +195,8 @@
 }
 
 .help-more a {
-    color: var(--link);
+    color: var(--text);
+    font-weight: 600;
 }
 
 .restore-warning {

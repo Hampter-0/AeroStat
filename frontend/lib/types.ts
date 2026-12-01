@@ -42,6 +42,7 @@ export interface DayHistory {
   downtime_minutes: number
   uptime_percent?: number | null
   avg_response_time_ms?: number | null
+  slow_minutes?: number
   events: DayEvent[]
 }
 
@@ -87,6 +88,7 @@ export interface StatusUpdate {
   status: string
   message: string
   created_at: string
+  services?: string[]
 }
 
 export interface IncidentDetail extends Incident {

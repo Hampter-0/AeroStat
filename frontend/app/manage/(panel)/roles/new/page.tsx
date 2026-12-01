@@ -1,10 +1,9 @@
-import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { ChevronLeft } from '@/components/icons'
 import RoleForm from '@/components/manage/roles/RoleForm'
 import { can, manageFetch, requireUser } from '@/lib/manage'
 import type { PermissionGroup, Role } from '@/lib/permissions'
 import PageHeader from '@/components/manage/PageHeader'
+import BackLink from '@/components/BackLink'
 
 export const metadata = {
   title: 'Create role',
@@ -25,9 +24,7 @@ export default async function NewRolePage() {
 
   return (
     <div className="manage-page">
-      <Link href="/manage/roles" className="back-button">
-        <ChevronLeft /> Roles
-      </Link>
+      <BackLink href="/manage/roles" label="Roles" />
       <PageHeader title="Create role" description="Pick what people with this role can do. Ticking an action also ticks the view it needs." />
       <RoleForm role={null} groups={data.permission_groups} actor={user} readOnly={false} />
     </div>

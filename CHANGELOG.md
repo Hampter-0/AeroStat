@@ -6,6 +6,22 @@ Add a section per release, newest first, with the version as the heading (`## 1.
 
 ## 0.32.2
 
+### New
+
+- Every service on the status page shows when it was last checked, next to its response time, since services can have different check intervals.
+- The tooltip of a day in the uptime bars says how long a service was slower than usual that day, instead of "No problems".
+- An info button on every update of an incident or maintenance shows which services it covered at that moment. Hover over it, or tap it on a phone.
+
+### Changes
+
+- Links like **Back to overview**, **Incident history** and **View status page** are grey with their arrow in a small box, instead of blue, on the status page and in the panel.
+- The **Logs** tab under **System** is gone, like other self-hosted status pages do it. Read the logs on the server with `docker compose logs backend` (add `-f` to follow them live). The **View logs** permission is removed from all roles and users.
+
+### Fixes
+
+- **Check for updates** shows its "try again in a few seconds" message as an error instead of a success, and clicking again replaces the message instead of stacking the same one.
+- **Check all** with no services says there is nothing to check yet.
+
 ### Security
 
 - Updated libraries with known security problems: the email library (forged SMTP replies over STARTTLS, command injection and crashes from a bad mail server), TLS certificate checks, URL parsing and the DNS library used by DNS checks. Update soon if you send email or use DNS checks.

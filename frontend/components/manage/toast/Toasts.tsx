@@ -124,7 +124,10 @@ export default function ToastProvider({ children }: { children: ReactNode }) {
       const id = nextId
       nextId = nextId + 1
       setToasts(function (list) {
-        return list.concat([{ id: id, message: message, tone: kind, notice: notice, leaving: false }]).slice(-4)
+        const others = list.filter(function (toast) {
+          return toast.message !== message || toast.tone !== kind
+        })
+        return others.concat([{ id: id, message: message, tone: kind, notice: notice, leaving: false }]).slice(-4)
       })
       window.setTimeout(function () {
         dismiss(id)

@@ -1,7 +1,5 @@
 import { headers } from 'next/headers'
-import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
-import { ChevronLeft } from '@/components/icons'
 import DeleteForm from '@/components/manage/DeleteForm'
 import BadgeCard from '@/components/manage/services/BadgeCard'
 import ServiceChecks from '@/components/manage/services/ServiceChecks'
@@ -13,6 +11,7 @@ import { checkTypeInfo, checkTypeLabel, intervalLabel, type CheckEntry, type Man
 import { formatDateTimeShort } from '@/lib/time'
 import { deleteService } from '../actions'
 import PageHeader from '@/components/manage/PageHeader'
+import BackLink from '@/components/BackLink'
 
 export const metadata = {
   title: 'Service',
@@ -90,9 +89,7 @@ export default async function EditServicePage({ params }: { params: Promise<{ id
 
   return (
     <div className="manage-page">
-      <Link href="/manage/services" className="back-button">
-        <ChevronLeft /> Services
-      </Link>
+      <BackLink href="/manage/services" label="Services" />
       <PageHeader
         title={service.name}
         description={<>ID <code>{service.id}</code>. Used in links and the API, it doesn&apos;t change when you rename the service.</>}

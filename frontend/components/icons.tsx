@@ -391,6 +391,16 @@ export function Clock() {
   )
 }
 
+export function Info() {
+  return (
+    <SystemIcon>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5" />
+      <path d="M12 8h.01" />
+    </SystemIcon>
+  )
+}
+
 export function Gauge() {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

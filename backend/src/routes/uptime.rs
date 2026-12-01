@@ -31,6 +31,8 @@ pub struct DayHistory {
     uptime_percent: Option<f64>,
     /// Average response time of that day's checks that were up.
     avg_response_time_ms: Option<i64>,
+    /// Minutes the service was slower than usual that day.
+    slow_minutes: i64,
     events: Vec<DayEvent>,
 }
 
@@ -216,6 +218,22 @@ async fn day_history(
     .fetch_all(&state.db)
     .await?;
 
+    let slow_periods: Vec<EventRow> = sqlx::query_as(
+        r#"
+        SELECT id, '' AS title, started_at AS starts_at, COALESCE(ended_at, now()) AS ends_at,
+            NULL::text AS severity
+        FROM slow_periods
+        WHERE service_id = $1
+        AND COALESCE(ended_at, now()) >= $2
+        AND started_at < $3
+        "#,
+    )
+    .bind(service_id)
+    .bind(window_start)
+    .bind(window_end)
+    .fetch_all(&state.db)
+    .await?;
+
     let mut history = Vec::new();
     for (i, date) in dates.iter().enumerate() {
         let (mut status, mut downtime_minutes, avg_response_time_ms) =
@@ -269,6 +287,10 @@ async fn day_history(
             downtime_minutes,
             uptime_percent,
             avg_response_time_ms,
+            slow_minutes: slow_periods
+                .iter()
+                .map(|period| minutes_on_day(period, *date, tz))
+                .sum(),
             events,
         });
     }

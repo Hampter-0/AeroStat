@@ -48,15 +48,14 @@ main {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    color: var(--link);
+    color: var(--muted);
     font-size: 12px;
     font-weight: 600;
     text-decoration: none;
 }
 
 .operational-hero a:hover {
-    text-decoration: underline;
-    text-underline-offset: 3px;
+    color: var(--text);
 }
 
 .notice {
@@ -118,7 +117,7 @@ a.notice:hover {
     align-items: center;
     gap: 6px;
     border: 0;
-    color: var(--link);
+    color: var(--muted);
     background: transparent;
     font-size: 12px;
     font-weight: 600;
@@ -126,8 +125,7 @@ a.notice:hover {
 }
 
 .text-button:hover {
-    text-decoration: underline;
-    text-underline-offset: 3px;
+    color: var(--text);
 }
 
 .live-status {
@@ -158,14 +156,17 @@ a.notice:hover {
 }
 
 .live-status-head a {
-    color: var(--link);
+    margin-left: 4px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-soft, var(--text));
     font-weight: 600;
     text-decoration: none;
 }
 
 .live-status-head a:hover {
-    text-decoration: underline;
-    text-underline-offset: 3px;
+    color: var(--text);
 }
 
 .live-service-list {
@@ -469,6 +470,13 @@ a.bar {
     display: block;
     margin-bottom: 4px;
     color: var(--text);
+    font-size: 11px;
+}
+
+.tooltip-slow {
+    display: block;
+    margin-bottom: 4px;
+    color: #eab308;
     font-size: 11px;
 }
 

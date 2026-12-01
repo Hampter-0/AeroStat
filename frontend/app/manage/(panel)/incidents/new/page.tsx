@@ -1,11 +1,10 @@
-import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { ChevronLeft } from '@/components/icons'
 import IncidentForm from '@/components/manage/incidents/IncidentForm'
 import { getStatus } from '@/lib/api'
 import { getSiteConfig } from '@/lib/branding'
 import { can, requireUser } from '@/lib/manage'
 import PageHeader from '@/components/manage/PageHeader'
+import BackLink from '@/components/BackLink'
 
 export const metadata = {
   title: 'New incident',
@@ -29,9 +28,7 @@ export default async function NewIncidentPage({ searchParams }: { searchParams: 
 
   return (
     <div className="manage-page">
-      <Link href="/manage/incidents" className="back-button">
-        <ChevronLeft /> Incidents
-      </Link>
+      <BackLink href="/manage/incidents" label="Incidents" />
       <PageHeader title="New incident" description="It shows up on the status page as soon as you create it. Fill in Ended at to add one that is already over." />
       <section className="manage-panel">
         <IncidentForm services={services} incident={null} timezone={timezone} preselected={preselected} />

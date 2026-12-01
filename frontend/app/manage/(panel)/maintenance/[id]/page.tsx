@@ -1,6 +1,5 @@
-import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
-import { ChevronLeft, ExternalLink } from '@/components/icons'
+import { ExternalLink } from '@/components/icons'
 import DeleteForm from '@/components/manage/DeleteForm'
 import CancelMaintenanceForm from '@/components/manage/maintenance/CancelMaintenanceForm'
 import MaintenanceForm from '@/components/manage/maintenance/MaintenanceForm'
@@ -19,6 +18,7 @@ import {
 } from '../actions'
 import PageHeader from '@/components/manage/PageHeader'
 import StateBadge from '@/components/StateBadge'
+import BackLink from '@/components/BackLink'
 
 export const metadata = {
   title: 'Maintenance',
@@ -52,9 +52,7 @@ export default async function ManageMaintenanceDetailPage({ params }: { params: 
 
   return (
     <div className="manage-page">
-      <Link href="/manage/maintenance" className="back-button">
-        <ChevronLeft /> Maintenance
-      </Link>
+      <BackLink href="/manage/maintenance" label="Maintenance" />
 
       <PageHeader
         badge={<StateBadge tone={maintenanceTone(maintenance.status)}>{formatStatus(maintenance.status)}</StateBadge>}

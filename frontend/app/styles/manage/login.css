@@ -91,6 +91,11 @@
 }
 
 .manage-login-footer a {
-    color: var(--link);
+    color: var(--muted);
     text-decoration: none;
+    transition: color .15s ease;
+}
+
+.manage-login-footer a:hover {
+    color: var(--text);
 }

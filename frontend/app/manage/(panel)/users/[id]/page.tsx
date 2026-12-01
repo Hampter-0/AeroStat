@@ -1,6 +1,4 @@
-import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
-import { ChevronLeft } from '@/components/icons'
 import Avatar from '@/components/manage/Avatar'
 import DeleteForm from '@/components/manage/DeleteForm'
 import UserForm from '@/components/manage/users/UserForm'
@@ -10,6 +8,7 @@ import { formatDateTimeShort } from '@/lib/time'
 import type { UsersResponse } from '@/lib/users'
 import { deleteUser } from '../actions'
 import { resetTwoFactor } from '../two-factor-actions'
+import BackLink from '@/components/BackLink'
 
 export const metadata = {
   title: 'User',
@@ -75,9 +74,7 @@ export default async function EditUserPage({ params }: { params: Promise<{ id: s
 
   return (
     <div className="manage-page">
-      <Link href="/manage/users" className="back-button">
-        <ChevronLeft /> Users
-      </Link>
+      <BackLink href="/manage/users" label="Users" />
       <header className="manage-page-header user-header">
         <Avatar userId={user.id} username={user.username} version={user.avatar_version} size={44} />
         <div>

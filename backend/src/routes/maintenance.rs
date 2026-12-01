@@ -53,7 +53,18 @@ pub async fn get(
         .ok_or(StatusCode::NOT_FOUND)?;
 
     let updates: Vec<StatusUpdate> = sqlx::query_as(
-        "SELECT id, status, message, created_at FROM maintenance_updates WHERE maintenance_id = $1 ORDER BY created_at DESC",
+        r#"
+        SELECT u.id, u.status, u.message, u.created_at,
+            COALESCE((
+                SELECT array_agg(s.name ORDER BY g.sort_order NULLS LAST, s.sort_order)
+                FROM services s
+                LEFT JOIN groups g ON g.id = s.group_id
+                WHERE s.id = ANY(u.affected_services)
+            ), '{}') AS services
+        FROM maintenance_updates u
+        WHERE u.maintenance_id = $1
+        ORDER BY u.created_at DESC
+        "#,
     )
     .bind(id)
     .fetch_all(&state.db)
