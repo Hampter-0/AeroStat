@@ -5,6 +5,7 @@ mod cli;
 mod config;
 mod console;
 mod db;
+mod deliveries;
 mod docker;
 mod error;
 mod login_guard;

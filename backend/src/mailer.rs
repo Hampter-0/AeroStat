@@ -139,6 +139,7 @@ pub fn is_valid_address(text: &str) -> bool {
     text.parse::<Address>().is_ok()
 }
 
+#[derive(serde::Deserialize)]
 pub struct Email {
     pub to: String,
     pub subject: String,

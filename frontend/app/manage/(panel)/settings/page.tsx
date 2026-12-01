@@ -4,6 +4,7 @@ import AssetUploader from '@/components/manage/settings/AssetUploader'
 import ColorField from '@/components/manage/settings/ColorField'
 import NotificationsForm from '@/components/manage/settings/NotificationsForm'
 import SettingsForm from '@/components/manage/settings/SettingsForm'
+import { NOTICE_KINDS } from '@/lib/notices'
 import DockerHosts from '@/components/manage/settings/DockerHosts'
 import type { DockerHostsResponse } from '@/lib/docker'
 import { defaultDescription, envDefaults } from '@/lib/branding'
@@ -256,6 +257,30 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 value={value(settings, 'primary_color')}
                 fallback={defaults.accentColor}
               />
+            </SettingsForm>
+          </section>
+          <section className="manage-panel">
+            <h2>Notices on the status page</h2>
+            <p className="panel-intro">
+              The cards at the top of the status page. A hidden notice only leaves out the card: services still show their own status
+              below.
+            </p>
+            <SettingsForm>
+              <input type="hidden" name="notices_form" value="1" />
+              <div className="permission-grid">
+                {NOTICE_KINDS.map(function (kind) {
+                  const hidden = value(settings, 'hidden_notices').split(',')
+                  return (
+                    <label className="check-row hint-row" key={kind.id}>
+                      <input type="checkbox" name="show_notice" value={kind.id} defaultChecked={!hidden.includes(kind.id)} />
+                      <span>
+                        <strong>{kind.label}</strong>
+                        <small>{kind.hint}</small>
+                      </span>
+                    </label>
+                  )
+                })}
+              </div>
             </SettingsForm>
           </section>
           <section className="manage-panel">

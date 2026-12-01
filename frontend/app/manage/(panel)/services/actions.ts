@@ -172,10 +172,19 @@ export async function createGroup(_state: FormState, formData: FormData): Promis
 }
 
 export async function renameGroup(_state: FormState, formData: FormData): Promise<FormState> {
+  let resend: number | null = null
+  const resendText = text(formData, 'resend_minutes')
+  if (resendText !== '') {
+    resend = Number(resendText)
+  }
   try {
     await manageFetch('/groups/' + encodeURIComponent(text(formData, 'id')), {
       method: 'PATCH',
-      body: JSON.stringify({ name: text(formData, 'name') }),
+      body: JSON.stringify({
+        name: text(formData, 'name'),
+        notify_together: formData.get('notify_together') === 'on',
+        resend_minutes: resend,
+      }),
     })
   } catch (error) {
     return { error: errorMessage(error), success: null }

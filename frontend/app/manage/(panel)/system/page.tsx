@@ -3,9 +3,11 @@ import { redirect } from 'next/navigation'
 import type { ReactNode } from 'react'
 import { AlertTriangle, Check, Clock, Cpu, Database, ExternalLink, Layers, MemoryChip, Package, Terminal } from '@/components/icons'
 import BackupsPanel from '@/components/manage/system/BackupsPanel'
+import DeliveriesPanel from '@/components/manage/system/DeliveriesPanel'
 import EmailTest from '@/components/manage/system/EmailTest'
 import UpdateCheck from '@/components/manage/system/UpdateCheck'
 import type { BackupsView } from '@/lib/backups'
+import { deliveriesApiPath, type DeliveryList, type DeliveryQuery } from '@/lib/deliveries'
 import { getSiteConfig } from '@/lib/branding'
 import { ENCRYPTION_LABELS, type EmailInfo } from '@/lib/email'
 import { can, manageFetch, requireUser } from '@/lib/manage'
@@ -24,6 +26,7 @@ const TABS = [
   { id: 'health', label: 'Health' },
   { id: 'email', label: 'Email' },
   { id: 'backups', label: 'Backups' },
+  { id: 'deliveries', label: 'Deliveries' },
 ]
 
 const SMTP_EXAMPLE = [
@@ -84,18 +87,21 @@ function HealthTile({ ok, label, value, note }: { ok: boolean; label: string; va
   )
 }
 
-export default async function SystemPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+export default async function SystemPage({ searchParams }: { searchParams: Promise<{ tab?: string; channel?: string; failed?: string; page?: string }> }) {
   const user = await requireUser()
   if (!can(user, 'system.view')) {
     redirect('/manage')
   }
-  const { tab } = await searchParams
+  const { tab, channel, failed, page } = await searchParams
   const tabs = []
   for (const option of TABS) {
     if (option.id === 'email' && !can(user, 'system.email')) {
       continue
     }
     if (option.id === 'backups' && !can(user, 'system.backups')) {
+      continue
+    }
+    if (option.id === 'deliveries' && !can(user, 'system.deliveries')) {
       continue
     }
     tabs.push(option)
@@ -115,6 +121,15 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
   let backups: BackupsView | null = null
   if (activeTab === 'backups') {
     backups = await manageFetch<BackupsView>('/backups')
+  }
+  const deliveryQuery: DeliveryQuery = {
+    channel: channel || '',
+    failed: failed === '1',
+    page: Math.max(1, Number(page) || 1),
+  }
+  let deliveries: DeliveryList | null = null
+  if (activeTab === 'deliveries') {
+    deliveries = await manageFetch<DeliveryList>(deliveriesApiPath(deliveryQuery))
   }
   const system = await manageFetch<SystemInfo>('/system')
   const version = await getVersionInfo()
@@ -351,6 +366,15 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
         </section>
       )}
       {activeTab === 'backups' && backups && <BackupsPanel data={backups} timezone={timezone} isAdmin={user.is_admin} />}
+
+      {activeTab === 'deliveries' && deliveries && (
+        <DeliveriesPanel
+          data={deliveries}
+          query={deliveryQuery}
+          timezone={timezone}
+          canRetry={can(user, 'system.deliveries_retry')}
+        />
+      )}
 
     </div>
   )

@@ -188,6 +188,22 @@ fn validate(key: &str, value: &str) -> Result<String, ApiError> {
                 ));
             }
         }
+        site_settings::HIDDEN_NOTICES => {
+            let mut kinds: Vec<&str> = Vec::new();
+            for kind in value
+                .split(',')
+                .map(str::trim)
+                .filter(|kind| !kind.is_empty())
+            {
+                if !site_settings::NOTICE_KINDS.contains(&kind) {
+                    return Err(ApiError::BadRequest(format!("Unknown notice: {kind}")));
+                }
+                if !kinds.contains(&kind) {
+                    kinds.push(kind);
+                }
+            }
+            return Ok(kinds.join(","));
+        }
         BACKUP_BEFORE_UPDATE => {
             if !matches!(value, "true" | "false") {
                 return Err(ApiError::BadRequest(

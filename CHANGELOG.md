@@ -4,6 +4,29 @@ What changed in each release. The GitHub release for a version shows its section
 
 Add a section per release, newest first, with the version as the heading (`## 1.2.3`). Use `###` headings inside it, for example New, Fixes and Changes.
 
+## 0.33.0
+
+### New
+
+- **Notify for the whole group**, like a group monitor in Uptime Kuma: turn it on when you edit a group. You get one message when a service in the group goes down, nothing while the group stays down, and one message when everything in it works again. **Resend every (minutes)** repeats the down message while it lasts. Works for Discord, Slack, your webhook and email.
+- **Slack**: paste an incoming webhook URL under **Settings → Notifications** to get the same messages as Discord.
+- **Your own webhook**: a POST with JSON for every event, for your own scripts or tools like n8n. With a secret, every request is signed with HMAC-SHA256 in the `X-AeroStat-Signature` header.
+- **Delivery log** under **System → Deliveries**: every message to Discord, Slack, your webhook and by email, with what was sent and why it failed. **View** shows the message or the email as it looked, **Retry** sends a failed one again. Kept for 30 days; security emails are never stored. Two new permissions, Delivery log and Send again, go to everyone who could change the notification settings.
+- **SMTP, IMAP and POP3 checks** read the greeting of a mail server, over TLS on 465, 993 and 995 with a valid certificate. No password needed and no mail is sent.
+- **Notices on the status page** under **Settings → Appearance**: choose which cards show at the top (down, slow, incidents, maintenance now, planned maintenance).
+- The dashboard says when **the last backup failed**, with the error, until a newer backup works.
+- **Send test message** goes to Discord, Slack and your webhook, and the slow response test to all of them and your email.
+
+### Changes
+
+- **Notifications in the panel are gone**, like other status pages: messages go to Discord, Slack, your webhook and email. The short messages after an action, like "Saved", stay.
+- **Check for updates** reads GitHub's public releases feed instead of its API, so every click really checks and there is no limit to run into.
+
+### Fixes
+
+- The info button on an incident or maintenance update is no longer cut off at the bottom of the card.
+- Long service names on the status page are shown in full on phones instead of being cut off.
+
 ## 0.32.4
 
 ### Changes

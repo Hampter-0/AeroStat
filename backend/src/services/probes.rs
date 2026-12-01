@@ -1,5 +1,5 @@
-//! Checks that speak a little of a real protocol: ping, databases and game
-//! servers. Each one returns the reason in words when the service is down.
+//! Checks that speak a little of a real protocol: ping, databases, mail
+//! servers and game servers. Each one returns the reason in words when the service is down.
 //! None of them need a password: an answer that says "log in first" still
 //! proves the server is up.
 
@@ -22,6 +22,9 @@ pub fn default_port(check_type: &str) -> Option<u16> {
         "minecraft" => Some(25565),
         "bedrock" => Some(19132),
         "source" => Some(27015),
+        "smtp" => Some(25),
+        "imap" => Some(143),
+        "pop3" => Some(110),
         _ => None,
     }
 }
@@ -42,6 +45,9 @@ async fn probe(check_type: &str, target: &str) -> Result<(), String> {
         "minecraft" => minecraft(target).await,
         "bedrock" => bedrock(target).await,
         "source" => source(target).await,
+        "smtp" => mail(target, "220", "an SMTP").await,
+        "imap" => mail(target, "* OK", "an IMAP").await,
+        "pop3" => mail(target, "+OK", "a POP3").await,
         _ => Err(format!("Unknown check type {check_type}.")),
     }
 }
@@ -147,6 +153,81 @@ async fn redis(target: &str) -> Result<(), String> {
     } else {
         Err("It did not answer like a Redis server.".to_string())
     }
+}
+
+/// Ports where the connection is TLS from the start (SMTPS, IMAPS, POP3S).
+const IMPLICIT_TLS_PORTS: [u16; 3] = [465, 993, 995];
+
+/// Mail servers greet first: SMTP with "220", IMAP with "* OK", POP3 with
+/// "+OK". On 465, 993 and 995 the greeting comes over TLS, and the
+/// certificate must be valid. Nothing is sent and no password is needed.
+async fn mail(target: &str, greeting: &str, kind: &str) -> Result<(), String> {
+    let port = target
+        .rsplit(':')
+        .next()
+        .and_then(|port| port.parse::<u16>().ok())
+        .unwrap_or(0);
+    let stream = connect(target).await?;
+    let first = if IMPLICIT_TLS_PORTS.contains(&port) {
+        let host = target
+            .rsplit_once(':')
+            .map(|(host, _)| host)
+            .unwrap_or(target)
+            .trim_matches(['[', ']']);
+        let mut tls = tls_connect(host, stream).await?;
+        read_line(&mut tls).await?
+    } else {
+        let mut stream = stream;
+        read_line(&mut stream).await?
+    };
+    if first.starts_with(greeting) {
+        Ok(())
+    } else if first.is_empty() {
+        Err(format!(
+            "It closed the connection without greeting like {kind} server."
+        ))
+    } else {
+        let shown: String = first.chars().take(80).collect();
+        Err(format!("It did not greet like {kind} server: \"{shown}\"."))
+    }
+}
+
+async fn tls_connect(
+    host: &str,
+    stream: TcpStream,
+) -> Result<tokio_rustls::client::TlsStream<TcpStream>, String> {
+    use std::sync::Arc;
+    use tokio_rustls::rustls::pki_types::ServerName;
+    use tokio_rustls::rustls::{ClientConfig, RootCertStore};
+    let mut roots = RootCertStore::empty();
+    roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    let provider = Arc::new(tokio_rustls::rustls::crypto::ring::default_provider());
+    let config = ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|e| format!("TLS could not be set up: {e}."))?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    let name = ServerName::try_from(host.to_string())
+        .map_err(|_| "The host name is not valid for TLS.".to_string())?;
+    tokio_rustls::TlsConnector::from(Arc::new(config))
+        .connect(name, stream)
+        .await
+        .map_err(|e| format!("The TLS connection failed: {e}."))
+}
+
+/// The first line the server sends, without the line ending.
+async fn read_line<S: tokio::io::AsyncRead + Unpin>(stream: &mut S) -> Result<String, String> {
+    let mut line = Vec::new();
+    let mut byte = [0u8; 1];
+    while line.len() < 512 {
+        match stream.read(&mut byte).await {
+            Ok(0) => break,
+            Ok(_) if byte[0] == b'\n' => break,
+            Ok(_) => line.push(byte[0]),
+            Err(e) => return Err(format!("The connection failed: {e}.")),
+        }
+    }
+    Ok(String::from_utf8_lossy(&line).trim_end().to_string())
 }
 
 fn varint(mut value: u32, out: &mut Vec<u8>) {

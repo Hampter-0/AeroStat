@@ -9,6 +9,7 @@ export interface SiteConfig {
   accentColor: string
   timezone: string
   faviconUrl: string | null
+  hiddenNotices: string[]
 }
 
 interface PublicSettings {
@@ -19,6 +20,7 @@ interface PublicSettings {
   company_url: string | null
   primary_color: string | null
   timezone: string
+  hidden_notices?: string[]
   logo_version: number | null
   favicon_version: number | null
 }
@@ -49,6 +51,7 @@ export function envDefaults(): SiteConfig {
     accentColor,
     timezone: 'UTC',
     faviconUrl: null,
+    hiddenNotices: [],
   }
 }
 
@@ -86,6 +89,9 @@ export const getSiteConfig = cache(async function (): Promise<SiteConfig> {
   }
   if (settings.timezone) {
     config.timezone = settings.timezone
+  }
+  if (settings.hidden_notices) {
+    config.hiddenNotices = settings.hidden_notices
   }
   if (settings.favicon_version) {
     config.faviconUrl = '/branding/favicon?v=' + settings.favicon_version

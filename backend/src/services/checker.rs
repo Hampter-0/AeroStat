@@ -27,7 +27,7 @@ const DETAIL_HEADERS: [&str; 6] = [
     "cf-ray",
 ];
 
-pub const CHECK_TYPES: [&str; 11] = [
+pub const CHECK_TYPES: [&str; 14] = [
     "http",
     "tcp",
     "dns",
@@ -39,6 +39,9 @@ pub const CHECK_TYPES: [&str; 11] = [
     "minecraft",
     "bedrock",
     "source",
+    "smtp",
+    "imap",
+    "pop3",
 ];
 pub const DNS_RECORD_TYPES: [&str; 5] = ["A", "AAAA", "CNAME", "MX", "TXT"];
 

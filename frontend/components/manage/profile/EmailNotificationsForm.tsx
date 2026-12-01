@@ -44,25 +44,16 @@ export default function EmailNotificationsForm({ settings }: { settings: MyNotif
   if (!settings.email_configured) {
     emailNote = 'Email is not set up on this server yet, but you can already choose what you want.'
   }
-  const note = 'Panel shows a pop-up at the bottom right while you use the panel. ' + emailNote
 
   return (
     <form ref={formRef} action={formAction} onSubmit={onSubmit} className="manage-form">
-      <p className="panel-intro">{note}</p>
-      <label className="check-row hint-row notices-toggle">
-        <input type="checkbox" name="panel_enabled" defaultChecked={settings.panel_enabled} />
-        <span>
-          <strong>Show notifications in the panel</strong>
-          <small>New notifications pop up at the bottom right. When it is off, nothing is saved for you. Email keeps working.</small>
-        </span>
-      </label>
+      <p className="panel-intro">{emailNote}</p>
       {groups.map(function (group) {
         return (
           <fieldset className="notification-group notify-table" key={group.title}>
             <legend>{group.title}</legend>
             <div className="notify-row notify-head" aria-hidden="true">
               <span />
-              <span>Panel</span>
               <span>Email</span>
             </div>
             {group.events.map(function (event) {
@@ -72,15 +63,6 @@ export default function EmailNotificationsForm({ settings }: { settings: MyNotif
                     <strong>{event.label}</strong>
                     <small>{event.hint}</small>
                   </span>
-                  <label className="check-row notify-check">
-                    <input
-                      type="checkbox"
-                      name="panel_events"
-                      value={event.id}
-                      defaultChecked={settings.panel_events.includes(event.id)}
-                      aria-label={event.label + ' in the panel'}
-                    />
-                  </label>
                   <label className="check-row notify-check">
                     <input
                       type="checkbox"

@@ -2,6 +2,8 @@ export interface ManageGroup {
   id: string
   name: string
   sort_order: number
+  notify_together: boolean
+  resend_minutes: number | null
 }
 
 export interface ManageService {
@@ -86,7 +88,7 @@ export const CHECK_TYPES: CheckType[] = [
     short: 'TCP',
     target: 'Host and port',
     placeholder: 'mail.example.com:25',
-    hint: 'Up when a connection opens. For mail servers and anything else without a check of its own.',
+    hint: 'Up when a connection opens. For anything without a check of its own.',
   },
   {
     value: 'docker',
@@ -123,6 +125,33 @@ export const CHECK_TYPES: CheckType[] = [
     target: 'Host and port',
     placeholder: 'cache.example.com:6379',
     hint: 'Up when it answers PING. No password needed, the port is 6379 when you leave it out.',
+  },
+  {
+    value: 'smtp',
+    label: 'SMTP (sending mail)',
+    group: 'Mail servers',
+    short: 'SMTP',
+    target: 'Host and port',
+    placeholder: 'mail.example.com:587',
+    hint: 'Up when it greets with 220. Port 465 is checked over TLS with a valid certificate. No password needed and no mail is sent, the port is 25 when you leave it out.',
+  },
+  {
+    value: 'imap',
+    label: 'IMAP (reading mail)',
+    group: 'Mail servers',
+    short: 'IMAP',
+    target: 'Host and port',
+    placeholder: 'mail.example.com:993',
+    hint: 'Up when it greets with * OK. Port 993 is checked over TLS with a valid certificate. No password needed, the port is 143 when you leave it out.',
+  },
+  {
+    value: 'pop3',
+    label: 'POP3 (reading mail)',
+    group: 'Mail servers',
+    short: 'POP3',
+    target: 'Host and port',
+    placeholder: 'mail.example.com:995',
+    hint: 'Up when it greets with +OK. Port 995 is checked over TLS with a valid certificate. No password needed, the port is 110 when you leave it out.',
   },
   {
     value: 'minecraft',

@@ -7,6 +7,7 @@ import ResponseChart from '@/components/status/ResponseChart'
 import ServiceSection from '@/components/status/ServiceSection'
 import { AlertSmall, Arrow, Check, Server, Tool, X } from '@/components/icons'
 import { getIncidents, getIncidentsBetween, getResponseTimes, getStatus, getAllMaintenance, getUptime } from '@/lib/api'
+import { getSiteConfig } from '@/lib/branding'
 import { getDisplayTime } from '@/lib/visitor-time'
 import { currentTimeMs, formatDateTimeShort, formatWindow, zoneAbbreviation } from '@/lib/time'
 import { formatStatus } from '@/lib/format'
@@ -16,6 +17,10 @@ import { incidentTone } from '@/lib/incidents'
 
 export default async function Home() {
   const { timezone, siteTimezone } = await getDisplayTime()
+  const { hiddenNotices } = await getSiteConfig()
+  function showNotice(kind: string): boolean {
+    return !hiddenNotices.includes(kind)
+  }
   let dayNote = ''
   if (timezone !== siteTimezone) {
     dayNote = ' (' + zoneAbbreviation(siteTimezone) + ')'
@@ -215,11 +220,11 @@ export default async function Home() {
         <Link href="/incidents">Incident history <Arrow /></Link>
       </section>
 
-      {downNoticeText && <Notice tone="red" kind="x" title="Service disruption" text={downNoticeText} />}
+      {showNotice('down') && downNoticeText && <Notice tone="red" kind="x" title="Service disruption" text={downNoticeText} />}
 
-      {slowNoticeText && <Notice tone="amber" kind="gauge" title="Slower than usual" text={slowNoticeText} />}
+      {showNotice('slow') && slowNoticeText && <Notice tone="amber" kind="gauge" title="Slower than usual" text={slowNoticeText} />}
 
-      {ongoingIncidents.map(function (incident) {
+      {showNotice('incidents') && ongoingIncidents.map(function (incident) {
         return (
           <Notice
             tone={incidentTone(incident.status, incident.severity)}
@@ -232,7 +237,7 @@ export default async function Home() {
         )
       })}
 
-      {ongoingMaintenanceWindows.map(function (maintenanceWindow) {
+      {showNotice('maintenance_now') && ongoingMaintenanceWindows.map(function (maintenanceWindow) {
         return (
           <Notice
             tone="blue"
@@ -245,7 +250,7 @@ export default async function Home() {
         )
       })}
 
-      {upcomingMaintenanceWindow && (
+      {showNotice('maintenance_planned') && upcomingMaintenanceWindow && (
         <Notice
           tone="amber"
           kind="clock"

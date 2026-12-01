@@ -3,8 +3,9 @@
 import { revalidatePath } from 'next/cache'
 import type { FormState } from '@/app/manage/actions'
 import { errorMessage, manageFetch } from '@/lib/manage'
+import { hiddenFromForm } from '@/lib/notices'
 
-const KEYS = ['site_name', 'site_description', 'contact_url', 'company_name', 'company_url', 'public_url', 'primary_color', 'timezone', 'metrics_retention_days', 'down_after_checks', 'slow_alert_percent', 'slow_checks', 'slow_window', 'backup_schedule', 'backup_keep', 'backup_before_update']
+const KEYS = ['site_name', 'site_description', 'contact_url', 'company_name', 'company_url', 'public_url', 'primary_color', 'timezone', 'metrics_retention_days', 'down_after_checks', 'slow_alert_percent', 'slow_checks', 'slow_window', 'backup_schedule', 'backup_keep', 'backup_before_update', 'hidden_notices']
 const ASSETS = ['logo', 'favicon']
 
 function refreshEverything() {
@@ -22,6 +23,9 @@ export async function saveSettings(_state: FormState, formData: FormData): Promi
         body[key] = value
       }
     }
+  }
+  if (formData.has('notices_form')) {
+    body.hidden_notices = hiddenFromForm(formData)
   }
 
   try {
@@ -118,14 +122,16 @@ export async function saveNotifications(_state: FormState, formData: FormData): 
   for (const value of formData.getAll('events')) {
     events.push(String(value))
   }
-  const body: { events: string[]; discord_webhook_url?: string } = {
+  const body: Record<string, string | string[]> = {
     events: events,
   }
-  const webhook = String(formData.get('discord_webhook_url') || '').trim()
-  if (formData.get('remove_webhook') === 'on') {
-    body.discord_webhook_url = ''
-  } else if (webhook) {
-    body.discord_webhook_url = webhook
+  for (const field of ['discord_webhook_url', 'slack_webhook_url', 'webhook_url', 'webhook_secret']) {
+    const value = String(formData.get(field) || '').trim()
+    if (formData.get('remove_' + field) === 'on') {
+      body[field] = ''
+    } else if (value) {
+      body[field] = value
+    }
   }
 
   try {
@@ -159,10 +165,12 @@ export async function sendTestSlow(): Promise<FormState> {
 }
 
 export async function sendTestNotification(): Promise<FormState> {
+  let sent: string[] = []
   try {
-    await manageFetch('/notifications/test', { method: 'POST' })
+    const result = await manageFetch<{ sent: string[] }>('/notifications/test', { method: 'POST' })
+    sent = result.sent
   } catch (error) {
     return { error: errorMessage(error), success: null }
   }
-  return { error: null, success: 'Sent. Check your Discord channel.' }
+  return { error: null, success: 'Sent to ' + sent.join(', ') + '.' }
 }

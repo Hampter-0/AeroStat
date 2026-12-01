@@ -21,6 +21,8 @@ pub struct PublicSettings {
     company_url: Option<String>,
     primary_color: Option<String>,
     timezone: String,
+    /// Notices the status page leaves out.
+    hidden_notices: Vec<String>,
     logo_version: Option<i64>,
     favicon_version: Option<i64>,
 }
@@ -56,6 +58,15 @@ pub async fn get(State(state): State<AppState>) -> Result<Json<PublicSettings>, 
         company_url: values.remove(site_settings::COMPANY_URL),
         primary_color: values.remove(site_settings::PRIMARY_COLOR),
         timezone: tz.name().to_string(),
+        hidden_notices: values
+            .remove(site_settings::HIDDEN_NOTICES)
+            .map(|text| {
+                text.split(',')
+                    .filter(|kind| !kind.is_empty())
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default(),
         logo_version,
         favicon_version,
     }))

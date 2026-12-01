@@ -17,6 +17,12 @@ pub struct NotificationView {
     /// Never the full URL: it works as a password for posting to the channel.
     discord_configured: bool,
     discord_hint: Option<String>,
+    slack_configured: bool,
+    slack_hint: Option<String>,
+    webhook_configured: bool,
+    webhook_hint: Option<String>,
+    /// Never the secret itself.
+    webhook_secret_set: bool,
     /// Set under Settings → General; shown so the page can say where links go.
     public_url: Option<String>,
     events: Vec<String>,
@@ -27,7 +33,28 @@ pub struct NotificationView {
 pub struct NotificationBody {
     /// Missing keeps the current webhook, an empty string removes it.
     discord_webhook_url: Option<String>,
+    /// Same rules as Discord: missing keeps it, empty removes it.
+    slack_webhook_url: Option<String>,
+    webhook_url: Option<String>,
+    webhook_secret: Option<String>,
     events: Vec<String>,
+}
+
+/// Missing keeps the value, an empty string removes it.
+fn change(value: Option<String>) -> Option<Option<String>> {
+    match value.map(|text| text.trim().to_string()) {
+        None => None,
+        Some(text) if text.is_empty() => Some(None),
+        Some(text) => Some(Some(text)),
+    }
+}
+
+fn change_text(change: &Option<Option<String>>) -> &'static str {
+    match change {
+        None => "unchanged",
+        Some(None) => "removed",
+        Some(Some(_)) => "changed",
+    }
 }
 
 fn hint(url: &str) -> String {
@@ -51,6 +78,14 @@ pub async fn get(
     Ok(Json(NotificationView {
         discord_configured: settings.discord_webhook_url.is_some(),
         discord_hint: settings.discord_webhook_url.as_deref().map(hint),
+        slack_configured: settings.slack_webhook_url.is_some(),
+        slack_hint: settings.slack_webhook_url.as_deref().map(hint),
+        webhook_configured: settings.webhook_url.is_some(),
+        webhook_hint: settings
+            .webhook_url
+            .as_deref()
+            .map(crate::deliveries::host_of),
+        webhook_secret_set: settings.webhook_secret.is_some(),
         public_url: settings.public_url,
         events: settings.events,
         available_events: EVENT_KINDS.to_vec(),
@@ -85,6 +120,35 @@ pub async fn update(
         }
     };
 
+    let slack_change = change(body.slack_webhook_url);
+    if let Some(Some(url)) = &slack_change {
+        if !notifications::is_slack_webhook(url) {
+            return Err(ApiError::BadRequest(
+                "Paste a Slack incoming webhook URL, it starts with https://hooks.slack.com/services/"
+                    .into(),
+            ));
+        }
+    }
+    let hook_change = change(body.webhook_url);
+    if let Some(Some(url)) = &hook_change {
+        let valid = reqwest::Url::parse(url)
+            .map(|parsed| matches!(parsed.scheme(), "http" | "https") && parsed.host().is_some())
+            .unwrap_or(false);
+        if !valid || url.len() > 2000 {
+            return Err(ApiError::BadRequest(
+                "The webhook URL must start with http:// or https://".into(),
+            ));
+        }
+    }
+    let secret_change = change(body.webhook_secret);
+    if let Some(Some(secret)) = &secret_change {
+        if secret.len() > 200 {
+            return Err(ApiError::BadRequest(
+                "The webhook secret can be at most 200 characters".into(),
+            ));
+        }
+    }
+
     let mut tx = state.db.begin().await?;
     sqlx::query("UPDATE notification_settings SET events = $1, updated_at = now()")
         .bind(&body.events)
@@ -96,6 +160,24 @@ pub async fn update(
             .execute(&mut *tx)
             .await?;
     }
+    if let Some(url) = &slack_change {
+        sqlx::query("UPDATE notification_settings SET slack_webhook_url = $1")
+            .bind(url)
+            .execute(&mut *tx)
+            .await?;
+    }
+    if let Some(url) = &hook_change {
+        sqlx::query("UPDATE notification_settings SET webhook_url = $1")
+            .bind(url)
+            .execute(&mut *tx)
+            .await?;
+    }
+    if let Some(secret) = &secret_change {
+        sqlx::query("UPDATE notification_settings SET webhook_secret = $1")
+            .bind(secret)
+            .execute(&mut *tx)
+            .await?;
+    }
     tx.commit().await?;
 
     let webhook_text = match &webhook_change {
@@ -103,7 +185,13 @@ pub async fn update(
         Some(None) => "removed",
         Some(Some(_)) => "changed",
     };
-    let details = json!({ "events": body.events, "discord_webhook": webhook_text });
+    let details = json!({
+        "events": body.events,
+        "discord_webhook": webhook_text,
+        "slack_webhook": change_text(&slack_change),
+        "webhook": change_text(&hook_change),
+        "webhook_secret": change_text(&secret_change),
+    });
     activity::record(
         &state.db,
         &user,
@@ -153,25 +241,27 @@ pub async fn test_slow(
             limit_ms: None,
         }],
     };
-    let sent = notifications::send_test_event(&state.db, user.id, user.email.clone(), &event)
+    let sent = notifications::send_test_event(&state.db, user.email.clone(), &event)
         .await
         .map_err(|e| ApiError::BadRequest(format!("The test could not be sent: {e}")))?;
     Ok(Json(TestSent { sent }))
 }
 
 /// Sends a sample message right away, so a wrong webhook shows up as an error.
+/// Sends a sample message to Discord, Slack and the webhook, whichever are set.
 pub async fn test(
     State(state): State<AppState>,
     user: CurrentUser,
-) -> Result<StatusCode, ApiError> {
+) -> Result<Json<TestSent>, ApiError> {
     user.require("settings.notifications")?;
     let settings = notifications::load(&state.db).await?;
-    let Some(webhook) = settings.discord_webhook_url.clone() else {
-        return Err(ApiError::BadRequest("Save a Discord webhook first".into()));
-    };
-    let payload = notifications::test_payload(&state.db, &settings).await;
-    notifications::send_discord(&webhook, &payload)
+    let sent = notifications::send_test_message(&state.db, &settings)
         .await
-        .map_err(|e| ApiError::BadRequest(format!("Discord refused the message: {e}")))?;
-    Ok(StatusCode::NO_CONTENT)
+        .map_err(|e| ApiError::BadRequest(format!("{e:#}")))?;
+    if sent.is_empty() {
+        return Err(ApiError::BadRequest(
+            "Save a Discord, Slack or webhook URL first".into(),
+        ));
+    }
+    Ok(Json(TestSent { sent }))
 }

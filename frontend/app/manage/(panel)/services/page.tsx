@@ -193,6 +193,8 @@ export default async function ManageServicesPage() {
             <GroupHeader
               id={group.id}
               name={group.name}
+              notifyTogether={group.notify_together}
+              resendMinutes={group.resend_minutes}
               serviceCount={services.length}
               isFirst={index === 0}
               isLast={index === data.groups.length - 1}
