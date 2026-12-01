@@ -1,13 +1,13 @@
 mod activity;
 mod backups;
 mod dashboard;
+mod deliveries;
 mod docker;
 mod email;
 mod help;
 mod incidents;
 mod maintenance;
 mod notifications;
-mod panel_notices;
 mod passkeys;
 mod password_reset;
 mod profile;
@@ -55,6 +55,9 @@ pub fn router() -> Router<AppState> {
         .route("/backups/{id}/restore", post(backups::restore))
         .route("/version/check", post(version::check))
         .route("/system", get(system::get))
+        .route("/deliveries", get(deliveries::list))
+        .route("/deliveries/{id}", get(deliveries::get))
+        .route("/deliveries/{id}/retry", post(deliveries::retry))
         .route("/profile", patch(profile::update))
         .route("/profile/password", post(profile::change_password))
         .route("/profile/sessions", get(sessions::list))
@@ -110,9 +113,6 @@ pub fn router() -> Router<AppState> {
             put(profile::upload_avatar).delete(profile::delete_avatar),
         )
         .route("/avatar/{id}", get(profile::avatar))
-        .route("/panel-notices", get(panel_notices::unread))
-        .route("/panel-notices/count", get(panel_notices::count))
-        .route("/panel-notices/read", post(panel_notices::mark_read))
         .route("/dashboard", get(dashboard::get))
         .route("/activity", get(activity::list))
         .route("/users", get(users::list).post(users::create))

@@ -20,6 +20,8 @@ pub struct GroupRow {
     id: String,
     name: String,
     sort_order: i32,
+    notify_together: bool,
+    resend_minutes: Option<i32>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -104,6 +106,9 @@ struct CleanService {
 #[derive(Deserialize)]
 pub struct GroupBody {
     name: String,
+    /// Left out when only renaming.
+    notify_together: Option<bool>,
+    resend_minutes: Option<i32>,
 }
 
 #[derive(Deserialize)]
@@ -443,7 +448,7 @@ pub async fn list(
 ) -> Result<Json<ServicesResponse>, ApiError> {
     user.require("services.view")?;
     let groups: Vec<GroupRow> =
-        sqlx::query_as("SELECT id, name, sort_order FROM groups ORDER BY sort_order, name")
+        sqlx::query_as("SELECT id, name, sort_order, notify_together, resend_minutes FROM groups ORDER BY sort_order, name")
             .fetch_all(&state.db)
             .await?;
     let services: Vec<ServiceRow> = sqlx::query_as(
@@ -850,13 +855,35 @@ pub async fn update_group(
 ) -> Result<StatusCode, ApiError> {
     user.require("groups.edit")?;
     let name = clean_name(&body.name)?;
+    let resend = body.resend_minutes.filter(|minutes| *minutes > 0);
+    if resend.is_some_and(|minutes| minutes > 1440) {
+        return Err(ApiError::BadRequest(
+            "Resend can be at most every 1440 minutes (a day).".into(),
+        ));
+    }
     let before = activity::snapshot(&state.db, "groups", &id).await;
-    let updated = sqlx::query("UPDATE groups SET name = $1 WHERE id = $2")
+    let updated = match body.notify_together {
+        // Turning it off forgets the group's down state, so turning it on
+        // later starts fresh.
+        Some(together) => sqlx::query(
+            r#"
+            UPDATE groups SET name = $1, notify_together = $3, resend_minutes = $4,
+                down_since = CASE WHEN $3 THEN down_since END,
+                last_notified_at = CASE WHEN $3 THEN last_notified_at END
+            WHERE id = $2
+            "#,
+        )
         .bind(&name)
         .bind(&id)
-        .execute(&state.db)
-        .await?
-        .rows_affected();
+        .bind(together)
+        .bind(resend),
+        None => sqlx::query("UPDATE groups SET name = $1 WHERE id = $2")
+            .bind(&name)
+            .bind(&id),
+    }
+    .execute(&state.db)
+    .await?
+    .rows_affected();
     if updated == 0 {
         return Err(ApiError::NotFound);
     }
@@ -865,7 +892,7 @@ pub async fn update_group(
         &state.db,
         &user,
         "groups",
-        "renamed group",
+        "edited group",
         None,
         &name,
         details,

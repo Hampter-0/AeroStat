@@ -43,7 +43,7 @@
 .notify-row {
     padding: 8px 0;
     display: grid;
-    grid-template-columns: 1fr 64px 64px;
+    grid-template-columns: 1fr 64px;
     align-items: center;
     gap: 8px;
     border-top: 1px solid var(--border-soft);
@@ -83,12 +83,8 @@
 
 @media (max-width: 760px) {
     .notify-row {
-        grid-template-columns: 1fr 48px 48px;
+        grid-template-columns: 1fr 48px;
     }
-}
-
-.manage-form .check-row.notices-toggle {
-    margin-bottom: 18px;
 }
 
 button.page-button {

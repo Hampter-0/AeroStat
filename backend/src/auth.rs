@@ -119,6 +119,18 @@ pub static PERMISSION_GROUPS: &[PermissionGroup] = &[
                 "Make, download and delete backups and set the schedule. A backup holds everything, password hashes included.",
                 Some("system.view"),
             ),
+            perm(
+                "system.deliveries",
+                "Delivery log",
+                "See every message sent to Discord, Slack, the webhook and by email, with the email addresses.",
+                Some("system.view"),
+            ),
+            perm(
+                "system.deliveries_retry",
+                "Send again",
+                "Send a failed message again from the delivery log.",
+                Some("system.deliveries"),
+            ),
         ],
     },
     PermissionGroup {
@@ -236,8 +248,6 @@ pub struct CurrentUser {
     /// Made with create-admin on the server. Only the owner can change other
     /// admins, and nobody but the owner can change the owner's account.
     pub owner: bool,
-    /// Whether notifications pop up in the panel.
-    pub panel_enabled: bool,
     /// The address this request came from, for the activity log. Empty when
     /// the user was loaded outside a request.
     #[sqlx(skip)]
@@ -246,7 +256,7 @@ pub struct CurrentUser {
 }
 
 /// Columns for loading a CurrentUser from the users table aliased as `u`.
-pub const CURRENT_USER_COLUMNS: &str = "u.id, u.username, u.email, u.owner, u.panel_enabled, \
+pub const CURRENT_USER_COLUMNS: &str = "u.id, u.username, u.email, u.owner, \
      user_is_super(u.id) AS is_admin, user_permissions(u.id) AS permissions, \
      (CASE WHEN u.super_user THEN ARRAY['Admin'] ELSE ARRAY[]::text[] END || ARRAY(SELECT r.name FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id ORDER BY r.name)) AS roles, \
      (CASE WHEN u.super_user THEN ARRAY['Admin'] ELSE ARRAY[]::text[] END) AS super_roles, \

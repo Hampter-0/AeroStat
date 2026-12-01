@@ -36,8 +36,18 @@ pub const BACKUP_KEEP: &str = "backup_keep";
 pub const DEFAULT_BACKUP_KEEP: i64 = 7;
 /// "true" or "false": make a backup on start when a new version is about to change the database.
 pub const BACKUP_BEFORE_UPDATE: &str = "backup_before_update";
+/// Notices the status page leaves out, comma separated. Empty shows them all,
+/// so a new kind of notice shows up until someone hides it.
+pub const HIDDEN_NOTICES: &str = "hidden_notices";
+pub const NOTICE_KINDS: [&str; 5] = [
+    "down",
+    "slow",
+    "incidents",
+    "maintenance_now",
+    "maintenance_planned",
+];
 
-pub const KEYS: [&str; 16] = [
+pub const KEYS: [&str; 17] = [
     SITE_NAME,
     SITE_DESCRIPTION,
     CONTACT_URL,
@@ -54,12 +64,13 @@ pub const KEYS: [&str; 16] = [
     BACKUP_SCHEDULE,
     BACKUP_KEEP,
     BACKUP_BEFORE_UPDATE,
+    HIDDEN_NOTICES,
 ];
 
 /// The settings permission needed to change a key, one per tab in the panel.
 pub fn permission_for(key: &str) -> &'static str {
     match key {
-        PRIMARY_COLOR => "settings.appearance",
+        PRIMARY_COLOR | HIDDEN_NOTICES => "settings.appearance",
         TIMEZONE => "settings.time",
         METRICS_RETENTION_DAYS
         | DOWN_AFTER_CHECKS

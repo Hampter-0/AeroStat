@@ -1,6 +1,11 @@
 export interface NotificationSettings {
   discord_configured: boolean
   discord_hint: string | null
+  slack_configured?: boolean
+  slack_hint?: string | null
+  webhook_configured?: boolean
+  webhook_hint?: string | null
+  webhook_secret_set?: boolean
   public_url: string | null
   events: string[]
   available_events: string[]

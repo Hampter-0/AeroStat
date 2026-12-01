@@ -683,8 +683,40 @@ pub async fn before_update(db: &sqlx::PgPool, current: &str) {
     }
 }
 
+/// Settings key for the last failed backup, shown on the dashboard until a
+/// newer backup works.
+pub const FAILURE_KEY: &str = "backup_last_failure";
+
+#[derive(Serialize, Deserialize)]
+pub struct Failure {
+    pub at: DateTime<Utc>,
+    pub description: String,
+    pub error: String,
+}
+
 fn backup_failed(db: &sqlx::PgPool, description: String, error: &anyhow::Error) {
     let reason: String = format!("{error:#}").chars().take(500).collect();
+    let failure = Failure {
+        at: Utc::now(),
+        description: description.clone(),
+        error: reason.clone(),
+    };
+    let pool = db.clone();
+    tokio::spawn(async move {
+        let Ok(value) = serde_json::to_string(&failure) else {
+            return;
+        };
+        let saved = sqlx::query(
+            "INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()",
+        )
+        .bind(FAILURE_KEY)
+        .bind(value)
+        .execute(&pool)
+        .await;
+        if let Err(e) = saved {
+            tracing::warn!("Could not save the backup failure: {e}");
+        }
+    });
     crate::notifications::notify_admins(
         db,
         crate::notifications::AdminNotice {

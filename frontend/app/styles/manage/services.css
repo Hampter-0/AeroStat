@@ -60,6 +60,41 @@
     width: 100%;
 }
 
+.group-header h2 .group-notify-badge {
+    margin-left: 10px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    color: var(--muted);
+    background: color-mix(in srgb, var(--muted) 14%, transparent);
+    font-size: 12px;
+    font-weight: 500;
+    vertical-align: middle;
+}
+
+.group-edit-form {
+    flex: 1;
+    display: grid;
+    gap: 12px;
+    min-width: min(100%, 420px);
+}
+
+.group-resend {
+    display: grid;
+    gap: 6px;
+    max-width: 260px;
+}
+
+.group-resend span {
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.group-resend small {
+    color: var(--muted);
+    font-size: 13px;
+}
+
 .group-header-actions {
     display: flex;
     align-items: center;

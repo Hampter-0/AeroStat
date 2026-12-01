@@ -58,10 +58,12 @@ export default function ServiceCard({
     <article className="live-service-card">
       <div className="live-service-heading">
         <div className="live-service-name">
-          <span className={checkClassName} title={statusText}>
-            <StatusGlyph kind={kind} size={20} />
+          <span className="live-service-title">
+            <span className={checkClassName} title={statusText}>
+              <StatusGlyph kind={kind} size={20} />
+            </span>
+            <strong>{service.name}</strong>
           </span>
-          <strong>{service.name}</strong>
           <span className="sr-only">{statusText}</span>
           {service.checked_at && (
             <small className="live-response">

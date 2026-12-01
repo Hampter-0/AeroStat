@@ -2,15 +2,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
-use serde::Deserialize;
 use tokio::sync::RwLock;
 
-const REPOSITORY: &str = "Hampter-0/AeroStat";
 const INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
-/// GitHub allows 60 anonymous requests an hour per IP, and also counts a
-/// 304 Not Modified then. A button click within a minute of the last check
-/// quietly reuses that result, so clicking never runs into the limit.
-const REUSE_SECONDS: i64 = 60;
+/// The releases feed is a normal page, not GitHub's API, so it has no
+/// 60-requests-an-hour limit and every click can really check.
+const FEED_URL: &str = "https://github.com/Hampter-0/AeroStat/releases.atom";
 const USER_AGENT: &str = concat!(
     "AeroStat/",
     env!("CARGO_PKG_VERSION"),
@@ -39,21 +36,9 @@ pub struct UpdateState {
     pub releases: Vec<ReleaseInfo>,
     pub checked_at: Option<DateTime<Utc>>,
     pub error: Option<String>,
-    /// GitHub's ETag for the release list, so an unchanged list comes back as
-    /// a small 304 Not Modified.
-    etag: Option<String>,
 }
 
 pub type UpdateCache = Arc<RwLock<UpdateState>>;
-
-#[derive(Deserialize)]
-struct GithubRelease {
-    tag_name: String,
-    html_url: String,
-    draft: bool,
-    prerelease: bool,
-    published_at: Option<DateTime<Utc>>,
-}
 
 /// Asks GitHub for the latest release every few hours. Only the release
 /// version is read; nothing about this installation is sent.
@@ -106,31 +91,31 @@ async fn mail_new_version(cache: &UpdateCache, db: &sqlx::PgPool) {
     );
 }
 
-/// The "Check for updates" button. It never refuses; right after another
-/// check it returns that result instead of asking GitHub again.
+/// One check at a time. A click while a check runs waits for that one
+/// instead of asking GitHub a second time.
+static RUNNING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// The "Check for updates" button: always asks GitHub again.
 pub async fn check_now(cache: &UpdateCache) {
-    let recent = cache
+    let asked_at = Utc::now();
+    let _running = RUNNING.lock().await;
+    let checked_meanwhile = cache
         .read()
         .await
         .checked_at
-        .is_some_and(|at| (Utc::now() - at).num_seconds() < REUSE_SECONDS);
-    if !recent {
+        .is_some_and(|at| at >= asked_at);
+    if !checked_meanwhile {
         check(cache).await;
     }
 }
 
 async fn check(cache: &UpdateCache) {
-    let etag = cache.read().await.etag.clone();
-    let result = fetch_releases(etag).await;
+    let result = fetch_releases().await;
     let mut state = cache.write().await;
     state.checked_at = Some(Utc::now());
     match result {
-        Ok(Fetched::Unchanged) => {
+        Ok(releases) => {
             state.error = None;
-        }
-        Ok(Fetched::Releases { releases, etag }) => {
-            state.error = None;
-            state.etag = etag;
             // The highest version, not the most recently published one, in
             // case an older line gets a patch release later.
             let newest = releases
@@ -154,50 +139,55 @@ async fn check(cache: &UpdateCache) {
     }
 }
 
-enum Fetched {
-    Unchanged,
-    Releases {
-        releases: Vec<ReleaseInfo>,
-        etag: Option<String>,
-    },
-}
-
-async fn fetch_releases(etag: Option<String>) -> anyhow::Result<Fetched> {
+async fn fetch_releases() -> anyhow::Result<Vec<ReleaseInfo>> {
     let client = reqwest::Client::builder()
         .user_agent(USER_AGENT)
         .timeout(Duration::from_secs(15))
         .build()?;
-    let mut request = client
-        .get(format!(
-            "https://api.github.com/repos/{REPOSITORY}/releases?per_page=15"
-        ))
-        .header("accept", "application/vnd.github+json");
-    if let Some(etag) = etag {
-        request = request.header("if-none-match", etag);
-    }
-    let response = request.send().await?;
-    if response.status() == reqwest::StatusCode::NOT_MODIFIED {
-        return Ok(Fetched::Unchanged);
-    }
-    let response = response.error_for_status()?;
-    let etag = response
-        .headers()
-        .get("etag")
-        .and_then(|value| value.to_str().ok())
-        .map(str::to_string);
-    let releases: Vec<GithubRelease> = response.json().await?;
-    Ok(Fetched::Releases {
-        releases: releases
-            .into_iter()
-            .filter(|release| !release.draft && !release.prerelease)
-            .map(|release| ReleaseInfo {
-                version: release.tag_name.trim_start_matches('v').to_string(),
-                url: release.html_url,
-                published_at: release.published_at,
+    let feed = client
+        .get(FEED_URL)
+        .header("accept", "application/atom+xml")
+        .send()
+        .await?
+        .error_for_status()?
+        .text()
+        .await?;
+    Ok(parse_feed(&feed))
+}
+
+/// Reads the releases out of the Atom feed: the tag from each entry's link
+/// and its time. Tags with a pre-release part, like v1.0.0-rc1, are skipped.
+fn parse_feed(feed: &str) -> Vec<ReleaseInfo> {
+    feed.split("<entry>")
+        .skip(1)
+        .filter_map(|entry| {
+            let entry = entry.split("</entry>").next()?;
+            let link = between(
+                entry,
+                "<link rel=\"alternate\" type=\"text/html\" href=\"",
+                "\"",
+            )?;
+            let tag = link.rsplit("/releases/tag/").next()?;
+            let version = tag.trim_start_matches('v');
+            if version.contains('-') || parse_version(version).is_none() {
+                return None;
+            }
+            let published_at = between(entry, "<updated>", "</updated>")
+                .and_then(|text| DateTime::parse_from_rfc3339(text).ok())
+                .map(|time| time.with_timezone(&Utc));
+            Some(ReleaseInfo {
+                version: version.to_string(),
+                url: link.to_string(),
+                published_at,
             })
-            .collect(),
-        etag,
-    })
+        })
+        .collect()
+}
+
+fn between<'a>(text: &'a str, start: &str, end: &str) -> Option<&'a str> {
+    let from = text.find(start)? + start.len();
+    let rest = &text[from..];
+    Some(&rest[..rest.find(end)?])
 }
 
 fn parse_version(text: &str) -> Option<(u64, u64, u64)> {
@@ -217,7 +207,41 @@ pub fn is_newer(latest: &str, current: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::is_newer;
+    use super::{is_newer, parse_feed};
+
+    const FEED: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <entry>
+    <id>tag:github.com,2008:Repository/1/v0.32.4</id>
+    <updated>2026-12-01T12:43:53Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/Hampter-0/AeroStat/releases/tag/v0.32.4"/>
+    <title>v0.32.4</title>
+  </entry>
+  <entry>
+    <updated>2026-11-30T09:00:00Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/Hampter-0/AeroStat/releases/tag/v1.0.0-rc1"/>
+  </entry>
+  <entry>
+    <updated>2026-11-29T09:00:00Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/Hampter-0/AeroStat/releases/tag/v0.32.3"/>
+  </entry>
+</feed>"#;
+
+    #[test]
+    fn reads_releases_from_the_feed() {
+        let releases = parse_feed(FEED);
+        let versions: Vec<&str> = releases.iter().map(|r| r.version.as_str()).collect();
+        assert_eq!(versions, ["0.32.4", "0.32.3"]);
+        assert_eq!(
+            releases[0].url,
+            "https://github.com/Hampter-0/AeroStat/releases/tag/v0.32.4"
+        );
+        assert_eq!(
+            releases[0].published_at.unwrap().to_rfc3339(),
+            "2026-12-01T12:43:53+00:00"
+        );
+        assert!(parse_feed("<html>not a feed</html>").is_empty());
+    }
 
     #[test]
     fn compares_versions() {

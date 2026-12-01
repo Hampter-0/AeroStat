@@ -106,10 +106,6 @@ pub struct MyNotifications {
     email: Option<String>,
     email_configured: bool,
     events: Vec<String>,
-    /// What pops up in the panel.
-    panel_events: Vec<String>,
-    /// False when this user turned panel notifications off.
-    panel_enabled: bool,
     /// Only the events this user is allowed to see.
     available_events: Vec<&'static str>,
 }
@@ -117,8 +113,6 @@ pub struct MyNotifications {
 #[derive(Deserialize)]
 pub struct MyNotificationsBody {
     events: Vec<String>,
-    panel_events: Option<Vec<String>>,
-    panel_enabled: Option<bool>,
 }
 
 /// Keeps known kinds the user may see, once each.
@@ -159,11 +153,10 @@ pub async fn my_notifications(
     State(state): State<AppState>,
     user: CurrentUser,
 ) -> Result<Json<MyNotifications>, ApiError> {
-    let (events, panel_events): (Vec<String>, Vec<String>) =
-        sqlx::query_as("SELECT email_events, panel_events FROM users WHERE id = $1")
-            .bind(user.id)
-            .fetch_one(&state.db)
-            .await?;
+    let (events,): (Vec<String>,) = sqlx::query_as("SELECT email_events FROM users WHERE id = $1")
+        .bind(user.id)
+        .fetch_one(&state.db)
+        .await?;
     let allowed = available(&user);
     Ok(Json(MyNotifications {
         email: user.email.clone(),
@@ -172,11 +165,6 @@ pub async fn my_notifications(
             .into_iter()
             .filter(|kind| allowed.contains(&kind.as_str()))
             .collect(),
-        panel_events: panel_events
-            .into_iter()
-            .filter(|kind| allowed.contains(&kind.as_str()))
-            .collect(),
-        panel_enabled: user.panel_enabled,
         available_events: allowed,
     }))
 }
@@ -193,33 +181,6 @@ pub async fn update_my_notifications(
         .bind(user.id)
         .execute(&state.db)
         .await?;
-    let mut panel_events: Option<Vec<String>> = None;
-    if let Some(kinds) = body.panel_events {
-        let kinds = clean_kinds(kinds, &allowed)?;
-        // Kinds this user can't see stay as they were, so they come back on
-        // when they get the permission again.
-        sqlx::query(
-            r#"
-            UPDATE users SET panel_events = ARRAY(
-                SELECT kind FROM unnest(panel_events) AS kind WHERE NOT (kind = ANY($2))
-            ) || $1::text[]
-            WHERE id = $3
-            "#,
-        )
-        .bind(&kinds)
-        .bind(&allowed)
-        .bind(user.id)
-        .execute(&state.db)
-        .await?;
-        panel_events = Some(kinds);
-    }
-    if let Some(enabled) = body.panel_enabled {
-        sqlx::query("UPDATE users SET panel_enabled = $1 WHERE id = $2")
-            .bind(enabled)
-            .bind(user.id)
-            .execute(&state.db)
-            .await?;
-    }
     activity::record(
         &state.db,
         &user,
@@ -227,7 +188,7 @@ pub async fn update_my_notifications(
         "changed their notifications",
         None,
         "",
-        Some(json!({ "events": events, "panel_events": panel_events, "panel_enabled": body.panel_enabled })),
+        Some(json!({ "events": events })),
     )
     .await;
     Ok(StatusCode::NO_CONTENT)

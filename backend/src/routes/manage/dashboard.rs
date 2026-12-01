@@ -36,6 +36,9 @@ pub struct Stats {
 pub struct Dashboard {
     response_times: Vec<ServiceResponseTimes>,
     stats: Stats,
+    /// The last backup that failed, while no newer backup worked. Only for
+    /// people who may manage backups.
+    backup_failure: Option<crate::backups::Failure>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -47,7 +50,7 @@ struct HourRow {
 
 pub async fn get(
     State(state): State<AppState>,
-    _user: CurrentUser,
+    user: CurrentUser,
 ) -> Result<Json<Dashboard>, ApiError> {
     let current_hour = Utc::now()
         .duration_trunc(Duration::hours(1))
@@ -134,5 +137,26 @@ pub async fn get(
             mean_minutes_to_resolve: mean_minutes_to_resolve.map(|v| v.round()),
             downtime_minutes: (downtime_seconds.unwrap_or(0) + 59) / 60,
         },
+        backup_failure: backup_failure(&state, &user).await,
     }))
+}
+
+async fn backup_failure(state: &AppState, user: &CurrentUser) -> Option<crate::backups::Failure> {
+    if !user.has("system.backups") {
+        return None;
+    }
+    let (value,): (String,) = sqlx::query_as("SELECT value FROM settings WHERE key = $1")
+        .bind(crate::backups::FAILURE_KEY)
+        .fetch_optional(&state.db)
+        .await
+        .ok()??;
+    let failure: crate::backups::Failure = serde_json::from_str(&value).ok()?;
+    let newest = crate::backups::list()
+        .await
+        .ok()
+        .and_then(|backups| backups.into_iter().map(|backup| backup.created_at).max());
+    if newest.is_some_and(|at| at > failure.at) {
+        return None;
+    }
+    Some(failure)
 }

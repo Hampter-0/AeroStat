@@ -22,6 +22,7 @@ import { IncidentIcon, MaintenanceIcon } from '@/components/status/EventMarker'
 interface DashboardData {
   response_times: { service_id: string; points: HourPoint[] }[]
   stats: { days: number; incidents: number; mean_minutes_to_resolve: number | null; downtime_minutes: number }
+  backup_failure?: { at: string; description: string; error: string } | null
 }
 
 const UPCOMING_DAYS = 7
@@ -231,6 +232,21 @@ export default async function ManageOverviewPage() {
             </Link>
             <CopyButton text={UPDATE_COMMAND} label="Copy update command" />
           </div>
+        </section>
+      )}
+
+      {dashboard.backup_failure && (
+        <section className="manage-panel dashboard-warning">
+          <h2>
+            <AlertTriangle size={16} /> The last backup failed
+          </h2>
+          <p>
+            {dashboard.backup_failure.description} {formatDateTimeShort(dashboard.backup_failure.at, timezone)}.
+          </p>
+          <pre className="check-details">{dashboard.backup_failure.error}</pre>
+          <Link href="/manage/system?tab=backups" className="link-button">
+            Open backups <Arrow />
+          </Link>
         </section>
       )}
 

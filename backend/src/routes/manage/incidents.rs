@@ -257,7 +257,7 @@ pub async fn create(
             Json(find_incident(&state.db, id).await?),
         ));
     }
-    notifications::notify_by(
+    notifications::notify(
         &state.db,
         Event::IncidentCreated {
             id,
@@ -267,7 +267,6 @@ pub async fn create(
             message: message.clone(),
             services: body.affected_services.clone(),
         },
-        Some(user.id),
     );
     Ok((
         StatusCode::CREATED,
@@ -443,7 +442,7 @@ pub async fn add_update(
     if backdated {
         return Ok((StatusCode::CREATED, Json(created)));
     }
-    notifications::notify_by(
+    notifications::notify(
         &state.db,
         Event::IncidentUpdated {
             id,
@@ -453,7 +452,6 @@ pub async fn add_update(
             message: message.clone(),
             services: incident.affected_services.clone().unwrap_or_default(),
         },
-        Some(user.id),
     );
     Ok((StatusCode::CREATED, Json(created)))
 }
