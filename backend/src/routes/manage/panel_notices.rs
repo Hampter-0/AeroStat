@@ -35,16 +35,24 @@ pub struct ReadBody {
 }
 
 /// How many are unread. The panel asks every half minute, so this stays cheap.
-pub async fn count(State(state): State<AppState>, user: CurrentUser) -> Result<Json<Summary>, ApiError> {
-    let unread: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM panel_notifications WHERE user_id = $1 AND read_at IS NULL")
-        .bind(user.id)
-        .fetch_one(&state.db)
-        .await?;
+pub async fn count(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<Json<Summary>, ApiError> {
+    let unread: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM panel_notifications WHERE user_id = $1 AND read_at IS NULL",
+    )
+    .bind(user.id)
+    .fetch_one(&state.db)
+    .await?;
     Ok(Json(Summary { unread }))
 }
 
 /// The newest unread notifications.
-pub async fn unread(State(state): State<AppState>, user: CurrentUser) -> Result<Json<Vec<Notice>>, ApiError> {
+pub async fn unread(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<Json<Vec<Notice>>, ApiError> {
     let items: Vec<Notice> = sqlx::query_as(
         r#"
         SELECT id, kind, title, body, tone, path, important, created_at

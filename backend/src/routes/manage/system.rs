@@ -70,7 +70,10 @@ pub struct SystemInfo {
 /// Reads one "key:value" line from Redis INFO output.
 fn info_value<'a>(info: &'a str, key: &str) -> Option<&'a str> {
     info.lines()
-        .find_map(|line| line.strip_prefix(key).and_then(|rest| rest.strip_prefix(':')))
+        .find_map(|line| {
+            line.strip_prefix(key)
+                .and_then(|rest| rest.strip_prefix(':'))
+        })
         .map(|value| value.trim())
 }
 
@@ -79,7 +82,9 @@ async fn redis_info(state: &AppState) -> (Option<String>, Option<u64>, Option<f6
     let Ok(mut conn) = state.redis.get().await else {
         return (None, None, None);
     };
-    let info: Result<String, _> = deadpool_redis::redis::cmd("INFO").query_async(&mut conn).await;
+    let info: Result<String, _> = deadpool_redis::redis::cmd("INFO")
+        .query_async(&mut conn)
+        .await;
     let elapsed = started.elapsed().as_secs_f64() * 1000.0;
     match info {
         Ok(info) => (
@@ -92,18 +97,24 @@ async fn redis_info(state: &AppState) -> (Option<String>, Option<u64>, Option<f6
 }
 
 /// Everything on the System page in one request. Admin only.
-pub async fn get(State(state): State<AppState>, user: CurrentUser) -> Result<Json<SystemInfo>, ApiError> {
+pub async fn get(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<Json<SystemInfo>, ApiError> {
     user.require("system.view")?;
     let machine = system_info::machine();
 
     let started = Instant::now();
-    let postgres: Option<(String, i64)> =
-        sqlx::query_as("SELECT current_setting('server_version'), pg_database_size(current_database())")
-            .fetch_optional(&state.db)
-            .await
-            .ok()
-            .flatten();
-    let database_ms = postgres.as_ref().map(|_| started.elapsed().as_secs_f64() * 1000.0);
+    let postgres: Option<(String, i64)> = sqlx::query_as(
+        "SELECT current_setting('server_version'), pg_database_size(current_database())",
+    )
+    .fetch_optional(&state.db)
+    .await
+    .ok()
+    .flatten();
+    let database_ms = postgres
+        .as_ref()
+        .map(|_| started.elapsed().as_secs_f64() * 1000.0);
 
     let (redis_version, redis_memory_bytes, redis_ms) = redis_info(&state).await;
 
@@ -123,17 +134,20 @@ pub async fn get(State(state): State<AppState>, user: CurrentUser) -> Result<Jso
     .fetch_one(&state.db)
     .await?;
 
-    let (migrations_applied,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM _sqlx_migrations WHERE success")
-        .fetch_one(&state.db)
-        .await?;
-    let (last_check_at,): (Option<DateTime<Utc>>,) = sqlx::query_as("SELECT MAX(checked_at) FROM metrics")
-        .fetch_one(&state.db)
-        .await?;
-
-    let installed: Vec<(String, DateTime<Utc>)> =
-        sqlx::query_as("SELECT version, first_seen_at FROM version_history ORDER BY first_seen_at DESC")
-            .fetch_all(&state.db)
+    let (migrations_applied,): (i64,) =
+        sqlx::query_as("SELECT COUNT(*) FROM _sqlx_migrations WHERE success")
+            .fetch_one(&state.db)
             .await?;
+    let (last_check_at,): (Option<DateTime<Utc>>,) =
+        sqlx::query_as("SELECT MAX(checked_at) FROM metrics")
+            .fetch_one(&state.db)
+            .await?;
+
+    let installed: Vec<(String, DateTime<Utc>)> = sqlx::query_as(
+        "SELECT version, first_seen_at FROM version_history ORDER BY first_seen_at DESC",
+    )
+    .fetch_all(&state.db)
+    .await?;
     let releases = state.update_state.read().await.releases.clone();
 
     // Every release from GitHub, plus versions this install ran that GitHub

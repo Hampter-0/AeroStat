@@ -37,7 +37,10 @@ async fn info(state: &AppState) -> VersionInfo {
 
     VersionInfo {
         current: CURRENT_VERSION,
-        latest: update.latest.as_ref().map(|release| release.version.clone()),
+        latest: update
+            .latest
+            .as_ref()
+            .map(|release| release.version.clone()),
         update_available,
         release_url: update.latest.map(|release| release.url),
         update_check: state.update_check,
@@ -52,7 +55,10 @@ pub async fn get(State(state): State<AppState>, _user: CurrentUser) -> Json<Vers
 
 /// The "Check for updates" button. Works even with UPDATE_CHECK=false, since
 /// an admin clicking it is asking for exactly this one request.
-pub async fn check(State(state): State<AppState>, user: CurrentUser) -> Result<Json<CheckResult>, ApiError> {
+pub async fn check(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<Json<CheckResult>, ApiError> {
     user.require("system.view")?;
     let wait_seconds = update_checker::check_now(&state.update_state).await;
     Ok(Json(CheckResult {

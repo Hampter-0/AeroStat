@@ -1,4 +1,4 @@
-﻿mod activity;
+mod activity;
 mod auth;
 mod backups;
 mod cli;
@@ -10,9 +10,9 @@ mod error;
 mod log_buffer;
 mod login_guard;
 mod mailer;
+mod models;
 mod notifications;
 mod passkeys;
-mod models;
 mod routes;
 mod security_mail;
 mod services;
@@ -77,7 +77,10 @@ async fn main() -> anyhow::Result<()> {
                 }
             };
             routes::manage::create_admin_from_cli(&pool, &username, password).await?;
-            println!("Admin '{}' is ready. Sign in at /manage.", username.trim().to_lowercase());
+            println!(
+                "Admin '{}' is ready. Sign in at /manage.",
+                username.trim().to_lowercase()
+            );
             return Ok(());
         }
         None => {}
@@ -94,10 +97,12 @@ async fn main() -> anyhow::Result<()> {
     tracing::info!("Connected to Postgres and ran migrations");
 
     // Remembers when this install first ran each version, for the System page.
-    sqlx::query("INSERT INTO version_history (version) VALUES ($1) ON CONFLICT (version) DO NOTHING")
-        .bind(services::update_checker::CURRENT_VERSION)
-        .execute(&pool)
-        .await?;
+    sqlx::query(
+        "INSERT INTO version_history (version) VALUES ($1) ON CONFLICT (version) DO NOTHING",
+    )
+    .bind(services::update_checker::CURRENT_VERSION)
+    .execute(&pool)
+    .await?;
 
     services::spawn_all(pool.clone());
     tracing::info!("Service checker started");
@@ -115,7 +120,9 @@ async fn main() -> anyhow::Result<()> {
     tracing::info!("Slow response check scheduled");
 
     if settings.secret_key.is_none() {
-        tracing::info!("SECRET_KEY is not set, so the authenticator app option for two-factor sign-in is off");
+        tracing::info!(
+            "SECRET_KEY is not set, so the authenticator app option for two-factor sign-in is off"
+        );
     }
     two_factor::init(settings.secret_key);
     notifications::spawn_maintenance_watcher(pool.clone());

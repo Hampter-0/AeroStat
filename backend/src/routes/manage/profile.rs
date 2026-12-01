@@ -34,7 +34,10 @@ pub struct PasswordBody {
 }
 
 pub(super) fn clean_email(email: Option<String>) -> Result<Option<String>, ApiError> {
-    let email = match email.map(|e| e.trim().to_string()).filter(|e| !e.is_empty()) {
+    let email = match email
+        .map(|e| e.trim().to_string())
+        .filter(|e| !e.is_empty())
+    {
         Some(e) => e,
         None => return Ok(None),
     };
@@ -42,7 +45,12 @@ pub(super) fn clean_email(email: Option<String>) -> Result<Option<String>, ApiEr
         && !email.contains(char::is_whitespace)
         && email
             .split_once('@')
-            .map(|(local, domain)| !local.is_empty() && domain.contains('.') && !domain.starts_with('.') && !domain.ends_with('.'))
+            .map(|(local, domain)| {
+                !local.is_empty()
+                    && domain.contains('.')
+                    && !domain.starts_with('.')
+                    && !domain.ends_with('.')
+            })
             .unwrap_or(false);
     if !valid {
         return Err(ApiError::BadRequest("Enter a valid email address".into()));
@@ -65,9 +73,18 @@ pub async fn update(
             .await?;
         let given = body.current_password.unwrap_or_default();
         if given.is_empty() {
-            return Err(ApiError::BadRequest("Enter your current password to change your email address".into()));
+            return Err(ApiError::BadRequest(
+                "Enter your current password to change your email address".into(),
+            ));
         }
-        login_guard::verify_current_password(&state.redis, &state.login_limits, user.id, given, hash).await?;
+        login_guard::verify_current_password(
+            &state.redis,
+            &state.login_limits,
+            user.id,
+            given,
+            hash,
+        )
+        .await?;
     }
     let before = activity::snapshot(&state.db, "users", &user.id.to_string()).await;
 
@@ -88,22 +105,40 @@ pub async fn update(
                     .execute(&state.db)
                     .await?;
                 if let Some(old) = user.email.clone() {
-                    let change = Change::EmailChanged { new_address: updated.email.clone() };
+                    let change = Change::EmailChanged {
+                        new_address: updated.email.clone(),
+                    };
                     security_mail::notify(&state.db, user.id, change, user.ip.clone(), Some(old));
                 }
             }
             if updated.username != user.username || updated.email != user.email {
-                let details = activity::changes(before, activity::snapshot(&state.db, "users", &user.id.to_string()).await);
-                activity::record(&state.db, &updated, "account", "updated their profile", None, "", details).await;
+                let details = activity::changes(
+                    before,
+                    activity::snapshot(&state.db, "users", &user.id.to_string()).await,
+                );
+                activity::record(
+                    &state.db,
+                    &updated,
+                    "account",
+                    "updated their profile",
+                    None,
+                    "",
+                    details,
+                )
+                .await;
             }
             Ok(Json(updated))
         }
         Err(sqlx::Error::Database(e)) if e.is_unique_violation() => {
             let constraint = e.constraint().unwrap_or("");
             if constraint.contains("email") {
-                Err(ApiError::Conflict("That email address is already used by another account".into()))
+                Err(ApiError::Conflict(
+                    "That email address is already used by another account".into(),
+                ))
             } else {
-                Err(ApiError::Conflict(format!("Username '{username}' is already taken")))
+                Err(ApiError::Conflict(format!(
+                    "Username '{username}' is already taken"
+                )))
             }
         }
         Err(e) => Err(e.into()),
@@ -121,11 +156,20 @@ pub async fn change_password(
         .bind(user.id)
         .fetch_one(&state.db)
         .await?;
-    login_guard::verify_current_password(&state.redis, &state.login_limits, user.id, body.current_password, hash).await?;
+    login_guard::verify_current_password(
+        &state.redis,
+        &state.login_limits,
+        user.id,
+        body.current_password,
+        hash,
+    )
+    .await?;
     validate_password(&body.new_password)?;
 
     let new_hash = auth::hash_password(body.new_password).await?;
-    let current_session = auth::bearer_token(&headers).map(|token| auth::hash_token(&token)).unwrap_or_default();
+    let current_session = auth::bearer_token(&headers)
+        .map(|token| auth::hash_token(&token))
+        .unwrap_or_default();
 
     let mut tx = state.db.begin().await?;
     sqlx::query("UPDATE users SET password_hash = $1 WHERE id = $2")
@@ -140,8 +184,23 @@ pub async fn change_password(
         .await?;
     tx.commit().await?;
 
-    activity::record(&state.db, &user, "account", "changed their password", None, "", None).await;
-    security_mail::notify(&state.db, user.id, Change::PasswordChanged, user.ip.clone(), None);
+    activity::record(
+        &state.db,
+        &user,
+        "account",
+        "changed their password",
+        None,
+        "",
+        None,
+    )
+    .await;
+    security_mail::notify(
+        &state.db,
+        user.id,
+        Change::PasswordChanged,
+        user.ip.clone(),
+        None,
+    );
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -157,7 +216,9 @@ pub async fn upload_avatar(
         .map(|value| value.split(';').next().unwrap_or("").trim().to_lowercase())
         .unwrap_or_default();
     if !AVATAR_TYPES.contains(&content_type.as_str()) {
-        return Err(ApiError::BadRequest("Upload a PNG, JPG, WebP or GIF image".into()));
+        return Err(ApiError::BadRequest(
+            "Upload a PNG, JPG, WebP or GIF image".into(),
+        ));
     }
     if body.is_empty() {
         return Err(ApiError::BadRequest("The file is empty".into()));
@@ -166,16 +227,21 @@ pub async fn upload_avatar(
         return Err(ApiError::BadRequest("The file can be at most 1 MB".into()));
     }
 
-    sqlx::query("UPDATE users SET avatar = $1, avatar_type = $2, avatar_updated_at = now() WHERE id = $3")
-        .bind(body.as_ref())
-        .bind(&content_type)
-        .bind(user.id)
-        .execute(&state.db)
-        .await?;
+    sqlx::query(
+        "UPDATE users SET avatar = $1, avatar_type = $2, avatar_updated_at = now() WHERE id = $3",
+    )
+    .bind(body.as_ref())
+    .bind(&content_type)
+    .bind(user.id)
+    .execute(&state.db)
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-pub async fn delete_avatar(State(state): State<AppState>, user: CurrentUser) -> Result<StatusCode, ApiError> {
+pub async fn delete_avatar(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<StatusCode, ApiError> {
     sqlx::query("UPDATE users SET avatar = NULL, avatar_type = NULL, avatar_updated_at = NULL WHERE id = $1")
         .bind(user.id)
         .execute(&state.db)

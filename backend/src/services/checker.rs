@@ -18,10 +18,27 @@ const MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
 /// How much of a failed answer is kept for the check log.
 const DETAIL_BODY_BYTES: usize = 2 * 1024;
 /// Headers worth seeing when a check fails.
-const DETAIL_HEADERS: [&str; 6] = ["content-type", "content-length", "server", "location", "retry-after", "cf-ray"];
+const DETAIL_HEADERS: [&str; 6] = [
+    "content-type",
+    "content-length",
+    "server",
+    "location",
+    "retry-after",
+    "cf-ray",
+];
 
 pub const CHECK_TYPES: [&str; 11] = [
-    "http", "tcp", "dns", "ping", "docker", "postgres", "mysql", "redis", "minecraft", "bedrock", "source",
+    "http",
+    "tcp",
+    "dns",
+    "ping",
+    "docker",
+    "postgres",
+    "mysql",
+    "redis",
+    "minecraft",
+    "bedrock",
+    "source",
 ];
 pub const DNS_RECORD_TYPES: [&str; 5] = ["A", "AAAA", "CNAME", "MX", "TXT"];
 
@@ -44,27 +61,41 @@ pub struct CheckableService {
 
 /// Performs a single check against one service and returns the result. None
 /// when there is no answer yet, like a container that is still starting.
-pub async fn check_service(client: &reqwest::Client, service: &CheckableService) -> Option<CheckResult> {
+pub async fn check_service(
+    client: &reqwest::Client,
+    service: &CheckableService,
+) -> Option<CheckResult> {
     let start = Instant::now();
     let outcome = match service.check_type.as_str() {
         "tcp" => check_tcp(&service.url).await,
         "dns" => check_dns(service).await,
         "http" => check_http(client, service).await,
         "docker" => {
-            let address = service.docker_address.clone().unwrap_or_else(crate::docker::default_address);
+            let address = service
+                .docker_address
+                .clone()
+                .unwrap_or_else(crate::docker::default_address);
             match crate::docker::container_status(&address, &service.url).await {
                 Ok(true) => Ok(None),
                 Ok(false) => return None,
                 Err(reason) => Err(failed(reason)),
             }
         }
-        other => super::probes::run(other, &service.url).await.map(|_| None).map_err(failed),
+        other => super::probes::run(other, &service.url)
+            .await
+            .map(|_| None)
+            .map_err(failed),
     };
     let response_time_ms = start.elapsed().as_millis() as i32;
 
     let (status, status_code, error, details) = match outcome {
         Ok(code) => ("online", code, None, None),
-        Err(failure) => ("offline", failure.status_code, Some(failure.reason), failure.details),
+        Err(failure) => (
+            "offline",
+            failure.status_code,
+            Some(failure.reason),
+            failure.details,
+        ),
     };
     Some(CheckResult {
         service_id: service.id.clone(),
@@ -91,7 +122,11 @@ fn failed(reason: impl Into<String>) -> Failure {
 }
 
 /// The status line, the useful headers and the start of the body.
-fn answer_details(status: reqwest::StatusCode, headers: &reqwest::header::HeaderMap, body: &str) -> String {
+fn answer_details(
+    status: reqwest::StatusCode,
+    headers: &reqwest::header::HeaderMap,
+    body: &str,
+) -> String {
     let mut text = format!("HTTP {}\n", status);
     for name in DETAIL_HEADERS {
         if let Some(value) = headers.get(name).and_then(|value| value.to_str().ok()) {
@@ -122,7 +157,10 @@ fn error_chain(error: &reqwest::Error) -> String {
 
 /// Status code on success. Fails on another code, no answer, or a keyword
 /// that is missing (or present when it must not be).
-async fn check_http(client: &reqwest::Client, service: &CheckableService) -> Result<Option<i32>, Failure> {
+async fn check_http(
+    client: &reqwest::Client,
+    service: &CheckableService,
+) -> Result<Option<i32>, Failure> {
     let response = client
         .get(&service.url)
         .timeout(TIMEOUT)
@@ -230,8 +268,8 @@ async fn check_dns(service: &CheckableService) -> Result<Option<i32>, Failure> {
         _ => RecordType::A,
     };
     let resolver = TokioResolver::builder_tokio()
-        .map_err(|e| failed(format!("DNS could not be set up: {e}.")))?
-        .build();
+        .and_then(|builder| builder.build())
+        .map_err(|e| failed(format!("DNS could not be set up: {e}.")))?;
     let lookup = tokio::time::timeout(TIMEOUT, resolver.lookup(service.url.as_str(), record_type))
         .await
         .map_err(|_| failed("DNS did not answer within 10 seconds."))?
@@ -244,14 +282,20 @@ async fn check_dns(service: &CheckableService) -> Result<Option<i32>, Failure> {
         })?;
 
     let values: Vec<String> = lookup
-        .record_iter()
+        .answers()
+        .iter()
         .filter(|record| record.record_type() == record_type)
-        .filter_map(|record| record_value(record.data()))
+        .filter_map(|record| record_value(&record.data))
         .collect();
     if values.is_empty() {
         return Err(failed(format!("There are no {kind} records.")));
     }
-    let Some(expected) = service.dns_expected.as_deref().map(normalize).filter(|value| !value.is_empty()) else {
+    let Some(expected) = service
+        .dns_expected
+        .as_deref()
+        .map(normalize)
+        .filter(|value| !value.is_empty())
+    else {
         return Ok(None);
     };
     if values.iter().any(|value| normalize(value) == expected) {
@@ -269,9 +313,9 @@ fn record_value(data: &RData) -> Option<String> {
         RData::A(address) => Some(address.to_string()),
         RData::AAAA(address) => Some(address.to_string()),
         RData::CNAME(name) => Some(name.to_string()),
-        RData::MX(mx) => Some(mx.exchange().to_string()),
+        RData::MX(mx) => Some(mx.exchange.to_string()),
         RData::TXT(txt) => Some(
-            txt.txt_data()
+            txt.txt_data
                 .iter()
                 .map(|part| String::from_utf8_lossy(part).into_owned())
                 .collect::<String>(),
@@ -289,7 +333,10 @@ fn normalize(value: &str) -> String {
 /// HTTPS check itself decides whether the site is up.
 pub async fn certificate_expiry(url: &str) -> anyhow::Result<DateTime<Utc>> {
     let parsed = reqwest::Url::parse(url)?;
-    let host = parsed.host_str().ok_or_else(|| anyhow::anyhow!("no host"))?.to_string();
+    let host = parsed
+        .host_str()
+        .ok_or_else(|| anyhow::anyhow!("no host"))?
+        .to_string();
     let port = parsed.port_or_known_default().unwrap_or(443);
 
     let mut roots = RootCertStore::empty();
@@ -300,7 +347,11 @@ pub async fn certificate_expiry(url: &str) -> anyhow::Result<DateTime<Utc>> {
         .with_root_certificates(roots)
         .with_no_client_auth();
     let connector = TlsConnector::from(Arc::new(config));
-    let name = ServerName::try_from(host.trim_start_matches('[').trim_end_matches(']').to_string())?;
+    let name = ServerName::try_from(
+        host.trim_start_matches('[')
+            .trim_end_matches(']')
+            .to_string(),
+    )?;
 
     let stream = tokio::time::timeout(TIMEOUT, TcpStream::connect((host.as_str(), port))).await??;
     let tls = tokio::time::timeout(TIMEOUT, connector.connect(name, stream)).await??;

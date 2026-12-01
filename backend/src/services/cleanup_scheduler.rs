@@ -19,7 +19,9 @@ pub fn spawn(pool: PgPool, default_retention_days: i32) {
             let retention_days = site_settings::retention_days(&pool, default_retention_days).await;
             match crate::db::cleanup_old_metrics(&pool, retention_days).await {
                 Ok(deleted) if deleted > 0 => {
-                    tracing::info!("Cleanup: removed {deleted} metric(s) older than {retention_days} days");
+                    tracing::info!(
+                        "Cleanup: removed {deleted} metric(s) older than {retention_days} days"
+                    );
                 }
                 Ok(_) => {}
                 Err(e) => tracing::error!("Metrics cleanup failed: {e}"),
@@ -33,10 +35,12 @@ pub fn spawn(pool: PgPool, default_retention_days: i32) {
             if let Err(e) = crate::activity::cleanup(&pool, ACTIVITY_RETENTION_DAYS).await {
                 tracing::error!("Activity log cleanup failed: {e}");
             }
-            let cards = sqlx::query("DELETE FROM share_cards WHERE created_at < now() - make_interval(days => $1)")
-                .bind(CARD_RETENTION_DAYS)
-                .execute(&pool)
-                .await;
+            let cards = sqlx::query(
+                "DELETE FROM share_cards WHERE created_at < now() - make_interval(days => $1)",
+            )
+            .bind(CARD_RETENTION_DAYS)
+            .execute(&pool)
+            .await;
             if let Err(e) = cards {
                 tracing::error!("Notification picture cleanup failed: {e}");
             }

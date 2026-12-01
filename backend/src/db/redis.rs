@@ -1,5 +1,5 @@
-use deadpool_redis::{Config, Pool, Runtime};
 use deadpool_redis::redis::AsyncCommands;
+use deadpool_redis::{Config, Pool, Runtime};
 
 const DAILY_STATUS_TTL_SECONDS: u64 = 62 * 24 * 60 * 60;
 
@@ -27,7 +27,8 @@ pub async fn set_daily_status(
 ) -> anyhow::Result<()> {
     let mut conn = pool.get().await?;
     let key = daily_status_key(service_id, date);
-    conn.set_ex::<_, _, ()>(key, status, DAILY_STATUS_TTL_SECONDS).await?;
+    conn.set_ex::<_, _, ()>(key, status, DAILY_STATUS_TTL_SECONDS)
+        .await?;
     Ok(())
 }
 

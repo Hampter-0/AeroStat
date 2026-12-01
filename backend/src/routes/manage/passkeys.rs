@@ -12,11 +12,11 @@ use webauthn_rs::prelude::{
 use webauthn_rs_proto::ResidentKeyRequirement;
 
 use crate::activity;
-use crate::security_mail::{self, Change};
 use crate::auth::{self, CurrentUser};
 use crate::error::ApiError;
 use crate::login_guard;
 use crate::passkeys;
+use crate::security_mail::{self, Change};
 use crate::state::AppState;
 
 use super::session::{start_session, LoginResponse};
@@ -83,15 +83,23 @@ fn login_key(challenge_id: &str) -> String {
     format!("passkey:login:{challenge_id}")
 }
 
-async fn require_password(state: &AppState, user: &CurrentUser, password: String) -> Result<(), ApiError> {
+async fn require_password(
+    state: &AppState,
+    user: &CurrentUser,
+    password: String,
+) -> Result<(), ApiError> {
     let hash: String = sqlx::query_scalar("SELECT password_hash FROM users WHERE id = $1")
         .bind(user.id)
         .fetch_one(&state.db)
         .await?;
-    login_guard::verify_current_password(&state.redis, &state.login_limits, user.id, password, hash).await
+    login_guard::verify_current_password(&state.redis, &state.login_limits, user.id, password, hash)
+        .await
 }
 
-pub async fn list(State(state): State<AppState>, user: CurrentUser) -> Result<Json<PasskeysResponse>, ApiError> {
+pub async fn list(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<Json<PasskeysResponse>, ApiError> {
     let passkeys = sqlx::query_as(
         "SELECT id, name, discoverable, created_at, last_used_at FROM passkeys WHERE user_id = $1 ORDER BY created_at",
     )
@@ -118,25 +126,32 @@ pub async fn start_registration(
 ) -> Result<Json<CreationChallengeResponse>, ApiError> {
     let name = body.name.trim().to_string();
     if name.is_empty() || name.chars().count() > 60 {
-        return Err(ApiError::BadRequest("Give the passkey a name of at most 60 characters".into()));
+        return Err(ApiError::BadRequest(
+            "Give the passkey a name of at most 60 characters".into(),
+        ));
     }
     require_password(&state, &user, body.password).await?;
-    let taken: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM passkeys WHERE user_id = $1 AND name = $2)")
-        .bind(user.id)
-        .bind(&name)
-        .fetch_one(&state.db)
-        .await?;
+    let taken: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM passkeys WHERE user_id = $1 AND name = $2)",
+    )
+    .bind(user.id)
+    .bind(&name)
+    .fetch_one(&state.db)
+    .await?;
     if taken {
-        return Err(ApiError::Conflict(format!("You already have a passkey called '{name}'")));
+        return Err(ApiError::Conflict(format!(
+            "You already have a passkey called '{name}'"
+        )));
     }
 
     let webauthn = passkeys::webauthn(&state.db).await?;
     let handle = passkeys::user_handle(&state.db, user.id).await?;
-    let existing: Vec<Vec<u8>> = sqlx::query_scalar("SELECT credential_id FROM passkeys WHERE user_id = $1")
-        .bind(user.id)
-        .fetch_all(&state.db)
-        .await?;
-    let exclude = existing.into_iter().map(Into::into).collect();
+    let existing: Vec<Vec<u8>> =
+        sqlx::query_scalar("SELECT credential_id FROM passkeys WHERE user_id = $1")
+            .bind(user.id)
+            .fetch_all(&state.db)
+            .await?;
+    let exclude = existing.into_iter().collect();
 
     let (mut options, registration) = webauthn
         .start_passkey_registration(handle, &user.username, &user.username, Some(exclude))
@@ -166,7 +181,8 @@ pub async fn finish_registration(
     user: CurrentUser,
     Json(body): Json<FinishRegistration>,
 ) -> Result<Json<PasskeyView>, ApiError> {
-    let saved: RegistrationState = passkeys::take_state(&state.redis, &registration_key(user.id)).await?;
+    let saved: RegistrationState =
+        passkeys::take_state(&state.redis, &registration_key(user.id)).await?;
     let webauthn = passkeys::webauthn(&state.db).await?;
     let passkey: Passkey = webauthn
         .finish_passkey_registration(&body.credential, &saved.state)
@@ -197,8 +213,25 @@ pub async fn finish_registration(
     };
 
     let details = json!({ "name": saved.name, "without_username": saved.discoverable });
-    activity::record(&state.db, &user, "account", "added a passkey", None, "", Some(details)).await;
-    security_mail::notify(&state.db, user.id, Change::PasskeyAdded { name: saved.name.clone() }, user.ip.clone(), None);
+    activity::record(
+        &state.db,
+        &user,
+        "account",
+        "added a passkey",
+        None,
+        "",
+        Some(details),
+    )
+    .await;
+    security_mail::notify(
+        &state.db,
+        user.id,
+        Change::PasskeyAdded {
+            name: saved.name.clone(),
+        },
+        user.ip.clone(),
+        None,
+    );
     Ok(Json(row))
 }
 
@@ -207,11 +240,12 @@ pub async fn delete(
     user: CurrentUser,
     Path(id): Path<i64>,
 ) -> Result<StatusCode, ApiError> {
-    let name: Option<String> = sqlx::query_scalar("SELECT name FROM passkeys WHERE id = $1 AND user_id = $2")
-        .bind(id)
-        .bind(user.id)
-        .fetch_optional(&state.db)
-        .await?;
+    let name: Option<String> =
+        sqlx::query_scalar("SELECT name FROM passkeys WHERE id = $1 AND user_id = $2")
+            .bind(id)
+            .bind(user.id)
+            .fetch_optional(&state.db)
+            .await?;
     let Some(name) = name else {
         return Err(ApiError::NotFound);
     };
@@ -230,8 +264,23 @@ pub async fn delete(
         .bind(id)
         .execute(&state.db)
         .await?;
-    activity::record(&state.db, &user, "account", "removed a passkey", None, "", Some(json!({ "name": name }))).await;
-    security_mail::notify(&state.db, user.id, Change::PasskeyRemoved { name }, user.ip.clone(), None);
+    activity::record(
+        &state.db,
+        &user,
+        "account",
+        "removed a passkey",
+        None,
+        "",
+        Some(json!({ "name": name })),
+    )
+    .await;
+    security_mail::notify(
+        &state.db,
+        user.id,
+        Change::PasskeyRemoved { name },
+        user.ip.clone(),
+        None,
+    );
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -249,7 +298,9 @@ pub async fn set_password_login(
             .fetch_one(&state.db)
             .await?;
         if count == 0 {
-            return Err(ApiError::BadRequest("Add a passkey before you turn password sign-in off".into()));
+            return Err(ApiError::BadRequest(
+                "Add a passkey before you turn password sign-in off".into(),
+            ));
         }
     }
     sqlx::query("UPDATE users SET password_login = $1 WHERE id = $2")
@@ -257,9 +308,17 @@ pub async fn set_password_login(
         .bind(user.id)
         .execute(&state.db)
         .await?;
-    let action = if body.enabled { "turned password sign-in on" } else { "turned password sign-in off" };
+    let action = if body.enabled {
+        "turned password sign-in on"
+    } else {
+        "turned password sign-in off"
+    };
     activity::record(&state.db, &user, "account", action, None, "", None).await;
-    let change = if body.enabled { Change::PasswordLoginOn } else { Change::PasswordLoginOff };
+    let change = if body.enabled {
+        Change::PasswordLoginOn
+    } else {
+        Change::PasswordLoginOff
+    };
     security_mail::notify(&state.db, user.id, change, user.ip.clone(), None);
     Ok(StatusCode::NO_CONTENT)
 }
@@ -275,7 +334,10 @@ pub async fn start_login(State(state): State<AppState>) -> Result<Json<LoginChal
     rand::thread_rng().fill_bytes(&mut bytes);
     let challenge_id = hex::encode(bytes);
     passkeys::save_state(&state.redis, &login_key(&challenge_id), &authentication).await?;
-    Ok(Json(LoginChallenge { challenge_id, options }))
+    Ok(Json(LoginChallenge {
+        challenge_id,
+        options,
+    }))
 }
 
 #[derive(sqlx::FromRow)]
@@ -294,11 +356,18 @@ pub async fn finish_login(
     Json(body): Json<FinishLogin>,
 ) -> Result<Json<LoginResponse>, ApiError> {
     if body.challenge_id.len() != 32 || !body.challenge_id.chars().all(|c| c.is_ascii_hexdigit()) {
-        return Err(ApiError::BadRequest("This passkey request expired. Try again.".into()));
+        return Err(ApiError::BadRequest(
+            "This passkey request expired. Try again.".into(),
+        ));
     }
-    let authentication: DiscoverableAuthentication = passkeys::take_state(&state.redis, &login_key(&body.challenge_id)).await?;
+    let authentication: DiscoverableAuthentication =
+        passkeys::take_state(&state.redis, &login_key(&body.challenge_id)).await?;
     let webauthn = passkeys::webauthn(&state.db).await?;
-    let refused = || ApiError::BadRequest("This passkey isn't known here. Sign in with your password instead.".into());
+    let refused = || {
+        ApiError::BadRequest(
+            "This passkey isn't known here. Sign in with your password instead.".into(),
+        )
+    };
 
     let (handle, credential_id) = webauthn
         .identify_discoverable_authentication(&body.credential)
@@ -319,7 +388,8 @@ pub async fn finish_login(
     if stored.webauthn_id.as_deref() != Some(handle.to_string().as_str()) {
         return Err(refused());
     }
-    let mut passkey: Passkey = serde_json::from_value(stored.passkey).map_err(|e| ApiError::Internal(e.into()))?;
+    let mut passkey: Passkey =
+        serde_json::from_value(stored.passkey).map_err(|e| ApiError::Internal(e.into()))?;
     let result = webauthn
         .finish_discoverable_authentication_v2(&body.credential, authentication, &passkey)
         .map_err(|_| refused())?;

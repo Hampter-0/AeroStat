@@ -61,7 +61,10 @@ pub async fn get(State(state): State<AppState>) -> Result<Json<PublicSettings>, 
     }))
 }
 
-pub async fn brand_asset(State(state): State<AppState>, Path(name): Path<String>) -> Result<Response, ApiError> {
+pub async fn brand_asset(
+    State(state): State<AppState>,
+    Path(name): Path<String>,
+) -> Result<Response, ApiError> {
     if !BRAND_ASSETS.contains(&name.as_str()) {
         return Err(ApiError::NotFound);
     }

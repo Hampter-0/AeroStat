@@ -129,7 +129,9 @@ fn clean_url(url: &str) -> Result<String, ApiError> {
     let parsed = reqwest::Url::parse(url)
         .map_err(|_| ApiError::BadRequest("Enter a full URL, like https://example.com".into()))?;
     if parsed.scheme() != "http" && parsed.scheme() != "https" {
-        return Err(ApiError::BadRequest("The URL must start with http:// or https://".into()));
+        return Err(ApiError::BadRequest(
+            "The URL must start with http:// or https://".into(),
+        ));
     }
     Ok(url.to_string())
 }
@@ -154,16 +156,26 @@ fn clean_tcp_target(target: &str) -> Result<String, ApiError> {
 /// A host to reach: a domain name, an IP address or a single name like "db"
 /// inside a Docker network, without a port.
 fn clean_host(host: &str) -> Result<String, ApiError> {
-    let host = host.trim().trim_matches(['[', ']']).trim_end_matches('.').to_lowercase();
+    let host = host
+        .trim()
+        .trim_matches(['[', ']'])
+        .trim_end_matches('.')
+        .to_lowercase();
     if host.parse::<std::net::IpAddr>().is_ok() {
         return Ok(host);
     }
     let valid = !host.is_empty()
         && host.len() <= 253
-        && host.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_')
-        && host.split('.').all(|label| !label.is_empty() && label.len() <= 63);
+        && host
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_')
+        && host
+            .split('.')
+            .all(|label| !label.is_empty() && label.len() <= 63);
     if !valid {
-        return Err(ApiError::BadRequest("Enter a host name or IP address, like example.com".into()));
+        return Err(ApiError::BadRequest(
+            "Enter a host name or IP address, like example.com".into(),
+        ));
     }
     Ok(host)
 }
@@ -173,9 +185,13 @@ fn clean_container(name: &str) -> Result<String, ApiError> {
     let name = name.trim().trim_start_matches('/');
     let valid = !name.is_empty()
         && name.len() <= 128
-        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.' || c == '-');
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.' || c == '-');
     if !valid {
-        return Err(ApiError::BadRequest("Enter the container name, like my-app".into()));
+        return Err(ApiError::BadRequest(
+            "Enter the container name, like my-app".into(),
+        ));
     }
     Ok(name.to_string())
 }
@@ -185,7 +201,9 @@ fn clean_container(name: &str) -> Result<String, ApiError> {
 fn clean_server(target: &str, default_port: u16) -> Result<String, ApiError> {
     let target = target.trim();
     let has_port = match target.rsplit_once(':') {
-        Some((host, port)) => port.parse::<u16>().is_ok() && (!host.contains(':') || host.ends_with(']')),
+        Some((host, port)) => {
+            port.parse::<u16>().is_ok() && (!host.contains(':') || host.ends_with(']'))
+        }
         None => false,
     };
     if has_port {
@@ -206,20 +224,31 @@ fn clean_dns_name(name: &str) -> Result<String, ApiError> {
     let valid = !name.is_empty()
         && name.len() <= 253
         && name.contains('.')
-        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_')
-        && name.split('.').all(|label| !label.is_empty() && label.len() <= 63);
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_')
+        && name
+            .split('.')
+            .all(|label| !label.is_empty() && label.len() <= 63);
     if !valid {
-        return Err(ApiError::BadRequest("Enter a domain name, like example.com".into()));
+        return Err(ApiError::BadRequest(
+            "Enter a domain name, like example.com".into(),
+        ));
     }
     Ok(name)
 }
 
 fn clean_text(value: Option<String>, max: usize, what: &str) -> Result<Option<String>, ApiError> {
-    let Some(value) = value.map(|text| text.trim().to_string()).filter(|text| !text.is_empty()) else {
+    let Some(value) = value
+        .map(|text| text.trim().to_string())
+        .filter(|text| !text.is_empty())
+    else {
         return Ok(None);
     };
     if value.chars().count() > max {
-        return Err(ApiError::BadRequest(format!("The {what} can be at most {max} characters")));
+        return Err(ApiError::BadRequest(format!(
+            "The {what} can be at most {max} characters"
+        )));
     }
     Ok(Some(value))
 }
@@ -228,7 +257,9 @@ fn clean_service(body: ServiceBody) -> Result<CleanService, ApiError> {
     let name = clean_name(&body.name)?;
     let check_type = body.check_type.trim().to_lowercase();
     if !CHECK_TYPES.contains(&check_type.as_str()) {
-        return Err(ApiError::BadRequest("Pick one of the listed check types".into()));
+        return Err(ApiError::BadRequest(
+            "Pick one of the listed check types".into(),
+        ));
     }
     check_interval(body.check_interval_seconds)?;
 
@@ -248,7 +279,9 @@ fn clean_service(body: ServiceBody) -> Result<CleanService, ApiError> {
     };
     if let Some(limit) = body.slow_above_ms {
         if !(10..=60_000).contains(&limit) {
-            return Err(ApiError::BadRequest("The slow limit must be between 10 and 60000 ms".into()));
+            return Err(ApiError::BadRequest(
+                "The slow limit must be between 10 and 60000 ms".into(),
+            ));
         }
         clean.slow_above_ms = Some(limit);
     }
@@ -263,9 +296,15 @@ fn clean_service(body: ServiceBody) -> Result<CleanService, ApiError> {
         clean.url = clean_server(&body.url, port)?;
     } else if check_type == "dns" {
         clean.url = clean_dns_name(&body.url)?;
-        let record = body.dns_record_type.unwrap_or_else(|| "A".to_string()).trim().to_uppercase();
+        let record = body
+            .dns_record_type
+            .unwrap_or_else(|| "A".to_string())
+            .trim()
+            .to_uppercase();
         if !DNS_RECORD_TYPES.contains(&record.as_str()) {
-            return Err(ApiError::BadRequest("Pick A, AAAA, CNAME, MX or TXT as the record type".into()));
+            return Err(ApiError::BadRequest(
+                "Pick A, AAAA, CNAME, MX or TXT as the record type".into(),
+            ));
         }
         clean.dns_record_type = Some(record);
         clean.dns_expected = clean_text(body.dns_expected, 255, "expected value")?;
@@ -292,14 +331,18 @@ fn clean_statuses(statuses: &[i32]) -> Result<Vec<i32>, ApiError> {
     let mut cleaned: Vec<i32> = Vec::new();
     for status in statuses {
         if !(100..=599).contains(status) {
-            return Err(ApiError::BadRequest(format!("{status} is not a valid HTTP status code")));
+            return Err(ApiError::BadRequest(format!(
+                "{status} is not a valid HTTP status code"
+            )));
         }
         if !cleaned.contains(status) {
             cleaned.push(*status);
         }
     }
     if cleaned.is_empty() {
-        return Err(ApiError::BadRequest("Add at least one expected status code".into()));
+        return Err(ApiError::BadRequest(
+            "Add at least one expected status code".into(),
+        ));
     }
     cleaned.sort();
     Ok(cleaned)
@@ -318,7 +361,9 @@ fn check_direction(direction: &str) -> Result<(), ApiError> {
     if direction == "up" || direction == "down" {
         return Ok(());
     }
-    Err(ApiError::BadRequest("Direction must be 'up' or 'down'".into()))
+    Err(ApiError::BadRequest(
+        "Direction must be 'up' or 'down'".into(),
+    ))
 }
 
 /// Turns a name into a URL-safe id, e.g. "Main Website!" -> "main-website".
@@ -335,7 +380,12 @@ fn slugify(name: &str) -> String {
 }
 
 /// Picks a free id in `table`, adding -2, -3, … when the slug is taken.
-async fn unique_id(db: &PgPool, table: &str, name: &str, fallback: &str) -> Result<String, ApiError> {
+async fn unique_id(
+    db: &PgPool,
+    table: &str,
+    name: &str,
+    fallback: &str,
+) -> Result<String, ApiError> {
     let mut base = slugify(name);
     if base.is_empty() {
         base = fallback.to_string();
@@ -344,7 +394,10 @@ async fn unique_id(db: &PgPool, table: &str, name: &str, fallback: &str) -> Resu
     let mut candidate = base.clone();
     let mut counter = 2;
     loop {
-        let (taken,): (bool,) = sqlx::query_as(&query).bind(&candidate).fetch_one(db).await?;
+        let (taken,): (bool,) = sqlx::query_as(&query)
+            .bind(&candidate)
+            .fetch_one(db)
+            .await?;
         if !taken {
             return Ok(candidate);
         }
@@ -357,22 +410,26 @@ async fn check_docker_host(db: &PgPool, host_id: Option<i64>) -> Result<(), ApiE
     let Some(host_id) = host_id else {
         return Ok(());
     };
-    let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM docker_hosts WHERE id = $1)")
-        .bind(host_id)
-        .fetch_one(db)
-        .await?;
+    let exists: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM docker_hosts WHERE id = $1)")
+            .bind(host_id)
+            .fetch_one(db)
+            .await?;
     if !exists {
-        return Err(ApiError::BadRequest("That Docker host does not exist anymore".into()));
+        return Err(ApiError::BadRequest(
+            "That Docker host does not exist anymore".into(),
+        ));
     }
     Ok(())
 }
 
 async fn check_group(db: &PgPool, group_id: &Option<String>) -> Result<(), ApiError> {
     if let Some(id) = group_id {
-        let (exists,): (bool,) = sqlx::query_as("SELECT EXISTS(SELECT 1 FROM groups WHERE id = $1)")
-            .bind(id)
-            .fetch_one(db)
-            .await?;
+        let (exists,): (bool,) =
+            sqlx::query_as("SELECT EXISTS(SELECT 1 FROM groups WHERE id = $1)")
+                .bind(id)
+                .fetch_one(db)
+                .await?;
         if !exists {
             return Err(ApiError::BadRequest("That group doesn't exist".into()));
         }
@@ -380,11 +437,15 @@ async fn check_group(db: &PgPool, group_id: &Option<String>) -> Result<(), ApiEr
     Ok(())
 }
 
-pub async fn list(State(state): State<AppState>, user: CurrentUser) -> Result<Json<ServicesResponse>, ApiError> {
+pub async fn list(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<Json<ServicesResponse>, ApiError> {
     user.require("services.view")?;
-    let groups: Vec<GroupRow> = sqlx::query_as("SELECT id, name, sort_order FROM groups ORDER BY sort_order, name")
-        .fetch_all(&state.db)
-        .await?;
+    let groups: Vec<GroupRow> =
+        sqlx::query_as("SELECT id, name, sort_order FROM groups ORDER BY sort_order, name")
+            .fetch_all(&state.db)
+            .await?;
     let services: Vec<ServiceRow> = sqlx::query_as(
         r#"
         SELECT id, name, check_type, url, group_id, expected_status, keyword, keyword_absent, dns_record_type,
@@ -440,7 +501,16 @@ pub async fn create(
     .await?;
 
     let details = activity::created(activity::snapshot(&state.db, "services", &id).await);
-    activity::record(&state.db, &user, PERMISSION, "added service", Some(id.clone()), &name, details).await;
+    activity::record(
+        &state.db,
+        &user,
+        PERMISSION,
+        "added service",
+        Some(id.clone()),
+        &name,
+        details,
+    )
+    .await;
     Ok((StatusCode::CREATED, Json(Created { id })))
 }
 
@@ -497,7 +567,16 @@ pub async fn update(
         return Err(ApiError::NotFound);
     }
     let details = activity::changes(before, activity::snapshot(&state.db, "services", &id).await);
-    activity::record(&state.db, &user, PERMISSION, "edited service", Some(id), &name, details).await;
+    activity::record(
+        &state.db,
+        &user,
+        PERMISSION,
+        "edited service",
+        Some(id),
+        &name,
+        details,
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -510,10 +589,11 @@ pub async fn delete(
 
     let before = activity::snapshot(&state.db, "services", &id).await;
     let mut tx = state.db.begin().await?;
-    let deleted: Option<(String,)> = sqlx::query_as("DELETE FROM services WHERE id = $1 RETURNING name")
-        .bind(&id)
-        .fetch_optional(&mut *tx)
-        .await?;
+    let deleted: Option<(String,)> =
+        sqlx::query_as("DELETE FROM services WHERE id = $1 RETURNING name")
+            .bind(&id)
+            .fetch_optional(&mut *tx)
+            .await?;
     let (name,) = deleted.ok_or(ApiError::NotFound)?;
     sqlx::query("UPDATE incidents SET affected_services = array_remove(affected_services, $1) WHERE $1 = ANY(affected_services)")
         .bind(&id)
@@ -525,7 +605,16 @@ pub async fn delete(
         .await?;
     tx.commit().await?;
 
-    activity::record(&state.db, &user, PERMISSION, "deleted service", None, &name, activity::deleted(before)).await;
+    activity::record(
+        &state.db,
+        &user,
+        PERMISSION,
+        "deleted service",
+        None,
+        &name,
+        activity::deleted(before),
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -538,10 +627,11 @@ pub async fn move_service(
     user.require("services.edit")?;
     check_direction(&body.direction)?;
 
-    let row: Option<(Option<String>,)> = sqlx::query_as("SELECT group_id FROM services WHERE id = $1")
-        .bind(&id)
-        .fetch_optional(&state.db)
-        .await?;
+    let row: Option<(Option<String>,)> =
+        sqlx::query_as("SELECT group_id FROM services WHERE id = $1")
+            .bind(&id)
+            .fetch_optional(&state.db)
+            .await?;
     let (group_id,) = row.ok_or(ApiError::NotFound)?;
 
     let siblings: Vec<(String,)> = sqlx::query_as(
@@ -568,7 +658,11 @@ pub struct CheckRow {
 
 /// The latest checks of one service, newest first, with what failed checks
 /// got back.
-pub async fn checks(State(state): State<AppState>, user: CurrentUser, Path(id): Path<String>) -> Result<Json<Vec<CheckRow>>, ApiError> {
+pub async fn checks(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<String>,
+) -> Result<Json<Vec<CheckRow>>, ApiError> {
     user.require("services.view")?;
     let rows: Vec<CheckRow> = sqlx::query_as(
         r#"
@@ -594,7 +688,11 @@ pub struct TestResult {
 
 /// Runs the check of one service right away and shows the whole result. It
 /// is not saved, so it never sends a notification.
-pub async fn test_now(State(state): State<AppState>, user: CurrentUser, Path(id): Path<String>) -> Result<Json<TestResult>, ApiError> {
+pub async fn test_now(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<String>,
+) -> Result<Json<TestResult>, ApiError> {
     user.require("services.check")?;
     let service: Option<CheckableService> = sqlx::query_as(
         r#"
@@ -610,8 +708,12 @@ pub async fn test_now(State(state): State<AppState>, user: CurrentUser, Path(id)
     let Some(service) = service else {
         return Err(ApiError::NotFound);
     };
-    if let Some(wait) = cooldown_wait(&state, &format!("test-now:{id}"), TEST_NOW_COOLDOWN_SECONDS).await {
-        return Err(ApiError::TooManyRequests(format!("This service was just tested. Try again in {wait} seconds.")));
+    if let Some(wait) =
+        cooldown_wait(&state, &format!("test-now:{id}"), TEST_NOW_COOLDOWN_SECONDS).await
+    {
+        return Err(ApiError::TooManyRequests(format!(
+            "This service was just tested. Try again in {wait} seconds."
+        )));
     }
     let client = reqwest::Client::builder()
         .user_agent(crate::services::scheduler::USER_AGENT)
@@ -622,7 +724,9 @@ pub async fn test_now(State(state): State<AppState>, user: CurrentUser, Path(id)
             status: "starting".into(),
             response_time: 0,
             status_code: None,
-            error: Some("The container is still starting; its health check has no answer yet.".into()),
+            error: Some(
+                "The container is still starting; its health check has no answer yet.".into(),
+            ),
             details: None,
         }));
     };
@@ -657,7 +761,10 @@ async fn cooldown_wait(state: &AppState, key: &str, seconds: i64) -> Option<i64>
         if set.is_some() {
             return Ok(None);
         }
-        let ttl: i64 = deadpool_redis::redis::cmd("TTL").arg(key).query_async(&mut conn).await?;
+        let ttl: i64 = deadpool_redis::redis::cmd("TTL")
+            .arg(key)
+            .query_async(&mut conn)
+            .await?;
         Ok(Some(ttl.max(1)))
     }
     .await;
@@ -667,9 +774,14 @@ async fn cooldown_wait(state: &AppState, key: &str, seconds: i64) -> Option<i64>
     })
 }
 
-pub async fn check_now(State(state): State<AppState>, user: CurrentUser) -> Result<StatusCode, ApiError> {
+pub async fn check_now(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<StatusCode, ApiError> {
     user.require("services.check")?;
-    if let Some(wait) = cooldown_wait(&state, "check-all:cooldown", CHECK_ALL_COOLDOWN_SECONDS).await {
+    if let Some(wait) =
+        cooldown_wait(&state, "check-all:cooldown", CHECK_ALL_COOLDOWN_SECONDS).await
+    {
         return Err(ApiError::TooManyRequests(format!(
             "All services were just checked. Try again in {wait} seconds."
         )));
@@ -678,7 +790,16 @@ pub async fn check_now(State(state): State<AppState>, user: CurrentUser) -> Resu
         .execute(&state.db)
         .await?;
     let details = serde_json::json!({ "services": result.rows_affected() });
-    activity::record(&state.db, &user, PERMISSION, "checked all services now", None, "", Some(details)).await;
+    activity::record(
+        &state.db,
+        &user,
+        PERMISSION,
+        "checked all services now",
+        None,
+        "",
+        Some(details),
+    )
+    .await;
     Ok(StatusCode::ACCEPTED)
 }
 
@@ -700,7 +821,16 @@ pub async fn create_group(
     .await?;
 
     let details = activity::created(activity::snapshot(&state.db, "groups", &id).await);
-    activity::record(&state.db, &user, "groups", "added group", None, &name, details).await;
+    activity::record(
+        &state.db,
+        &user,
+        "groups",
+        "added group",
+        None,
+        &name,
+        details,
+    )
+    .await;
     Ok((StatusCode::CREATED, Json(Created { id })))
 }
 
@@ -723,7 +853,16 @@ pub async fn update_group(
         return Err(ApiError::NotFound);
     }
     let details = activity::changes(before, activity::snapshot(&state.db, "groups", &id).await);
-    activity::record(&state.db, &user, "groups", "renamed group", None, &name, details).await;
+    activity::record(
+        &state.db,
+        &user,
+        "groups",
+        "renamed group",
+        None,
+        &name,
+        details,
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -735,12 +874,22 @@ pub async fn delete_group(
 ) -> Result<StatusCode, ApiError> {
     user.require("groups.delete")?;
     let before = activity::snapshot(&state.db, "groups", &id).await;
-    let deleted: Option<(String,)> = sqlx::query_as("DELETE FROM groups WHERE id = $1 RETURNING name")
-        .bind(&id)
-        .fetch_optional(&state.db)
-        .await?;
+    let deleted: Option<(String,)> =
+        sqlx::query_as("DELETE FROM groups WHERE id = $1 RETURNING name")
+            .bind(&id)
+            .fetch_optional(&state.db)
+            .await?;
     let (name,) = deleted.ok_or(ApiError::NotFound)?;
-    activity::record(&state.db, &user, "groups", "deleted group", None, &name, activity::deleted(before)).await;
+    activity::record(
+        &state.db,
+        &user,
+        "groups",
+        "deleted group",
+        None,
+        &name,
+        activity::deleted(before),
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 

@@ -4,6 +4,12 @@ What changed in each release. The GitHub release for a version shows its section
 
 Add a section per release, newest first, with the version as the heading (`## 1.2.3`). Use `###` headings inside it, for example New, Fixes and Changes.
 
+## 0.32.2
+
+### Security
+
+- Updated libraries with known security problems: the email library (forged SMTP replies over STARTTLS, command injection and crashes from a bad mail server), TLS certificate checks, URL parsing and the DNS library used by DNS checks. Update soon if you send email or use DNS checks.
+
 ## 0.32.1
 
 ### Fixes

@@ -1,12 +1,14 @@
-use argon2::password_hash::{rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
+use argon2::password_hash::{
+    rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString,
+};
 use argon2::Argon2;
-use std::sync::LazyLock;
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
 use axum::http::HeaderMap;
 use rand::RngCore;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
+use std::sync::LazyLock;
 
 use crate::error::ApiError;
 use crate::state::AppState;
@@ -27,8 +29,18 @@ pub struct PermissionGroup {
     pub permissions: &'static [Permission],
 }
 
-const fn perm(key: &'static str, label: &'static str, hint: &'static str, parent: Option<&'static str>) -> Permission {
-    Permission { key, label, hint, parent }
+const fn perm(
+    key: &'static str,
+    label: &'static str,
+    hint: &'static str,
+    parent: Option<&'static str>,
+) -> Permission {
+    Permission {
+        key,
+        label,
+        hint,
+        parent,
+    }
 }
 
 /// Every permission a role can hold, grouped the way the panel shows them.
@@ -152,7 +164,8 @@ fn find_permission(key: &str) -> Option<&'static Permission> {
 pub fn normalize_permissions(permissions: &[String]) -> Result<Vec<String>, ApiError> {
     let mut result: Vec<String> = Vec::new();
     for key in permissions {
-        let first = find_permission(key).ok_or_else(|| ApiError::BadRequest(format!("Unknown permission: {key}")))?;
+        let first = find_permission(key)
+            .ok_or_else(|| ApiError::BadRequest(format!("Unknown permission: {key}")))?;
         let mut current = Some(first);
         while let Some(permission) = current {
             if !result.iter().any(|existing| existing == permission.key) {
@@ -286,14 +299,19 @@ impl CurrentUser {
 pub fn bearer_token(headers: &HeaderMap) -> Option<String> {
     let header = headers.get(axum::http::header::AUTHORIZATION)?;
     let value = header.to_str().ok()?;
-    value.strip_prefix("Bearer ").map(|token| token.trim().to_string())
+    value
+        .strip_prefix("Bearer ")
+        .map(|token| token.trim().to_string())
 }
 
 #[axum::async_trait]
 impl FromRequestParts<AppState> for CurrentUser {
     type Rejection = ApiError;
 
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
         let token = bearer_token(&parts.headers).ok_or(ApiError::Unauthorized)?;
         let token_hash = hash_token(&token);
 
@@ -335,7 +353,11 @@ impl FromRequestParts<AppState> for CurrentUser {
 /// What someone who still has to set up two-factor may use: their profile,
 /// sign-out and the basics the panel layout needs.
 fn allowed_before_setup(path: &str) -> bool {
-    path == "/me" || path == "/logout" || path == "/version" || path.starts_with("/profile") || path.starts_with("/avatar")
+    path == "/me"
+        || path == "/logout"
+        || path == "/version"
+        || path.starts_with("/profile")
+        || path.starts_with("/avatar")
 }
 
 /// None when the frontend didn't pass the visitor's IP on.

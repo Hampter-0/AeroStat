@@ -18,7 +18,9 @@ pub fn machine() -> MachineInfo {
     let (memory_total_bytes, memory_used_bytes) = memory();
     MachineInfo {
         cpu: cpu_model(),
-        cpu_cores: std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1),
+        cpu_cores: std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(1),
         memory_total_bytes,
         memory_used_bytes,
         process_memory_bytes: process_memory(),

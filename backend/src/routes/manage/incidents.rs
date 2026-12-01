@@ -8,9 +8,9 @@ use sqlx::PgPool;
 
 use crate::activity;
 use crate::auth::CurrentUser;
-use crate::notifications::{self, Event};
 use crate::error::ApiError;
 use crate::models::{Incident, StatusUpdate};
+use crate::notifications::{self, Event};
 use crate::state::AppState;
 
 const PERMISSION: &str = "incidents";
@@ -54,7 +54,9 @@ pub struct UpdateBody {
 /// A minute of slack so a browser clock that runs a little ahead still works.
 fn check_not_future(time: DateTime<Utc>, what: &str) -> Result<(), ApiError> {
     if time > Utc::now() + Duration::minutes(1) {
-        return Err(ApiError::BadRequest(format!("{what} can't be in the future")));
+        return Err(ApiError::BadRequest(format!(
+            "{what} can't be in the future"
+        )));
     }
     Ok(())
 }
@@ -71,7 +73,9 @@ async fn first_update_at(db: &PgPool, id: i64) -> Result<Option<DateTime<Utc>>, 
 fn clean_title(title: &str) -> Result<String, ApiError> {
     let title = title.trim();
     if title.is_empty() || title.chars().count() > 200 {
-        return Err(ApiError::BadRequest("Title must be 1-200 characters".into()));
+        return Err(ApiError::BadRequest(
+            "Title must be 1-200 characters".into(),
+        ));
     }
     Ok(title.to_string())
 }
@@ -101,25 +105,47 @@ fn check_severity(severity: &str) -> Result<(), ApiError> {
     if SEVERITIES.contains(&severity) {
         return Ok(());
     }
-    Err(ApiError::BadRequest(format!("Unknown severity: {severity}")))
+    Err(ApiError::BadRequest(format!(
+        "Unknown severity: {severity}"
+    )))
 }
 
 async fn check_services(db: &PgPool, ids: &[String]) -> Result<(), ApiError> {
     if ids.is_empty() {
-        return Err(ApiError::BadRequest("Pick at least one affected service".into()));
+        return Err(ApiError::BadRequest(
+            "Pick at least one affected service".into(),
+        ));
     }
     let (known,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM services WHERE id = ANY($1)")
         .bind(ids)
         .fetch_one(db)
         .await?;
     if known as usize != ids.len() {
-        return Err(ApiError::BadRequest("One or more services don't exist".into()));
+        return Err(ApiError::BadRequest(
+            "One or more services don't exist".into(),
+        ));
     }
     Ok(())
 }
 
-async fn log(state: &AppState, user: &CurrentUser, action: &str, id: Option<i64>, title: &str, details: Option<Value>) {
-    activity::record(&state.db, user, PERMISSION, action, id.map(|id| id.to_string()), title, details).await;
+async fn log(
+    state: &AppState,
+    user: &CurrentUser,
+    action: &str,
+    id: Option<i64>,
+    title: &str,
+    details: Option<Value>,
+) {
+    activity::record(
+        &state.db,
+        user,
+        PERMISSION,
+        action,
+        id.map(|id| id.to_string()),
+        title,
+        details,
+    )
+    .await;
 }
 
 async fn snapshot(state: &AppState, table: &str, id: i64) -> Option<Value> {
@@ -185,7 +211,9 @@ pub async fn create(
         let resolved_at = body.resolved_at.unwrap_or(now);
         check_not_future(resolved_at, "The resolve time")?;
         if resolved_at < started_at {
-            return Err(ApiError::BadRequest("It can't be resolved before it started".into()));
+            return Err(ApiError::BadRequest(
+                "It can't be resolved before it started".into(),
+            ));
         }
         update_at = resolved_at;
     }
@@ -224,7 +252,10 @@ pub async fn create(
     }
     log(&state, &user, action, Some(id), &title, details).await;
     if backfill {
-        return Ok((StatusCode::CREATED, Json(find_incident(&state.db, id).await?)));
+        return Ok((
+            StatusCode::CREATED,
+            Json(find_incident(&state.db, id).await?),
+        ));
     }
     notifications::notify_by(
         &state.db,
@@ -238,7 +269,10 @@ pub async fn create(
         },
         Some(user.id),
     );
-    Ok((StatusCode::CREATED, Json(find_incident(&state.db, id).await?)))
+    Ok((
+        StatusCode::CREATED,
+        Json(find_incident(&state.db, id).await?),
+    ))
 }
 
 pub async fn update(
@@ -279,7 +313,9 @@ pub async fn update(
         if Some(resolved_at) != incident.resolved_at {
             check_not_future(resolved_at, "The end time")?;
             if resolved_at < started_at {
-                return Err(ApiError::BadRequest("It can't end before it started".into()));
+                return Err(ApiError::BadRequest(
+                    "It can't end before it started".into(),
+                ));
             }
             let (last_id, previous): (i64, Option<DateTime<Utc>>) = sqlx::query_as(
                 r#"
@@ -347,7 +383,15 @@ pub async fn delete(
         .bind(id)
         .execute(&state.db)
         .await?;
-    log(&state, &user, "deleted incident", None, &incident.title, activity::deleted(before)).await;
+    log(
+        &state,
+        &user,
+        "deleted incident",
+        None,
+        &incident.title,
+        activity::deleted(before),
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -428,7 +472,8 @@ pub async fn edit_update(
         check_not_future(time, "An update")?;
         if time < incident.created_at {
             return Err(ApiError::BadRequest(
-                "An update can't be before the incident started. Change the start time first".into(),
+                "An update can't be before the incident started. Change the start time first"
+                    .into(),
             ));
         }
     }
@@ -452,8 +497,19 @@ pub async fn edit_update(
 
     sync_status(&state.db, id).await?;
     let incident = find_incident(&state.db, id).await?;
-    let details = activity::changes(before, snapshot(&state, "incident_updates", update_id).await);
-    log(&state, &user, "edited an update on incident", Some(id), &incident.title, details).await;
+    let details = activity::changes(
+        before,
+        snapshot(&state, "incident_updates", update_id).await,
+    );
+    log(
+        &state,
+        &user,
+        "edited an update on incident",
+        Some(id),
+        &incident.title,
+        details,
+    )
+    .await;
     Ok(Json(edited))
 }
 
@@ -464,10 +520,11 @@ pub async fn delete_update(
 ) -> Result<StatusCode, ApiError> {
     user.require("incidents.edit")?;
 
-    let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM incident_updates WHERE incident_id = $1")
-        .bind(id)
-        .fetch_one(&state.db)
-        .await?;
+    let (count,): (i64,) =
+        sqlx::query_as("SELECT COUNT(*) FROM incident_updates WHERE incident_id = $1")
+            .bind(id)
+            .fetch_one(&state.db)
+            .await?;
     if count <= 1 {
         return Err(ApiError::BadRequest(
             "An incident needs at least one update. Delete the incident instead".into(),
@@ -487,6 +544,14 @@ pub async fn delete_update(
 
     sync_status(&state.db, id).await?;
     let incident = find_incident(&state.db, id).await?;
-    log(&state, &user, "deleted an update on incident", Some(id), &incident.title, activity::deleted(before)).await;
+    log(
+        &state,
+        &user,
+        "deleted an update on incident",
+        Some(id),
+        &incident.title,
+        activity::deleted(before),
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }

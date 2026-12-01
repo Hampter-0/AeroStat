@@ -42,10 +42,16 @@ fn range_spec(range: &str) -> (&'static str, Duration, i64) {
 
 /// Average response time per time slot. Only checks that were up count,
 /// a timeout says nothing about speed. Public, so it is cached for a minute.
-pub async fn get(State(state): State<AppState>, Query(query): Query<RangeQuery>) -> Json<ResponseTimes> {
+pub async fn get(
+    State(state): State<AppState>,
+    Query(query): Query<RangeQuery>,
+) -> Json<ResponseTimes> {
     let (range, span, bucket) = range_spec(query.range.as_deref().unwrap_or("day"));
     let service = query.service.filter(|id| !id.is_empty() && id.len() <= 100);
-    let key = format!("response-times:{range}:{}", service.as_deref().unwrap_or("all"));
+    let key = format!(
+        "response-times:{range}:{}",
+        service.as_deref().unwrap_or("all")
+    );
 
     if let Ok(mut conn) = state.redis.get().await {
         let cached: Option<String> = conn.get(&key).await.unwrap_or(None);

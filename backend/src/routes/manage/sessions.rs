@@ -27,7 +27,9 @@ pub struct LoggedOut {
 }
 
 fn current_hash(headers: &HeaderMap) -> String {
-    auth::bearer_token(headers).map(|token| auth::hash_token(&token)).unwrap_or_default()
+    auth::bearer_token(headers)
+        .map(|token| auth::hash_token(&token))
+        .unwrap_or_default()
 }
 
 /// The signed-in user's own sessions, most recently used first.
@@ -68,13 +70,24 @@ pub async fn end(
         return Err(ApiError::NotFound);
     };
     if token_hash == current_hash(&headers) {
-        return Err(ApiError::BadRequest("This is the device you're using. Sign out with the button in the sidebar.".into()));
+        return Err(ApiError::BadRequest(
+            "This is the device you're using. Sign out with the button in the sidebar.".into(),
+        ));
     }
     sqlx::query("DELETE FROM sessions WHERE id = $1")
         .bind(id)
         .execute(&state.db)
         .await?;
-    activity::record(&state.db, &user, "account", "signed out a session", None, "", Some(json!({ "ip": ip }))).await;
+    activity::record(
+        &state.db,
+        &user,
+        "account",
+        "signed out a session",
+        None,
+        "",
+        Some(json!({ "ip": ip })),
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 

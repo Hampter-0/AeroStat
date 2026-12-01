@@ -12,7 +12,9 @@ use crate::auth::CurrentUser;
 use crate::error::ApiError;
 use crate::routes::settings::{asset_versions, BRAND_ASSETS};
 use crate::site_settings::{
-    self, BACKUP_BEFORE_UPDATE, BACKUP_KEEP, BACKUP_SCHEDULE, COMPANY_NAME, COMPANY_URL, CONTACT_URL, DOWN_AFTER_CHECKS, METRICS_RETENTION_DAYS, PRIMARY_COLOR, PUBLIC_URL, SITE_DESCRIPTION, SITE_NAME, SLOW_ALERT_PERCENT, SLOW_CHECKS, SLOW_WINDOW, TIMEZONE,
+    self, BACKUP_BEFORE_UPDATE, BACKUP_KEEP, BACKUP_SCHEDULE, COMPANY_NAME, COMPANY_URL,
+    CONTACT_URL, DOWN_AFTER_CHECKS, METRICS_RETENTION_DAYS, PRIMARY_COLOR, PUBLIC_URL,
+    SITE_DESCRIPTION, SITE_NAME, SLOW_ALERT_PERCENT, SLOW_CHECKS, SLOW_WINDOW, TIMEZONE,
 };
 use crate::state::AppState;
 
@@ -50,12 +52,16 @@ fn validate(key: &str, value: &str) -> Result<String, ApiError> {
     match key {
         SITE_NAME => {
             if value.chars().count() > 60 {
-                return Err(ApiError::BadRequest("Site name can be at most 60 characters".into()));
+                return Err(ApiError::BadRequest(
+                    "Site name can be at most 60 characters".into(),
+                ));
             }
         }
         SITE_DESCRIPTION => {
             if value.chars().count() > 200 {
-                return Err(ApiError::BadRequest("Description can be at most 200 characters".into()));
+                return Err(ApiError::BadRequest(
+                    "Description can be at most 200 characters".into(),
+                ));
             }
         }
         CONTACT_URL => {
@@ -70,7 +76,9 @@ fn validate(key: &str, value: &str) -> Result<String, ApiError> {
         }
         COMPANY_NAME => {
             if value.chars().count() > 60 {
-                return Err(ApiError::BadRequest("Company name can be at most 60 characters".into()));
+                return Err(ApiError::BadRequest(
+                    "Company name can be at most 60 characters".into(),
+                ));
             }
         }
         COMPANY_URL => {
@@ -78,7 +86,9 @@ fn validate(key: &str, value: &str) -> Result<String, ApiError> {
                 .map(|url| matches!(url.scheme(), "http" | "https") && url.host_str().is_some())
                 .unwrap_or(false);
             if !ok {
-                return Err(ApiError::BadRequest("Company website must be a full URL like https://example.com".into()));
+                return Err(ApiError::BadRequest(
+                    "Company website must be a full URL like https://example.com".into(),
+                ));
             }
         }
         PUBLIC_URL => {
@@ -95,7 +105,9 @@ fn validate(key: &str, value: &str) -> Result<String, ApiError> {
         PRIMARY_COLOR => {
             let hex = value.strip_prefix('#').unwrap_or("");
             if hex.len() != 6 || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
-                return Err(ApiError::BadRequest("Accent color must look like #1678c2".into()));
+                return Err(ApiError::BadRequest(
+                    "Accent color must look like #1678c2".into(),
+                ));
             }
             return Ok(value.to_lowercase());
         }
@@ -105,11 +117,13 @@ fn validate(key: &str, value: &str) -> Result<String, ApiError> {
             }
         }
         METRICS_RETENTION_DAYS => {
-            let days: i32 = value
-                .parse()
-                .map_err(|_| ApiError::BadRequest("Retention must be a whole number of days".into()))?;
+            let days: i32 = value.parse().map_err(|_| {
+                ApiError::BadRequest("Retention must be a whole number of days".into())
+            })?;
             if !(7..=3650).contains(&days) {
-                return Err(ApiError::BadRequest("Retention must be between 7 and 3650 days".into()));
+                return Err(ApiError::BadRequest(
+                    "Retention must be between 7 and 3650 days".into(),
+                ));
             }
         }
         DOWN_AFTER_CHECKS => {
@@ -117,18 +131,22 @@ fn validate(key: &str, value: &str) -> Result<String, ApiError> {
                 .parse()
                 .map_err(|_| ApiError::BadRequest("Failed checks must be a whole number".into()))?;
             if !(1..=10).contains(&checks) {
-                return Err(ApiError::BadRequest("Failed checks must be between 1 and 10".into()));
+                return Err(ApiError::BadRequest(
+                    "Failed checks must be between 1 and 10".into(),
+                ));
             }
         }
         SLOW_ALERT_PERCENT => {
             if value == "off" {
                 return Ok(value.to_string());
             }
-            let percent: i64 = value
-                .parse()
-                .map_err(|_| ApiError::BadRequest("The slow warning must be a whole percentage or off".into()))?;
+            let percent: i64 = value.parse().map_err(|_| {
+                ApiError::BadRequest("The slow warning must be a whole percentage or off".into())
+            })?;
             if !(25..=1000).contains(&percent) {
-                return Err(ApiError::BadRequest("Warn between 25% and 1000% slower than usual".into()));
+                return Err(ApiError::BadRequest(
+                    "Warn between 25% and 1000% slower than usual".into(),
+                ));
             }
         }
         SLOW_CHECKS => {
@@ -136,33 +154,45 @@ fn validate(key: &str, value: &str) -> Result<String, ApiError> {
                 .parse()
                 .map_err(|_| ApiError::BadRequest("Slow checks must be a whole number".into()))?;
             if !(1..=10).contains(&checks) {
-                return Err(ApiError::BadRequest("Slow checks must be between 1 and 10".into()));
+                return Err(ApiError::BadRequest(
+                    "Slow checks must be between 1 and 10".into(),
+                ));
             }
         }
         SLOW_WINDOW => {
-            let window: i64 = value
-                .parse()
-                .map_err(|_| ApiError::BadRequest("The number of checks to look at must be a whole number".into()))?;
+            let window: i64 = value.parse().map_err(|_| {
+                ApiError::BadRequest(
+                    "The number of checks to look at must be a whole number".into(),
+                )
+            })?;
             if !(1..=20).contains(&window) {
-                return Err(ApiError::BadRequest("Look at between 1 and 20 checks".into()));
+                return Err(ApiError::BadRequest(
+                    "Look at between 1 and 20 checks".into(),
+                ));
             }
         }
         BACKUP_SCHEDULE => {
             if !matches!(value, "off" | "daily" | "weekly") {
-                return Err(ApiError::BadRequest("The schedule must be off, daily or weekly".into()));
+                return Err(ApiError::BadRequest(
+                    "The schedule must be off, daily or weekly".into(),
+                ));
             }
         }
         BACKUP_KEEP => {
-            let keep: i64 = value
-                .parse()
-                .map_err(|_| ApiError::BadRequest("Backups to keep must be a whole number".into()))?;
+            let keep: i64 = value.parse().map_err(|_| {
+                ApiError::BadRequest("Backups to keep must be a whole number".into())
+            })?;
             if !(1..=365).contains(&keep) {
-                return Err(ApiError::BadRequest("Keep between 1 and 365 backups".into()));
+                return Err(ApiError::BadRequest(
+                    "Keep between 1 and 365 backups".into(),
+                ));
             }
         }
         BACKUP_BEFORE_UPDATE => {
             if !matches!(value, "true" | "false") {
-                return Err(ApiError::BadRequest("Backup before update must be true or false".into()));
+                return Err(ApiError::BadRequest(
+                    "Backup before update must be true or false".into(),
+                ));
             }
         }
         _ => return Err(ApiError::BadRequest(format!("Unknown setting: {key}"))),
@@ -170,8 +200,14 @@ fn validate(key: &str, value: &str) -> Result<String, ApiError> {
     Ok(value.to_string())
 }
 
-pub async fn get(State(state): State<AppState>, user: CurrentUser) -> Result<Json<ManageSettings>, ApiError> {
-    if !site_settings::PAGE_PERMISSIONS.iter().any(|permission| user.has(permission)) {
+pub async fn get(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<Json<ManageSettings>, ApiError> {
+    if !site_settings::PAGE_PERMISSIONS
+        .iter()
+        .any(|permission| user.has(permission))
+    {
         return Err(ApiError::Forbidden);
     }
     let stored = site_settings::all(&state.db).await?;
@@ -215,7 +251,10 @@ pub async fn update(
                 "Only an admin can change the status page address, because sign-in links and passkeys use it".into(),
             ));
         }
-        let cleaned = match value.map(|v| v.trim().to_string()).filter(|v| !v.is_empty()) {
+        let cleaned = match value
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+        {
             Some(v) => Some(validate(&key, &v)?),
             None => None,
         };
@@ -259,7 +298,16 @@ pub async fn update(
 
     if !changed.is_empty() {
         let details = Some(serde_json::json!({ "changes": details }));
-        activity::record(&state.db, &user, PERMISSION, "changed", None, &changed.join(", "), details).await;
+        activity::record(
+            &state.db,
+            &user,
+            PERMISSION,
+            "changed",
+            None,
+            &changed.join(", "),
+            details,
+        )
+        .await;
     }
 
     // Day bars are per local day, so a new timezone means recomputing them.
@@ -299,7 +347,9 @@ pub async fn upload_asset(
         content_type
     };
     if !ALLOWED_TYPES.contains(&content_type.as_str()) {
-        return Err(ApiError::BadRequest("Upload a PNG, JPG, SVG, WebP, GIF or ICO image".into()));
+        return Err(ApiError::BadRequest(
+            "Upload a PNG, JPG, SVG, WebP, GIF or ICO image".into(),
+        ));
     }
     if body.is_empty() {
         return Err(ApiError::BadRequest("The file is empty".into()));
@@ -321,7 +371,16 @@ pub async fn upload_asset(
     .await?;
 
     let details = Some(serde_json::json!({ "content_type": content_type, "bytes": body.len() }));
-    activity::record(&state.db, &user, PERMISSION, "uploaded a new", None, &name, details).await;
+    activity::record(
+        &state.db,
+        &user,
+        PERMISSION,
+        "uploaded a new",
+        None,
+        &name,
+        details,
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -340,7 +399,16 @@ pub async fn delete_asset(
         .await?
         .rows_affected();
     if deleted > 0 {
-        activity::record(&state.db, &user, PERMISSION, "removed the", None, &name, None).await;
+        activity::record(
+            &state.db,
+            &user,
+            PERMISSION,
+            "removed the",
+            None,
+            &name,
+            None,
+        )
+        .await;
     }
     Ok(StatusCode::NO_CONTENT)
 }

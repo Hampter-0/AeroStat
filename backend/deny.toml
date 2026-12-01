@@ -1,0 +1,9 @@
+# Checked in CI with `cargo deny check advisories`.
+[advisories]
+ignore = [
+    # chrono and chrono-tz are marked unmaintained, without a known security
+    # problem. sqlx and most of the code use them, so replacing them is a
+    # bigger job for later.
+    { id = "RUSTSEC-2026-0543", reason = "unmaintained, no vulnerability; replacing chrono is planned separately" },
+    { id = "RUSTSEC-2026-0555", reason = "unmaintained, no vulnerability; replacing chrono-tz is planned separately" },
+]

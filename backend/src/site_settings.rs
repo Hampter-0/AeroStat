@@ -61,14 +61,24 @@ pub fn permission_for(key: &str) -> &'static str {
     match key {
         PRIMARY_COLOR => "settings.appearance",
         TIMEZONE => "settings.time",
-        METRICS_RETENTION_DAYS | DOWN_AFTER_CHECKS | SLOW_ALERT_PERCENT | SLOW_CHECKS | SLOW_WINDOW => "settings.monitoring",
+        METRICS_RETENTION_DAYS
+        | DOWN_AFTER_CHECKS
+        | SLOW_ALERT_PERCENT
+        | SLOW_CHECKS
+        | SLOW_WINDOW => "settings.monitoring",
         BACKUP_SCHEDULE | BACKUP_KEEP | BACKUP_BEFORE_UPDATE => "system.backups",
         _ => "settings.general",
     }
 }
 
 /// Every permission that opens a part of the settings page except notifications.
-pub const PAGE_PERMISSIONS: [&str; 5] = ["settings.general", "settings.appearance", "settings.monitoring", "settings.docker", "settings.time"];
+pub const PAGE_PERMISSIONS: [&str; 5] = [
+    "settings.general",
+    "settings.appearance",
+    "settings.monitoring",
+    "settings.docker",
+    "settings.time",
+];
 
 pub async fn all(db: &PgPool) -> anyhow::Result<HashMap<String, String>> {
     let rows: Vec<(String, String)> = sqlx::query_as("SELECT key, value FROM settings")
@@ -173,5 +183,8 @@ pub fn start_of_day(date: NaiveDate, tz: Tz) -> DateTime<Utc> {
 
 /// [start, end) of a local calendar day in UTC.
 pub fn day_bounds(date: NaiveDate, tz: Tz) -> (DateTime<Utc>, DateTime<Utc>) {
-    (start_of_day(date, tz), start_of_day(date + Duration::days(1), tz))
+    (
+        start_of_day(date, tz),
+        start_of_day(date + Duration::days(1), tz),
+    )
 }

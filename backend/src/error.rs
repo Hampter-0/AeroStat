@@ -19,13 +19,19 @@ impl IntoResponse for ApiError {
         let (status, message) = match self {
             ApiError::BadRequest(message) => (StatusCode::BAD_REQUEST, message),
             ApiError::Unauthorized => (StatusCode::UNAUTHORIZED, "Not signed in".to_string()),
-            ApiError::Forbidden => (StatusCode::FORBIDDEN, "You don't have permission to do this".to_string()),
+            ApiError::Forbidden => (
+                StatusCode::FORBIDDEN,
+                "You don't have permission to do this".to_string(),
+            ),
             ApiError::NotFound => (StatusCode::NOT_FOUND, "Not found".to_string()),
             ApiError::Conflict(message) => (StatusCode::CONFLICT, message),
             ApiError::TooManyRequests(message) => (StatusCode::TOO_MANY_REQUESTS, message),
             ApiError::Internal(error) => {
                 tracing::error!("Internal error: {error:#}");
-                (StatusCode::INTERNAL_SERVER_ERROR, "Something went wrong".to_string())
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Something went wrong".to_string(),
+                )
             }
         };
         (status, Json(json!({ "error": message }))).into_response()

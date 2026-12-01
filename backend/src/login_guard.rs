@@ -76,7 +76,11 @@ fn blocked_error(seconds: i64, what: &str) -> ApiError {
 
 /// Adds one to a counter and gives a new counter its lifetime in the same
 /// round trip, so a counter can never be left without an expiry.
-async fn bump(conn: &mut deadpool_redis::Connection, key: &str, seconds: i64) -> anyhow::Result<i64> {
+async fn bump(
+    conn: &mut deadpool_redis::Connection,
+    key: &str,
+    seconds: i64,
+) -> anyhow::Result<i64> {
     let (count,): (i64,) = deadpool_redis::redis::pipe()
         .atomic()
         .cmd("SET")
@@ -112,7 +116,12 @@ async fn give_back(redis: &Pool, key: &str) {
 /// sent at once can't all get past the limit. Returns whether this attempt
 /// reached a limit, so the caller can log the block once. If Redis is
 /// unreachable, sign-in keeps working.
-pub async fn reserve(redis: &Pool, config: &LoginLimits, ip: &str, account: Option<&str>) -> Result<bool, ApiError> {
+pub async fn reserve(
+    redis: &Pool,
+    config: &LoginLimits,
+    ip: &str,
+    account: Option<&str>,
+) -> Result<bool, ApiError> {
     let result: anyhow::Result<(Option<i64>, bool)> = async {
         let mut conn = redis.get().await?;
         let mut over: Option<i64> = None;
@@ -150,7 +159,13 @@ pub async fn release_ip(redis: &Pool, ip: &str) {
 /// A counter for one account that only someone already past the password
 /// (or signed in) can add to: wrong second-factor codes and wrong current
 /// passwords. A correct password does not reset it.
-pub async fn hit_user_limit(redis: &Pool, key: &str, max: i64, seconds: i64, what: &str) -> Result<(), ApiError> {
+pub async fn hit_user_limit(
+    redis: &Pool,
+    key: &str,
+    max: i64,
+    seconds: i64,
+    what: &str,
+) -> Result<(), ApiError> {
     let result: anyhow::Result<Option<i64>> = async {
         let mut conn = redis.get().await?;
         let count = bump(&mut conn, key, seconds).await?;
@@ -189,9 +204,18 @@ pub async fn verify_current_password(
     hash: String,
 ) -> Result<(), ApiError> {
     let key = format!("password:fail:user:{user_id}");
-    hit_user_limit(redis, &key, MAX_PASSWORD_CHECKS, config.lockout_minutes * 60, "wrong passwords").await?;
+    hit_user_limit(
+        redis,
+        &key,
+        MAX_PASSWORD_CHECKS,
+        config.lockout_minutes * 60,
+        "wrong passwords",
+    )
+    .await?;
     if !crate::auth::verify_password(password, hash).await {
-        return Err(ApiError::BadRequest("Your current password is not correct".into()));
+        return Err(ApiError::BadRequest(
+            "Your current password is not correct".into(),
+        ));
     }
     release_user_limit(redis, &key).await;
     Ok(())
@@ -199,7 +223,12 @@ pub async fn verify_current_password(
 
 /// Refuses the attempt while this IP or account has too many recent failures.
 /// If Redis is unreachable, sign-in keeps working.
-pub async fn check(redis: &Pool, config: &LoginLimits, ip: &str, account: Option<&str>) -> Result<(), ApiError> {
+pub async fn check(
+    redis: &Pool,
+    config: &LoginLimits,
+    ip: &str,
+    account: Option<&str>,
+) -> Result<(), ApiError> {
     let blocked = match blocked_seconds(redis, config, ip, account).await {
         Ok(seconds) => seconds,
         Err(e) => {
@@ -213,7 +242,12 @@ pub async fn check(redis: &Pool, config: &LoginLimits, ip: &str, account: Option
     Ok(())
 }
 
-async fn blocked_seconds(redis: &Pool, config: &LoginLimits, ip: &str, account: Option<&str>) -> anyhow::Result<Option<i64>> {
+async fn blocked_seconds(
+    redis: &Pool,
+    config: &LoginLimits,
+    ip: &str,
+    account: Option<&str>,
+) -> anyhow::Result<Option<i64>> {
     let mut conn = redis.get().await?;
     let mut longest: Option<i64> = None;
     for (key, max) in limits(config, ip, account) {
@@ -228,7 +262,12 @@ async fn blocked_seconds(redis: &Pool, config: &LoginLimits, ip: &str, account: 
 
 /// Counts a failed attempt. Returns true when this failure hit a limit, so the
 /// caller can log the lockout once.
-pub async fn record_failure(redis: &Pool, config: &LoginLimits, ip: &str, account: Option<&str>) -> bool {
+pub async fn record_failure(
+    redis: &Pool,
+    config: &LoginLimits,
+    ip: &str,
+    account: Option<&str>,
+) -> bool {
     match count_failure(redis, config, ip, account).await {
         Ok(reached) => reached,
         Err(e) => {
@@ -238,7 +277,12 @@ pub async fn record_failure(redis: &Pool, config: &LoginLimits, ip: &str, accoun
     }
 }
 
-async fn count_failure(redis: &Pool, config: &LoginLimits, ip: &str, account: Option<&str>) -> anyhow::Result<bool> {
+async fn count_failure(
+    redis: &Pool,
+    config: &LoginLimits,
+    ip: &str,
+    account: Option<&str>,
+) -> anyhow::Result<bool> {
     let mut conn = redis.get().await?;
     let mut reached = false;
     for (key, max) in limits(config, ip, account) {
@@ -268,10 +312,11 @@ pub async fn clear_account(redis: &Pool, account: &str) {
 /// counters were removed.
 pub async fn unblock(db: &PgPool, redis: &Pool, input: &str) -> anyhow::Result<usize> {
     let input = input.trim().to_lowercase();
-    let user: Option<(i64,)> = sqlx::query_as("SELECT id FROM users WHERE username = $1 OR lower(email) = $1")
-        .bind(&input)
-        .fetch_optional(db)
-        .await?;
+    let user: Option<(i64,)> =
+        sqlx::query_as("SELECT id FROM users WHERE username = $1 OR lower(email) = $1")
+            .bind(&input)
+            .fetch_optional(db)
+            .await?;
 
     let mut keys = vec![ip_key(&input), account_key(None, &input)];
     if let Some((id,)) = user {
@@ -289,9 +334,18 @@ mod tests {
 
     #[test]
     fn ipv6_counts_per_64_block() {
-        assert_eq!(limit_address("2a02:a442:262e:0:59c:d8d:4683:f1ba"), "2a02:a442:262e:0::/64");
-        assert_eq!(limit_address("2a02:a442:262e:0:ffff:1:2:3"), "2a02:a442:262e:0::/64");
-        assert_ne!(limit_address("2a02:a442:262e:1::1"), limit_address("2a02:a442:262e:0::1"));
+        assert_eq!(
+            limit_address("2a02:a442:262e:0:59c:d8d:4683:f1ba"),
+            "2a02:a442:262e:0::/64"
+        );
+        assert_eq!(
+            limit_address("2a02:a442:262e:0:ffff:1:2:3"),
+            "2a02:a442:262e:0::/64"
+        );
+        assert_ne!(
+            limit_address("2a02:a442:262e:1::1"),
+            limit_address("2a02:a442:262e:0::1")
+        );
     }
 
     #[test]

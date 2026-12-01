@@ -10,7 +10,11 @@ const INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 /// A manual check within this many seconds of the last one reuses its result,
 /// so clicking the button can't run into GitHub's rate limit.
 const MIN_SECONDS_BETWEEN_CHECKS: i64 = 30;
-const USER_AGENT: &str = concat!("AeroStat/", env!("CARGO_PKG_VERSION"), " (+https://github.com/Hampter-0/AeroStat)");
+const USER_AGENT: &str = concat!(
+    "AeroStat/",
+    env!("CARGO_PKG_VERSION"),
+    " (+https://github.com/Hampter-0/AeroStat)"
+);
 
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -122,10 +126,12 @@ async fn check(cache: &UpdateCache) {
             state.error = None;
             // The highest version, not the most recently published one, in
             // case an older line gets a patch release later.
-            let newest = releases.iter().fold(None::<&ReleaseInfo>, |best, release| match best {
-                Some(best) if !is_newer(&release.version, &best.version) => Some(best),
-                _ => Some(release),
-            });
+            let newest = releases
+                .iter()
+                .fold(None::<&ReleaseInfo>, |best, release| match best {
+                    Some(best) if !is_newer(&release.version, &best.version) => Some(best),
+                    _ => Some(release),
+                });
             if let Some(newest) = newest {
                 state.latest = Some(LatestRelease {
                     version: newest.version.clone(),
@@ -147,7 +153,9 @@ async fn fetch_releases() -> anyhow::Result<Vec<ReleaseInfo>> {
         .timeout(Duration::from_secs(15))
         .build()?;
     let response = client
-        .get(format!("https://api.github.com/repos/{REPOSITORY}/releases?per_page=15"))
+        .get(format!(
+            "https://api.github.com/repos/{REPOSITORY}/releases?per_page=15"
+        ))
         .header("accept", "application/vnd.github+json")
         .send()
         .await?;

@@ -18,7 +18,13 @@ pub const CATEGORIES: [&str; 9] = [
 ];
 
 /// Columns that change on their own and would only add noise to a diff.
-const IGNORED_FIELDS: [&str; 5] = ["next_check_at", "updated_at", "cert_expires_at", "cert_checked_at", "cert_warned_for"];
+const IGNORED_FIELDS: [&str; 5] = [
+    "next_check_at",
+    "updated_at",
+    "cert_expires_at",
+    "cert_checked_at",
+    "cert_warned_for",
+];
 
 /// Writes one line to the activity log. A failed write is logged but never
 /// fails the action itself.
@@ -126,9 +132,11 @@ pub fn changes(before: Option<Value>, after: Option<Value>) -> Option<Value> {
 }
 
 pub async fn cleanup(db: &PgPool, days: i32) -> Result<u64, sqlx::Error> {
-    let result = sqlx::query("DELETE FROM activity_log WHERE created_at < now() - make_interval(days => $1)")
-        .bind(days)
-        .execute(db)
-        .await?;
+    let result = sqlx::query(
+        "DELETE FROM activity_log WHERE created_at < now() - make_interval(days => $1)",
+    )
+    .bind(days)
+    .execute(db)
+    .await?;
     Ok(result.rows_affected())
 }

@@ -45,15 +45,19 @@ struct HourRow {
     avg_ms: Option<f64>,
 }
 
-pub async fn get(State(state): State<AppState>, _user: CurrentUser) -> Result<Json<Dashboard>, ApiError> {
+pub async fn get(
+    State(state): State<AppState>,
+    _user: CurrentUser,
+) -> Result<Json<Dashboard>, ApiError> {
     let current_hour = Utc::now()
         .duration_trunc(Duration::hours(1))
         .map_err(|e| ApiError::Internal(e.into()))?;
     let first_hour = current_hour - Duration::hours(HOURS - 1);
 
-    let services: Vec<(String,)> = sqlx::query_as("SELECT id FROM services ORDER BY sort_order, name")
-        .fetch_all(&state.db)
-        .await?;
+    let services: Vec<(String,)> =
+        sqlx::query_as("SELECT id FROM services ORDER BY sort_order, name")
+            .fetch_all(&state.db)
+            .await?;
 
     // Only online checks count: a timeout says nothing about speed.
     let rows: Vec<HourRow> = sqlx::query_as(
@@ -81,7 +85,10 @@ pub async fn get(State(state): State<AppState>, _user: CurrentUser) -> Result<Js
         for offset in 0..HOURS {
             let hour = first_hour + Duration::hours(offset);
             let avg_ms = by_key.get(&(service_id.clone(), hour)).copied().flatten();
-            points.push(HourPoint { hour, avg_ms: avg_ms.map(|v| v.round()) });
+            points.push(HourPoint {
+                hour,
+                avg_ms: avg_ms.map(|v| v.round()),
+            });
         }
         response_times.push(ServiceResponseTimes { service_id, points });
     }

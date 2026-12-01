@@ -47,7 +47,11 @@ impl Settings {
 
         // On unless explicitly turned off.
         let update_check = !matches!(
-            env::var("UPDATE_CHECK").unwrap_or_default().trim().to_lowercase().as_str(),
+            env::var("UPDATE_CHECK")
+                .unwrap_or_default()
+                .trim()
+                .to_lowercase()
+                .as_str(),
             "false" | "0" | "no" | "off"
         );
 
@@ -71,7 +75,11 @@ impl Settings {
 
 /// 64 hex characters, made with `openssl rand -hex 32`.
 fn secret_key() -> anyhow::Result<Option<[u8; 32]>> {
-    let Some(text) = env::var("SECRET_KEY").ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty()) else {
+    let Some(text) = env::var("SECRET_KEY")
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+    else {
         return Ok(None);
     };
     let message = "SECRET_KEY must be 64 hex characters, make one with: openssl rand -hex 32";

@@ -15,14 +15,25 @@ pub enum Change {
     PasswordChanged,
     PasswordReset,
     /// Sent to the old address, which no longer gets the account's mail.
-    EmailChanged { new_address: Option<String> },
-    PasskeyAdded { name: String },
-    PasskeyRemoved { name: String },
+    EmailChanged {
+        new_address: Option<String>,
+    },
+    PasskeyAdded {
+        name: String,
+    },
+    PasskeyRemoved {
+        name: String,
+    },
     PasswordLoginOn,
     PasswordLoginOff,
-    TwoFactorResetBy { admin: String },
+    TwoFactorResetBy {
+        admin: String,
+    },
     /// Someone else changed this account in the panel.
-    ChangedBy { admin: String, what: &'static str },
+    ChangedBy {
+        admin: String,
+        what: &'static str,
+    },
 }
 
 impl Change {
@@ -101,7 +112,10 @@ fn hint(email: &str) -> String {
 }
 
 fn escape(text: &str) -> String {
-    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
 }
 
 /// Sends the email in the background. It goes to the user's address, or to
@@ -119,11 +133,18 @@ pub fn notify(db: &PgPool, user_id: i64, change: Change, ip: Option<String>, to:
     });
 }
 
-async fn send(db: &PgPool, user_id: i64, change: Change, ip: Option<String>, to: Option<String>) -> anyhow::Result<()> {
-    let row: Option<(String, Option<String>)> = sqlx::query_as("SELECT username, email FROM users WHERE id = $1")
-        .bind(user_id)
-        .fetch_optional(db)
-        .await?;
+async fn send(
+    db: &PgPool,
+    user_id: i64,
+    change: Change,
+    ip: Option<String>,
+    to: Option<String>,
+) -> anyhow::Result<()> {
+    let row: Option<(String, Option<String>)> =
+        sqlx::query_as("SELECT username, email FROM users WHERE id = $1")
+            .bind(user_id)
+            .fetch_optional(db)
+            .await?;
     let Some((username, email)) = row else {
         return Ok(());
     };
@@ -138,7 +159,10 @@ async fn send(db: &PgPool, user_id: i64, change: Change, ip: Option<String>, to:
         .filter(|name| !name.is_empty())
         .unwrap_or_else(|| "AeroStat".to_string());
     let timezone = site_settings::timezone(db).await;
-    let when = chrono::Utc::now().with_timezone(&timezone).format("%-d %b %Y, %H:%M %Z").to_string();
+    let when = chrono::Utc::now()
+        .with_timezone(&timezone)
+        .format("%-d %b %Y, %H:%M %Z")
+        .to_string();
     let profile = site_settings::public_url(db)
         .await
         .map(|url| format!("{}/manage/profile", url.trim_end_matches('/')));
@@ -150,7 +174,10 @@ async fn send(db: &PgPool, user_id: i64, change: Change, ip: Option<String>, to:
     }
     let warning = "If this wasn't you, change your password right away and sign out your other sessions on your profile.";
 
-    let mut text = format!("Hi {username},\n\n{sentence}\n\n{}\n\n{warning}", facts.join("\n"));
+    let mut text = format!(
+        "Hi {username},\n\n{sentence}\n\n{}\n\n{warning}",
+        facts.join("\n")
+    );
     if let Some(link) = &profile {
         text.push_str(&format!("\n\n{link}"));
     }
