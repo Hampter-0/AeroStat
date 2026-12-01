@@ -7,7 +7,6 @@ mod console;
 mod db;
 mod docker;
 mod error;
-mod log_buffer;
 mod login_guard;
 mod mailer;
 mod models;
@@ -44,7 +43,6 @@ async fn main() -> anyhow::Result<()> {
     tracing_subscriber::registry()
         .with(filter)
         .with(tracing_subscriber::fmt::layer())
-        .with(log_buffer::BufferLayer)
         .init();
 
     let settings = config::Settings::load()?;

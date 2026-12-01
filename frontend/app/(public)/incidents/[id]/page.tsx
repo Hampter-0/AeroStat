@@ -1,7 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { ChevronLeft } from '@/components/icons'
 import type { GlyphKind } from '@/components/StatusGlyph'
 import Timeline, { type TimelineEntry } from '@/components/detail/Timeline'
 import { getAffectedLabels, getIncident } from '@/lib/api'
@@ -11,6 +9,7 @@ import { getDisplayTime } from '@/lib/visitor-time'
 import { formatDateTimeLong, formatDayLong } from '@/lib/time'
 import StateBadge from '@/components/StateBadge'
 import { formatStatus } from '@/lib/format'
+import BackLink from '@/components/BackLink'
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params
@@ -70,6 +69,7 @@ export default async function IncidentDetailPage({ params }: { params: Promise<{
         message: update.message,
         tone: tone,
         kind: kind,
+        services: update.services,
       })
     })
   } else {
@@ -95,9 +95,7 @@ export default async function IncidentDetailPage({ params }: { params: Promise<{
 
   return (
     <div className="detail-page">
-      <Link href="/incidents" className="back-button">
-        <ChevronLeft /> Back to overview
-      </Link>
+      <BackLink href="/incidents" label="Back to overview" />
       <article className="detail-card">
         <header className="detail-header">
           <StateBadge tone={tagTone}>{tagLabel}</StateBadge>

@@ -100,13 +100,13 @@
 }
 
 .update-check-info a {
-    color: var(--link);
+    color: var(--muted);
     font-size: 14px;
     text-decoration: none;
 }
 
 .update-check-info a:hover {
-    text-decoration: underline;
+    color: var(--text);
 }
 
 .update-check-actions {

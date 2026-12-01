@@ -779,6 +779,14 @@ pub async fn check_now(
     user: CurrentUser,
 ) -> Result<StatusCode, ApiError> {
     user.require("services.check")?;
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM services")
+        .fetch_one(&state.db)
+        .await?;
+    if count == 0 {
+        return Err(ApiError::BadRequest(
+            "There are no services to check yet.".into(),
+        ));
+    }
     if let Some(wait) =
         cooldown_wait(&state, "check-all:cooldown", CHECK_ALL_COOLDOWN_SECONDS).await
     {

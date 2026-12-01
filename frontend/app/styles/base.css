@@ -235,3 +235,32 @@ body {
 .status-glyph {
     display: block;
 }
+
+.link-button,
+.text-button,
+.dashboard-status-link,
+.operational-hero a,
+.live-status-head a {
+    transition: color .15s ease;
+}
+
+.link-button svg,
+.text-button svg,
+.dashboard-status-link svg,
+.operational-hero a svg,
+.live-status-head a svg {
+    box-sizing: content-box;
+    padding: 5px;
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--muted) 14%, transparent);
+    vertical-align: middle;
+    transition: background-color .15s ease;
+}
+
+.link-button:hover svg,
+.text-button:hover svg,
+.dashboard-status-link:hover svg,
+.operational-hero a:hover svg,
+.live-status-head a:hover svg {
+    background: color-mix(in srgb, var(--muted) 24%, transparent);
+}

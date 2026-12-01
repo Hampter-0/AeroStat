@@ -1,4 +1,5 @@
 import StatusGlyph, { type GlyphKind } from '@/components/StatusGlyph'
+import UpdateServices from './UpdateServices'
 
 export interface TimelineEntry {
   key: string
@@ -7,6 +8,7 @@ export interface TimelineEntry {
   message: string | null
   tone: string
   kind: GlyphKind
+  services?: string[]
 }
 
 export default function Timeline({ entries }: { entries: TimelineEntry[] }) {
@@ -22,6 +24,9 @@ export default function Timeline({ entries }: { entries: TimelineEntry[] }) {
               <div>
                 <strong>{entry.label}</strong>
                 <time>{entry.time}</time>
+                {entry.services && entry.services.length > 0 && (
+                  <UpdateServices services={entry.services} tone={entry.tone} kind={entry.kind} />
+                )}
               </div>
               {entry.message && <p>{entry.message}</p>}
             </div>

@@ -260,7 +260,7 @@ export default async function Home() {
           <h2>Live Status</h2>
           {services.length > 0 && (
             <p>
-              Uptime over the past 60 days. <Link href="/uptime">View historical uptime</Link>
+              Uptime over the past 60 days. <Link href="/uptime">View historical uptime <Arrow /></Link>
             </p>
           )}
         </div>
@@ -284,6 +284,7 @@ export default async function Home() {
                 maintenanceServiceIds={maintenanceServiceIds}
                 defaultOpen={isFirst}
                 dayNote={dayNote}
+                renderedAt={renderedAt}
                 key={groupName}
               />
             )

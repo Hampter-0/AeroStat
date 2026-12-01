@@ -1,12 +1,11 @@
-import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
-import { ChevronLeft } from '@/components/icons'
 import DeleteForm from '@/components/manage/DeleteForm'
 import RoleForm from '@/components/manage/roles/RoleForm'
 import { can, ManageApiError, manageFetch, requireUser } from '@/lib/manage'
 import type { PermissionGroup, Role } from '@/lib/permissions'
 import { deleteRole } from '../actions'
 import PageHeader from '@/components/manage/PageHeader'
+import BackLink from '@/components/BackLink'
 
 export const metadata = {
   title: 'Role',
@@ -49,9 +48,7 @@ export default async function EditRolePage({ params }: { params: Promise<{ id: s
 
   return (
     <div className="manage-page">
-      <Link href="/manage/roles" className="back-button">
-        <ChevronLeft /> Roles
-      </Link>
+      <BackLink href="/manage/roles" label="Roles" />
       <PageHeader
         title={role.name}
         description={usersText}

@@ -1,11 +1,10 @@
-import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { ChevronLeft } from '@/components/icons'
 import ServiceForm from '@/components/manage/services/ServiceForm'
 import type { DockerHostsResponse } from '@/lib/docker'
 import { can, manageFetch, requireUser } from '@/lib/manage'
 import type { ManageServicesResponse } from '@/lib/services'
 import PageHeader from '@/components/manage/PageHeader'
+import BackLink from '@/components/BackLink'
 
 export const metadata = {
   title: 'Add service',
@@ -35,9 +34,7 @@ export default async function NewServicePage({ searchParams }: { searchParams: P
 
   return (
     <div className="manage-page">
-      <Link href="/manage/services" className="back-button">
-        <ChevronLeft /> Services
-      </Link>
+      <BackLink href="/manage/services" label="Services" />
       <PageHeader title="Add service" description="AeroStat starts checking it within a few seconds." />
       <section className="manage-panel">
         <ServiceForm groups={data.groups} service={null} defaultGroupId={defaultGroupId} certificateText={null} dockerHosts={dockerHosts} />

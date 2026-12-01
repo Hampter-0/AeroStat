@@ -13,6 +13,7 @@ export default function ServiceSection({
   maintenanceServiceIds,
   defaultOpen,
   dayNote,
+  renderedAt,
 }: {
   groupName: string
   services: ServiceStatus[]
@@ -20,6 +21,7 @@ export default function ServiceSection({
   maintenanceServiceIds: string[]
   defaultOpen: boolean
   dayNote: string
+  renderedAt: number
 }) {
   const [open, setOpen] = useState(defaultOpen)
 
@@ -100,6 +102,7 @@ export default function ServiceSection({
                 inMaintenance={maintenanceServiceIds.includes(service.id)}
                 days={days}
                 dayNote={dayNote}
+                renderedAt={renderedAt}
                 key={service.id}
               />
             )

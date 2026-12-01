@@ -107,8 +107,8 @@ export async function checkForUpdates(): Promise<FormState> {
   revalidatePath('/manage', 'layout')
   if (typeof result.wait_seconds === 'number') {
     return {
-      error: null,
-      success: 'Checked less than 30 seconds ago. Try again in ' + result.wait_seconds + ' seconds.',
+      error: 'Checked less than 30 seconds ago. Try again in ' + result.wait_seconds + ' seconds.',
+      success: null,
     }
   }
   if (result.check_error) {

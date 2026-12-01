@@ -295,15 +295,15 @@
     flex: 0 0 auto;
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    color: var(--link);
+    gap: 8px;
+    color: var(--muted);
     font-size: 14px;
     font-weight: 500;
     text-decoration: none;
 }
 
 .dashboard-status-link:hover {
-    text-decoration: underline;
+    color: var(--text);
 }
 
 .service-stats {

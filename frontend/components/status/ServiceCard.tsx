@@ -1,5 +1,6 @@
 import type { DayHistory, ServiceStatus } from '@/lib/types'
 import StatusGlyph, { type GlyphKind } from '@/components/StatusGlyph'
+import CheckedAgo from './CheckedAgo'
 import UptimeBars from './UptimeBars'
 
 export default function ServiceCard({
@@ -8,12 +9,14 @@ export default function ServiceCard({
   inMaintenance,
   days,
   dayNote,
+  renderedAt,
 }: {
   service: ServiceStatus
   uptimePercent: number | null
   inMaintenance: boolean
   days: DayHistory[]
   dayNote: string
+  renderedAt: number
 }) {
   let checkClassName = 'live-check'
   let labelClassName = ''
@@ -60,7 +63,12 @@ export default function ServiceCard({
           </span>
           <strong>{service.name}</strong>
           <span className="sr-only">{statusText}</span>
-          {responseText && <small className="live-response">{responseText}</small>}
+          {service.checked_at && (
+            <small className="live-response">
+              {responseText && <span>{responseText} - </span>}
+              <CheckedAgo checkedAt={service.checked_at} renderedAt={renderedAt} />
+            </small>
+          )}
         </div>
         <span className={'live-uptime ' + labelClassName}>{uptimeText}</span>
       </div>

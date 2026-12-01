@@ -72,7 +72,7 @@
 }
 
 .activity-row p a {
-    color: var(--link);
+    color: var(--text);
     font-weight: 600;
     text-decoration: none;
 }
@@ -304,7 +304,7 @@ button.page-button:hover {
 }
 
 .activity-event a {
-    color: var(--link);
+    color: var(--text);
     font-weight: 600;
     text-decoration: none;
 }

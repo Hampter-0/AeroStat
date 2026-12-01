@@ -95,6 +95,11 @@ export default function DayCell({
     showDowntime = true
   }
 
+  let slowText = ''
+  if (typeof day.slow_minutes === 'number' && day.slow_minutes > 0) {
+    slowText = 'Slower than usual for ' + formatMinutes(day.slow_minutes)
+  }
+
   let uptimeText = ''
   if (typeof day.uptime_percent === 'number') {
     uptimeText = formatPercent(day.uptime_percent) + ' uptime'
@@ -127,7 +132,8 @@ export default function DayCell({
         )
       })}
       {showDowntime && <span className="downtime-duration">Down for {formatMinutes(day.downtime_minutes)}</span>}
-      {!showDowntime && !hasEvents && uptimeText && <span className="tooltip-calm">No problems</span>}
+      {slowText && <span className="tooltip-slow">{slowText}</span>}
+      {!showDowntime && !hasEvents && !slowText && uptimeText && <span className="tooltip-calm">No problems</span>}
       {uptimeText && <span className="tooltip-uptime">{uptimeText}</span>}
       {responseText && <span className="tooltip-uptime tooltip-response">{responseText}</span>}
       {dateText && <time dateTime={day.date}>{dateText}</time>}

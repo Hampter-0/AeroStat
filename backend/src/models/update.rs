@@ -7,4 +7,8 @@ pub struct StatusUpdate {
     pub status: String,
     pub message: String,
     pub created_at: DateTime<Utc>,
+    /// Names of the services the incident or maintenance covered when this
+    /// update was posted. Only filled in on the public detail pages.
+    #[sqlx(default)]
+    pub services: Vec<String>,
 }
