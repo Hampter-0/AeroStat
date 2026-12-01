@@ -53,12 +53,16 @@ pub async fn list(address: &str) -> Result<Vec<Container>, String> {
     if status != 200 {
         return Err(format!("Docker answered with status {status}."));
     }
-    let items: Vec<serde_json::Value> =
-        serde_json::from_str(&body).map_err(|_| "Docker sent an answer that could not be read.".to_string())?;
+    let items: Vec<serde_json::Value> = serde_json::from_str(&body)
+        .map_err(|_| "Docker sent an answer that could not be read.".to_string())?;
     let mut containers: Vec<Container> = items
         .iter()
         .map(|item| Container {
-            name: item["Names"][0].as_str().unwrap_or("").trim_start_matches('/').to_string(),
+            name: item["Names"][0]
+                .as_str()
+                .unwrap_or("")
+                .trim_start_matches('/')
+                .to_string(),
             state: item["State"].as_str().unwrap_or("").to_string(),
             status: item["Status"].as_str().unwrap_or("").to_string(),
             image: item["Image"].as_str().unwrap_or("").to_string(),
@@ -79,12 +83,15 @@ pub async fn container_status(address: &str, name: &str) -> Result<bool, String>
     if status != 200 {
         return Err(format!("Docker answered with status {status}."));
     }
-    let info: serde_json::Value =
-        serde_json::from_str(&body).map_err(|_| "Docker sent an answer that could not be read.".to_string())?;
+    let info: serde_json::Value = serde_json::from_str(&body)
+        .map_err(|_| "Docker sent an answer that could not be read.".to_string())?;
     let state = &info["State"];
     if state["Running"].as_bool() != Some(true) {
         let reason = match state["Status"].as_str().unwrap_or("") {
-            "exited" => format!("The container has stopped (exit code {}).", state["ExitCode"].as_i64().unwrap_or(0)),
+            "exited" => format!(
+                "The container has stopped (exit code {}).",
+                state["ExitCode"].as_i64().unwrap_or(0)
+            ),
             "created" => "The container was created but never started.".to_string(),
             "paused" => "The container is paused.".to_string(),
             "restarting" => "The container keeps restarting.".to_string(),
@@ -130,7 +137,10 @@ async fn request(address: &str, path: &str) -> Result<(u16, String), String> {
             }
         })?;
     let status = response.status().as_u16();
-    let body = response.text().await.map_err(|e| format!("Docker did not answer: {e}."))?;
+    let body = response
+        .text()
+        .await
+        .map_err(|e| format!("Docker did not answer: {e}."))?;
     Ok((status, body))
 }
 
@@ -161,7 +171,11 @@ async fn unix_request(socket: &str, path: &str) -> Result<(u16, String), String>
         .map_err(|e| format!("Docker did not answer: {e}."))?;
     let text = String::from_utf8_lossy(&response);
     let (head, body) = text.split_once("\r\n\r\n").unwrap_or((&text, ""));
-    let status = head.split_whitespace().nth(1).and_then(|code| code.parse().ok()).unwrap_or(0);
+    let status = head
+        .split_whitespace()
+        .nth(1)
+        .and_then(|code| code.parse().ok())
+        .unwrap_or(0);
     Ok((status, body.to_string()))
 }
 

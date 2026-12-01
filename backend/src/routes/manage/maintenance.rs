@@ -8,9 +8,9 @@ use sqlx::PgPool;
 
 use crate::activity;
 use crate::auth::CurrentUser;
-use crate::notifications::{self, Event};
 use crate::error::ApiError;
 use crate::models::StatusUpdate;
+use crate::notifications::{self, Event};
 use crate::state::AppState;
 
 const PERMISSION: &str = "maintenance";
@@ -50,7 +50,9 @@ pub struct Created {
 fn clean_title(title: &str) -> Result<String, ApiError> {
     let title = title.trim();
     if title.is_empty() || title.chars().count() > 200 {
-        return Err(ApiError::BadRequest("Title must be 1-200 characters".into()));
+        return Err(ApiError::BadRequest(
+            "Title must be 1-200 characters".into(),
+        ));
     }
     Ok(title.to_string())
 }
@@ -70,7 +72,9 @@ fn clean_message(message: &str) -> Result<String, ApiError> {
 
 fn check_window(start: DateTime<Utc>, end: DateTime<Utc>) -> Result<(), ApiError> {
     if end <= start {
-        return Err(ApiError::BadRequest("The end time must be after the start time".into()));
+        return Err(ApiError::BadRequest(
+            "The end time must be after the start time".into(),
+        ));
     }
     Ok(())
 }
@@ -84,14 +88,18 @@ fn check_status(status: &str) -> Result<(), ApiError> {
 
 async fn check_services(db: &PgPool, ids: &[String]) -> Result<(), ApiError> {
     if ids.is_empty() {
-        return Err(ApiError::BadRequest("Pick at least one affected service".into()));
+        return Err(ApiError::BadRequest(
+            "Pick at least one affected service".into(),
+        ));
     }
     let (known,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM services WHERE id = ANY($1)")
         .bind(ids)
         .fetch_one(db)
         .await?;
     if known as usize != ids.len() {
-        return Err(ApiError::BadRequest("One or more services don't exist".into()));
+        return Err(ApiError::BadRequest(
+            "One or more services don't exist".into(),
+        ));
     }
     Ok(())
 }
@@ -124,8 +132,24 @@ async fn current_status(db: &PgPool, id: i64) -> Result<String, ApiError> {
     status.ok_or(ApiError::NotFound)
 }
 
-async fn log(state: &AppState, user: &CurrentUser, action: &str, id: Option<i64>, title: &str, details: Option<Value>) {
-    activity::record(&state.db, user, PERMISSION, action, id.map(|id| id.to_string()), title, details).await;
+async fn log(
+    state: &AppState,
+    user: &CurrentUser,
+    action: &str,
+    id: Option<i64>,
+    title: &str,
+    details: Option<Value>,
+) {
+    activity::record(
+        &state.db,
+        user,
+        PERMISSION,
+        action,
+        id.map(|id| id.to_string()),
+        title,
+        details,
+    )
+    .await;
 }
 
 async fn snapshot(state: &AppState, table: &str, id: i64) -> Option<Value> {
@@ -141,7 +165,8 @@ pub async fn create(
     let title = clean_title(&body.title)?;
     check_window(body.scheduled_start, body.scheduled_end)?;
     check_services(&state.db, &body.affected_services).await?;
-    let message = clean_optional(body.message).unwrap_or_else(|| DEFAULT_SCHEDULED_MESSAGE.to_string());
+    let message =
+        clean_optional(body.message).unwrap_or_else(|| DEFAULT_SCHEDULED_MESSAGE.to_string());
 
     let mut tx = state.db.begin().await?;
     let (id,): (i64,) = sqlx::query_as(
@@ -167,7 +192,15 @@ pub async fn create(
     tx.commit().await?;
 
     let details = activity::created(snapshot(&state, "maintenance", id).await);
-    log(&state, &user, "scheduled maintenance", Some(id), &title, details).await;
+    log(
+        &state,
+        &user,
+        "scheduled maintenance",
+        Some(id),
+        &title,
+        details,
+    )
+    .await;
     notifications::notify_by(
         &state.db,
         Event::MaintenanceScheduled {
@@ -214,7 +247,15 @@ pub async fn update(
     .await?;
 
     let details = activity::changes(before, snapshot(&state, "maintenance", id).await);
-    log(&state, &user, "edited maintenance", Some(id), &title, details).await;
+    log(
+        &state,
+        &user,
+        "edited maintenance",
+        Some(id),
+        &title,
+        details,
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -227,11 +268,20 @@ pub async fn cancel(
     user.require("maintenance.cancel")?;
     let title = find_title(&state.db, id).await?;
     match current_status(&state.db, id).await?.as_str() {
-        "cancelled" => return Err(ApiError::BadRequest("This maintenance is already cancelled".into())),
-        "completed" => return Err(ApiError::BadRequest("This maintenance is already over".into())),
+        "cancelled" => {
+            return Err(ApiError::BadRequest(
+                "This maintenance is already cancelled".into(),
+            ))
+        }
+        "completed" => {
+            return Err(ApiError::BadRequest(
+                "This maintenance is already over".into(),
+            ))
+        }
         _ => {}
     }
-    let message = clean_optional(body.message).unwrap_or_else(|| DEFAULT_CANCELLED_MESSAGE.to_string());
+    let message =
+        clean_optional(body.message).unwrap_or_else(|| DEFAULT_CANCELLED_MESSAGE.to_string());
     let before = snapshot(&state, "maintenance", id).await;
 
     let mut tx = state.db.begin().await?;
@@ -246,13 +296,23 @@ pub async fn cancel(
         .await?;
     tx.commit().await?;
 
-    let mut details = activity::changes(before, snapshot(&state, "maintenance", id).await).unwrap_or_else(|| json!({}));
+    let mut details = activity::changes(before, snapshot(&state, "maintenance", id).await)
+        .unwrap_or_else(|| json!({}));
     details["message"] = json!(message);
-    log(&state, &user, "cancelled maintenance", Some(id), &title, Some(details)).await;
-    let services: Option<(Option<Vec<String>>,)> = sqlx::query_as("SELECT affected_services FROM maintenance WHERE id = $1")
-        .bind(id)
-        .fetch_optional(&state.db)
-        .await?;
+    log(
+        &state,
+        &user,
+        "cancelled maintenance",
+        Some(id),
+        &title,
+        Some(details),
+    )
+    .await;
+    let services: Option<(Option<Vec<String>>,)> =
+        sqlx::query_as("SELECT affected_services FROM maintenance WHERE id = $1")
+            .bind(id)
+            .fetch_optional(&state.db)
+            .await?;
     notifications::notify_by(
         &state.db,
         Event::MaintenanceCancelled {
@@ -276,7 +336,9 @@ pub async fn reactivate(
     user.require("maintenance.cancel")?;
     let title = find_title(&state.db, id).await?;
     if current_status(&state.db, id).await? != "cancelled" {
-        return Err(ApiError::BadRequest("This maintenance isn't cancelled".into()));
+        return Err(ApiError::BadRequest(
+            "This maintenance isn't cancelled".into(),
+        ));
     }
     let before = snapshot(&state, "maintenance", id).await;
 
@@ -305,7 +367,15 @@ pub async fn reactivate(
     tx.commit().await?;
 
     let details = activity::changes(before, snapshot(&state, "maintenance", id).await);
-    log(&state, &user, "reactivated maintenance", Some(id), &title, details).await;
+    log(
+        &state,
+        &user,
+        "reactivated maintenance",
+        Some(id),
+        &title,
+        details,
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -321,7 +391,15 @@ pub async fn delete(
         .bind(id)
         .execute(&state.db)
         .await?;
-    log(&state, &user, "deleted maintenance", None, &title, activity::deleted(before)).await;
+    log(
+        &state,
+        &user,
+        "deleted maintenance",
+        None,
+        &title,
+        activity::deleted(before),
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -339,10 +417,14 @@ pub async fn add_update(
     // The timeline must agree with the status the page shows.
     let current = current_status(&state.db, id).await?;
     if body.status == "cancelled" {
-        return Err(ApiError::BadRequest("Use Cancel maintenance to cancel it".into()));
+        return Err(ApiError::BadRequest(
+            "Use Cancel maintenance to cancel it".into(),
+        ));
     }
     if current == "cancelled" {
-        return Err(ApiError::BadRequest("This maintenance is cancelled. Reactivate it first".into()));
+        return Err(ApiError::BadRequest(
+            "This maintenance is cancelled. Reactivate it first".into(),
+        ));
     }
     if body.status == "scheduled" && current != "scheduled" {
         return Err(ApiError::BadRequest(
@@ -407,7 +489,15 @@ pub async fn add_update(
         details["schedule"] = json!({ "scheduled_start": start, "scheduled_end": end });
     }
     let details = Some(details);
-    log(&state, &user, "posted an update on maintenance", Some(id), &title, details).await;
+    log(
+        &state,
+        &user,
+        "posted an update on maintenance",
+        Some(id),
+        &title,
+        details,
+    )
+    .await;
     Ok((StatusCode::CREATED, Json(created)))
 }
 
@@ -438,8 +528,19 @@ pub async fn edit_update(
 
     let edited = edited.ok_or(ApiError::NotFound)?;
     let title = find_title(&state.db, id).await?;
-    let details = activity::changes(before, snapshot(&state, "maintenance_updates", update_id).await);
-    log(&state, &user, "edited an update on maintenance", Some(id), &title, details).await;
+    let details = activity::changes(
+        before,
+        snapshot(&state, "maintenance_updates", update_id).await,
+    );
+    log(
+        &state,
+        &user,
+        "edited an update on maintenance",
+        Some(id),
+        &title,
+        details,
+    )
+    .await;
     Ok(Json(edited))
 }
 
@@ -450,16 +551,25 @@ pub async fn delete_update(
 ) -> Result<StatusCode, ApiError> {
     user.require("maintenance.edit")?;
     let before = snapshot(&state, "maintenance_updates", update_id).await;
-    let deleted = sqlx::query("DELETE FROM maintenance_updates WHERE id = $1 AND maintenance_id = $2")
-        .bind(update_id)
-        .bind(id)
-        .execute(&state.db)
-        .await?
-        .rows_affected();
+    let deleted =
+        sqlx::query("DELETE FROM maintenance_updates WHERE id = $1 AND maintenance_id = $2")
+            .bind(update_id)
+            .bind(id)
+            .execute(&state.db)
+            .await?
+            .rows_affected();
     if deleted == 0 {
         return Err(ApiError::NotFound);
     }
     let title = find_title(&state.db, id).await?;
-    log(&state, &user, "deleted an update on maintenance", Some(id), &title, activity::deleted(before)).await;
+    log(
+        &state,
+        &user,
+        "deleted an update on maintenance",
+        Some(id),
+        &title,
+        activity::deleted(before),
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }

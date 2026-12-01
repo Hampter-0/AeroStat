@@ -46,7 +46,7 @@ fn median(values: &[i32]) -> i32 {
     let mut sorted = values.to_vec();
     sorted.sort_unstable();
     let middle = sorted.len() / 2;
-    if sorted.len() % 2 == 0 {
+    if sorted.len().is_multiple_of(2) {
         (sorted[middle - 1] + sorted[middle]) / 2
     } else {
         sorted[middle]
@@ -110,12 +110,15 @@ pub async fn run(db: &PgPool) -> anyhow::Result<()> {
         }
 
         let usual = match (factor, row.usual_ms) {
-            (Some(factor), Some(usual)) if row.usual_count >= MIN_USUAL_CHECKS => Some((usual, factor)),
+            (Some(factor), Some(usual)) if row.usual_count >= MIN_USUAL_CHECKS => {
+                Some((usual, factor))
+            }
             _ => None,
         };
         let is_slow = |ms: i32| {
             let ms = ms as f64;
-            let slower_than_usual = usual.is_some_and(|(usual, factor)| ms >= usual * factor && ms - usual >= MIN_EXTRA_MS);
+            let slower_than_usual = usual
+                .is_some_and(|(usual, factor)| ms >= usual * factor && ms - usual >= MIN_EXTRA_MS);
             let above_limit = row.slow_above_ms.is_some_and(|limit| ms > limit as f64);
             slower_than_usual || above_limit
         };

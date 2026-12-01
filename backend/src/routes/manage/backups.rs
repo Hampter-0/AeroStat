@@ -8,10 +8,10 @@ use serde_json::json;
 use tokio_util::io::ReaderStream;
 
 use crate::activity;
-use crate::login_guard;
 use crate::auth::CurrentUser;
 use crate::backups::{self, Backup, Kind};
 use crate::error::ApiError;
+use crate::login_guard;
 use crate::services::update_checker::CURRENT_VERSION;
 use crate::site_settings;
 use crate::state::AppState;
@@ -38,9 +38,14 @@ pub struct BackupsView {
     in_docker: bool,
 }
 
-pub async fn list(State(state): State<AppState>, user: CurrentUser) -> Result<Json<BackupsView>, ApiError> {
+pub async fn list(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<Json<BackupsView>, ApiError> {
     user.require(PERMISSION)?;
-    let backups = backups::list().await.map_err(|e| ApiError::BadRequest(format!("{e:#}")))?;
+    let backups = backups::list()
+        .await
+        .map_err(|e| ApiError::BadRequest(format!("{e:#}")))?;
     let total_bytes = backups.iter().map(|backup| backup.size_bytes).sum();
     Ok(Json(BackupsView {
         backups,
@@ -57,11 +62,19 @@ pub async fn list(State(state): State<AppState>, user: CurrentUser) -> Result<Js
     }))
 }
 
-pub async fn create(State(state): State<AppState>, user: CurrentUser) -> Result<Json<Backup>, ApiError> {
+pub async fn create(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<Json<Backup>, ApiError> {
     user.require(PERMISSION)?;
-    let backup = backups::create(Kind::Manual, Some(user.username.clone()), CURRENT_VERSION, None)
-        .await
-        .map_err(|e| ApiError::BadRequest(format!("{e:#}")))?;
+    let backup = backups::create(
+        Kind::Manual,
+        Some(user.username.clone()),
+        CURRENT_VERSION,
+        None,
+    )
+    .await
+    .map_err(|e| ApiError::BadRequest(format!("{e:#}")))?;
     activity::record(
         &state.db,
         &user,
@@ -75,33 +88,66 @@ pub async fn create(State(state): State<AppState>, user: CurrentUser) -> Result<
     Ok(Json(backup))
 }
 
-pub async fn delete(State(state): State<AppState>, user: CurrentUser, Path(id): Path<String>) -> Result<StatusCode, ApiError> {
+pub async fn delete(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ApiError> {
     user.require(PERMISSION)?;
     let backup = backups::find(&id)
         .await
         .map_err(|e| ApiError::BadRequest(format!("{e:#}")))?
         .ok_or(ApiError::NotFound)?;
-    backups::delete(&backup.id).await.map_err(|e| ApiError::BadRequest(format!("{e:#}")))?;
-    activity::record(&state.db, &user, "system", "deleted a backup", Some(backup.id.clone()), &backup.id, None).await;
+    backups::delete(&backup.id)
+        .await
+        .map_err(|e| ApiError::BadRequest(format!("{e:#}")))?;
+    activity::record(
+        &state.db,
+        &user,
+        "system",
+        "deleted a backup",
+        Some(backup.id.clone()),
+        &backup.id,
+        None,
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// Streams the dump file, so large backups don't have to fit in memory.
-pub async fn download(State(state): State<AppState>, user: CurrentUser, Path(id): Path<String>) -> Result<Response, ApiError> {
+pub async fn download(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<String>,
+) -> Result<Response, ApiError> {
     user.require(PERMISSION)?;
     let backup = backups::find(&id)
         .await
         .map_err(|e| ApiError::BadRequest(format!("{e:#}")))?
         .ok_or(ApiError::NotFound)?;
     let path = backups::file_path(&backup.id).map_err(|_| ApiError::NotFound)?;
-    let file = tokio::fs::File::open(&path).await.map_err(|_| ApiError::NotFound)?;
+    let file = tokio::fs::File::open(&path)
+        .await
+        .map_err(|_| ApiError::NotFound)?;
 
-    activity::record(&state.db, &user, "system", "downloaded a backup", Some(backup.id.clone()), &backup.id, None).await;
+    activity::record(
+        &state.db,
+        &user,
+        "system",
+        "downloaded a backup",
+        Some(backup.id.clone()),
+        &backup.id,
+        None,
+    )
+    .await;
 
     Response::builder()
         .header(header::CONTENT_TYPE, "application/octet-stream")
         .header(header::CONTENT_LENGTH, backup.size_bytes)
-        .header(header::CONTENT_DISPOSITION, format!("attachment; filename=\"{}.dump\"", backup.id))
+        .header(
+            header::CONTENT_DISPOSITION,
+            format!("attachment; filename=\"{}.dump\"", backup.id),
+        )
         .header(header::CACHE_CONTROL, "no-store")
         .body(Body::from_stream(ReaderStream::new(file)))
         .map_err(|e| ApiError::BadRequest(format!("Could not send the backup: {e}")))
@@ -109,11 +155,18 @@ pub async fn download(State(state): State<AppState>, user: CurrentUser, Path(id)
 
 /// Adds an uploaded dump to the list, for example one from another server.
 /// Putting it back is done with the CLI, like any other backup.
-pub async fn upload(State(state): State<AppState>, user: CurrentUser, headers: HeaderMap, body: Body) -> Result<Json<Backup>, ApiError> {
+pub async fn upload(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    headers: HeaderMap,
+    body: Body,
+) -> Result<Json<Backup>, ApiError> {
     user.require(PERMISSION)?;
     // A dump runs as SQL when it is restored, so only admins may add one.
     if !user.is_admin {
-        return Err(ApiError::BadRequest("Only an admin can upload a backup".into()));
+        return Err(ApiError::BadRequest(
+            "Only an admin can upload a backup".into(),
+        ));
     }
     let file_name = headers
         .get("x-file-name")
@@ -160,13 +213,22 @@ pub async fn restore(
 ) -> Result<Json<RestoreResult>, ApiError> {
     user.require(PERMISSION)?;
     if !user.is_admin {
-        return Err(ApiError::BadRequest("Only an admin can restore a backup".into()));
+        return Err(ApiError::BadRequest(
+            "Only an admin can restore a backup".into(),
+        ));
     }
     let hash: String = sqlx::query_scalar("SELECT password_hash FROM users WHERE id = $1")
         .bind(user.id)
         .fetch_one(&state.db)
         .await?;
-    login_guard::verify_current_password(&state.redis, &state.login_limits, user.id, body.password, hash).await?;
+    login_guard::verify_current_password(
+        &state.redis,
+        &state.login_limits,
+        user.id,
+        body.password,
+        hash,
+    )
+    .await?;
 
     let backup = backups::find(&id)
         .await
@@ -186,12 +248,20 @@ pub async fn restore(
         Some(format!("Before restoring {}", backup.id)),
     )
     .await
-    .map_err(|e| ApiError::BadRequest(format!("Could not back up the current database, so nothing was restored: {e:#}")))?;
+    .map_err(|e| {
+        ApiError::BadRequest(format!(
+            "Could not back up the current database, so nothing was restored: {e:#}"
+        ))
+    })?;
 
     backups::restore(&backup.id)
         .await
         .map_err(|e| ApiError::BadRequest(format!("{e:#}")))?;
-    tracing::info!("{} restored backup {} from the panel", user.username, backup.id);
+    tracing::info!(
+        "{} restored backup {} from the panel",
+        user.username,
+        backup.id
+    );
 
     // Written after the restore, so it lands in the database that is now in use.
     // The account may not exist in the restored data, so the link is kept only if it does.
@@ -211,8 +281,18 @@ pub async fn restore(
     if let Err(e) = logged {
         tracing::warn!("Could not log the restore: {e}");
     }
-    let title = format!("{} restored the backup from {}", user.username, backup.created_at.format("%-d %b %Y, %H:%M UTC"));
-    super::users::admin_notice(&state.db, &user, "admin_security", title, "/manage/system?tab=backups");
+    let title = format!(
+        "{} restored the backup from {}",
+        user.username,
+        backup.created_at.format("%-d %b %Y, %H:%M UTC")
+    );
+    super::users::admin_notice(
+        &state.db,
+        &user,
+        "admin_security",
+        title,
+        "/manage/system?tab=backups",
+    );
 
     let restarting = std::path::Path::new("/.dockerenv").exists();
     if restarting {

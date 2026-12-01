@@ -82,23 +82,33 @@ struct CleanRole {
 fn clean(body: RoleBody) -> Result<CleanRole, ApiError> {
     let name = body.name.trim().to_string();
     if name.is_empty() || name.chars().count() > 50 {
-        return Err(ApiError::BadRequest("Give the role a title of at most 50 characters".into()));
+        return Err(ApiError::BadRequest(
+            "Give the role a title of at most 50 characters".into(),
+        ));
     }
     let handle = body.handle.trim().to_lowercase();
     let handle_ok = !handle.is_empty()
         && handle.len() <= 50
-        && handle.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_');
+        && handle
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_');
     if !handle_ok {
         return Err(ApiError::BadRequest(
             "The handle can only use lowercase letters, digits, '-' and '_' (at most 50)".into(),
         ));
     }
     let permissions = auth::normalize_permissions(&body.permissions)?;
-    Ok(CleanRole { name, handle, permissions })
+    Ok(CleanRole {
+        name,
+        handle,
+        permissions,
+    })
 }
 
 fn handle_taken(handle: &str) -> ApiError {
-    ApiError::Conflict(format!("The handle '{handle}' is already used by another role"))
+    ApiError::Conflict(format!(
+        "The handle '{handle}' is already used by another role"
+    ))
 }
 
 fn require_cover(actor: &CurrentUser, permissions: &[String]) -> Result<(), ApiError> {
@@ -110,7 +120,10 @@ fn require_cover(actor: &CurrentUser, permissions: &[String]) -> Result<(), ApiE
     Ok(())
 }
 
-pub async fn list(State(state): State<AppState>, user: CurrentUser) -> Result<Json<RolesResponse>, ApiError> {
+pub async fn list(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<Json<RolesResponse>, ApiError> {
     user.require("roles.view")?;
     let query = format!("SELECT {ROLE_COLUMNS} FROM roles r ORDER BY r.name");
     let roles: Vec<RoleRow> = sqlx::query_as(&query).fetch_all(&state.db).await?;
@@ -141,21 +154,33 @@ pub async fn create(
     let role = clean(body)?;
     require_cover(&user, &role.permissions)?;
 
-    let created: Result<(i64,), sqlx::Error> =
-        sqlx::query_as("INSERT INTO roles (name, handle, permissions) VALUES ($1, $2, $3) RETURNING id")
-            .bind(&role.name)
-            .bind(&role.handle)
-            .bind(&role.permissions)
+    let created: Result<(i64,), sqlx::Error> = sqlx::query_as(
+        "INSERT INTO roles (name, handle, permissions) VALUES ($1, $2, $3) RETURNING id",
+    )
+    .bind(&role.name)
+    .bind(&role.handle)
+    .bind(&role.permissions)
     .fetch_one(&state.db)
     .await;
     let id = match created {
         Ok((id,)) => id,
-        Err(sqlx::Error::Database(e)) if e.is_unique_violation() => return Err(handle_taken(&role.handle)),
+        Err(sqlx::Error::Database(e)) if e.is_unique_violation() => {
+            return Err(handle_taken(&role.handle))
+        }
         Err(e) => return Err(e.into()),
     };
 
     let details = json!({ "handle": role.handle, "permissions": role.permissions });
-    activity::record(&state.db, &user, "roles", "created role", None, &role.name, Some(details)).await;
+    activity::record(
+        &state.db,
+        &user,
+        "roles",
+        "created role",
+        None,
+        &role.name,
+        Some(details),
+    )
+    .await;
     Ok((StatusCode::CREATED, Json(find_role(&state.db, id).await?)))
 }
 
@@ -171,16 +196,19 @@ pub async fn update(
     let role = clean(body)?;
     require_cover(&user, &role.permissions)?;
 
-    let result = sqlx::query("UPDATE roles SET name = $1, handle = $2, permissions = $3 WHERE id = $4")
-        .bind(&role.name)
-        .bind(&role.handle)
-        .bind(&role.permissions)
-        .bind(id)
-        .execute(&state.db)
-        .await;
+    let result =
+        sqlx::query("UPDATE roles SET name = $1, handle = $2, permissions = $3 WHERE id = $4")
+            .bind(&role.name)
+            .bind(&role.handle)
+            .bind(&role.permissions)
+            .bind(id)
+            .execute(&state.db)
+            .await;
     match result {
         Ok(_) => {}
-        Err(sqlx::Error::Database(e)) if e.is_unique_violation() => return Err(handle_taken(&role.handle)),
+        Err(sqlx::Error::Database(e)) if e.is_unique_violation() => {
+            return Err(handle_taken(&role.handle))
+        }
         Err(e) => return Err(e.into()),
     }
 
@@ -191,15 +219,32 @@ pub async fn update(
     if before.handle != role.handle {
         details["handle"] = json!({ "from": before.handle, "to": role.handle });
     }
-    let added: Vec<&String> = role.permissions.iter().filter(|p| !before.permissions.contains(p)).collect();
-    let removed: Vec<&String> = before.permissions.iter().filter(|p| !role.permissions.contains(p)).collect();
+    let added: Vec<&String> = role
+        .permissions
+        .iter()
+        .filter(|p| !before.permissions.contains(p))
+        .collect();
+    let removed: Vec<&String> = before
+        .permissions
+        .iter()
+        .filter(|p| !role.permissions.contains(p))
+        .collect();
     if !added.is_empty() {
         details["permissions_added"] = json!(added);
     }
     if !removed.is_empty() {
         details["permissions_removed"] = json!(removed);
     }
-    activity::record(&state.db, &user, "roles", "edited role", None, &role.name, Some(details)).await;
+    activity::record(
+        &state.db,
+        &user,
+        "roles",
+        "edited role",
+        None,
+        &role.name,
+        Some(details),
+    )
+    .await;
     Ok(Json(find_role(&state.db, id).await?))
 }
 
@@ -218,6 +263,15 @@ pub async fn delete(
         .await?;
 
     let details = json!({ "users": before.users, "permissions": before.permissions });
-    activity::record(&state.db, &user, "roles", "deleted role", None, &before.name, Some(details)).await;
+    activity::record(
+        &state.db,
+        &user,
+        "roles",
+        "deleted role",
+        None,
+        &before.name,
+        Some(details),
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }

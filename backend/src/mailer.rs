@@ -56,7 +56,10 @@ impl fmt::Debug for SmtpConfig {
 }
 
 fn var(name: &str) -> Option<String> {
-    env::var(name).ok().map(|value| value.trim().to_string()).filter(|value| !value.is_empty())
+    env::var(name)
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
 }
 
 impl SmtpConfig {
@@ -67,14 +70,22 @@ impl SmtpConfig {
         };
 
         let port: Option<u16> = match var("SMTP_PORT") {
-            Some(text) => Some(text.parse().map_err(|_| anyhow::anyhow!("SMTP_PORT must be a port number"))?),
+            Some(text) => Some(
+                text.parse()
+                    .map_err(|_| anyhow::anyhow!("SMTP_PORT must be a port number"))?,
+            ),
             None => None,
         };
-        let encryption = match var("SMTP_ENCRYPTION").map(|text| text.to_lowercase()).as_deref() {
+        let encryption = match var("SMTP_ENCRYPTION")
+            .map(|text| text.to_lowercase())
+            .as_deref()
+        {
             Some("tls" | "ssl") => Encryption::Tls,
             Some("starttls") => Encryption::StartTls,
             Some("none") => Encryption::None,
-            Some(other) => anyhow::bail!("SMTP_ENCRYPTION must be tls, starttls or none, not '{other}'"),
+            Some(other) => {
+                anyhow::bail!("SMTP_ENCRYPTION must be tls, starttls or none, not '{other}'")
+            }
             None if port == Some(465) => Encryption::Tls,
             None => Encryption::StartTls,
         };
@@ -85,11 +96,15 @@ impl SmtpConfig {
         });
 
         let username = var("SMTP_USERNAME");
-        let password = env::var("SMTP_PASSWORD").ok().filter(|value| !value.is_empty());
+        let password = env::var("SMTP_PASSWORD")
+            .ok()
+            .filter(|value| !value.is_empty());
 
         let from_text = var("SMTP_FROM_ADDRESS")
             .or_else(|| username.clone().filter(|name| name.contains('@')))
-            .ok_or_else(|| anyhow::anyhow!("Set SMTP_FROM_ADDRESS, the address emails are sent from"))?;
+            .ok_or_else(|| {
+                anyhow::anyhow!("Set SMTP_FROM_ADDRESS, the address emails are sent from")
+            })?;
         let from_address: Address = from_text
             .parse()
             .map_err(|_| anyhow::anyhow!("SMTP_FROM_ADDRESS is not a valid email address"))?;
@@ -151,8 +166,16 @@ pub async fn send(email: Email) -> anyhow::Result<()> {
         .subject(email.subject)
         .multipart(
             MultiPart::alternative()
-                .singlepart(SinglePart::builder().header(ContentType::TEXT_PLAIN).body(email.text))
-                .singlepart(SinglePart::builder().header(ContentType::TEXT_HTML).body(email.html)),
+                .singlepart(
+                    SinglePart::builder()
+                        .header(ContentType::TEXT_PLAIN)
+                        .body(email.text),
+                )
+                .singlepart(
+                    SinglePart::builder()
+                        .header(ContentType::TEXT_HTML)
+                        .body(email.html),
+                ),
         )?;
 
     let builder = match config.encryption {
@@ -160,7 +183,9 @@ pub async fn send(email: Email) -> anyhow::Result<()> {
         Encryption::StartTls => AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&config.host)?,
         Encryption::None => AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&config.host),
     };
-    let mut builder = builder.port(config.port).timeout(Some(Duration::from_secs(20)));
+    let mut builder = builder
+        .port(config.port)
+        .timeout(Some(Duration::from_secs(20)));
     if let (Some(username), Some(password)) = (&config.username, &config.password) {
         builder = builder.credentials(Credentials::new(username.clone(), password.clone()));
     }

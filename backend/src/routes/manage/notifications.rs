@@ -31,11 +31,21 @@ pub struct NotificationBody {
 }
 
 fn hint(url: &str) -> String {
-    let tail: String = url.chars().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect();
+    let tail: String = url
+        .chars()
+        .rev()
+        .take(4)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
     format!("…{tail}")
 }
 
-pub async fn get(State(state): State<AppState>, user: CurrentUser) -> Result<Json<NotificationView>, ApiError> {
+pub async fn get(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<Json<NotificationView>, ApiError> {
     user.require("settings.notifications")?;
     let settings = notifications::load(&state.db).await?;
     Ok(Json(NotificationView {
@@ -55,7 +65,9 @@ pub async fn update(
     user.require("settings.notifications")?;
     for kind in &body.events {
         if !EVENT_KINDS.contains(&kind.as_str()) {
-            return Err(ApiError::BadRequest(format!("Unknown notification: {kind}")));
+            return Err(ApiError::BadRequest(format!(
+                "Unknown notification: {kind}"
+            )));
         }
     }
 
@@ -65,7 +77,8 @@ pub async fn update(
         Some(url) => {
             if !notifications::is_discord_webhook(&url) {
                 return Err(ApiError::BadRequest(
-                    "Paste a Discord webhook URL, it starts with https://discord.com/api/webhooks/".into(),
+                    "Paste a Discord webhook URL, it starts with https://discord.com/api/webhooks/"
+                        .into(),
                 ));
             }
             Some(Some(url))
@@ -91,7 +104,16 @@ pub async fn update(
         Some(Some(_)) => "changed",
     };
     let details = json!({ "events": body.events, "discord_webhook": webhook_text });
-    activity::record(&state.db, &user, PERMISSION, "changed", None, "notifications", Some(details)).await;
+    activity::record(
+        &state.db,
+        &user,
+        PERMISSION,
+        "changed",
+        None,
+        "notifications",
+        Some(details),
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -102,7 +124,10 @@ pub struct TestSent {
 
 /// A sample "slower than usual" message for the first service, so you see
 /// how it looks on Discord, by email and in the panel.
-pub async fn test_slow(State(state): State<AppState>, user: CurrentUser) -> Result<Json<TestSent>, ApiError> {
+pub async fn test_slow(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<Json<TestSent>, ApiError> {
     user.require("settings.notifications")?;
     let service: Option<(String, Option<f64>)> = sqlx::query_as(
         r#"
@@ -135,7 +160,10 @@ pub async fn test_slow(State(state): State<AppState>, user: CurrentUser) -> Resu
 }
 
 /// Sends a sample message right away, so a wrong webhook shows up as an error.
-pub async fn test(State(state): State<AppState>, user: CurrentUser) -> Result<StatusCode, ApiError> {
+pub async fn test(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<StatusCode, ApiError> {
     user.require("settings.notifications")?;
     let settings = notifications::load(&state.db).await?;
     let Some(webhook) = settings.discord_webhook_url.clone() else {

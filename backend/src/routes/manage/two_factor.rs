@@ -151,8 +151,20 @@ async fn factors(db: &PgPool, user_id: i64) -> Result<Factors, ApiError> {
     Ok(row)
 }
 
-async fn require_password(state: &AppState, user_id: i64, password: String, factors: &Factors) -> Result<(), ApiError> {
-    login_guard::verify_current_password(&state.redis, &state.login_limits, user_id, password, factors.password_hash.clone()).await
+async fn require_password(
+    state: &AppState,
+    user_id: i64,
+    password: String,
+    factors: &Factors,
+) -> Result<(), ApiError> {
+    login_guard::verify_current_password(
+        &state.redis,
+        &state.login_limits,
+        user_id,
+        password,
+        factors.password_hash.clone(),
+    )
+    .await
 }
 
 async fn site_name(db: &PgPool) -> String {
@@ -217,11 +229,16 @@ async fn replace_recovery_codes(db: &PgPool, user_id: i64) -> Result<Vec<String>
 }
 
 /// Recovery codes are made with the first method, so the user always has a way back in.
-async fn recovery_codes_if_first(db: &PgPool, user_id: i64) -> Result<Option<Vec<String>>, ApiError> {
-    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM recovery_codes WHERE user_id = $1 AND used_at IS NULL")
-        .bind(user_id)
-        .fetch_one(db)
-        .await?;
+async fn recovery_codes_if_first(
+    db: &PgPool,
+    user_id: i64,
+) -> Result<Option<Vec<String>>, ApiError> {
+    let count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM recovery_codes WHERE user_id = $1 AND used_at IS NULL",
+    )
+    .bind(user_id)
+    .fetch_one(db)
+    .await?;
     if count > 0 {
         return Ok(None);
     }
@@ -241,8 +258,17 @@ async fn after_disable(db: &PgPool, user_id: i64) -> Result<(), ApiError> {
     Ok(())
 }
 
-async fn would_leave_nothing(db: &PgPool, user_id: i64, f: &Factors, removing_app: bool) -> Result<bool, ApiError> {
-    let other = if removing_app { f.email_two_factor } else { f.totp_secret.is_some() };
+async fn would_leave_nothing(
+    db: &PgPool,
+    user_id: i64,
+    f: &Factors,
+    removing_app: bool,
+) -> Result<bool, ApiError> {
+    let other = if removing_app {
+        f.email_two_factor
+    } else {
+        f.totp_secret.is_some()
+    };
     if other || !f.two_factor_required {
         return Ok(false);
     }
@@ -281,7 +307,12 @@ async fn use_recovery_code(db: &PgPool, user_id: i64, code: &str) -> Result<bool
 }
 
 /// A current code from the authenticator app. Each code works once.
-async fn use_app_code(state: &AppState, user_id: i64, f: &Factors, code: &str) -> Result<bool, ApiError> {
+async fn use_app_code(
+    state: &AppState,
+    user_id: i64,
+    f: &Factors,
+    code: &str,
+) -> Result<bool, ApiError> {
     let Some(stored) = &f.totp_secret else {
         return Ok(false);
     };
@@ -306,12 +337,17 @@ fn login_key(challenge_id: &str) -> String {
     format!("twofactor:login:{challenge_id}")
 }
 
-pub async fn status(State(state): State<AppState>, user: CurrentUser) -> Result<Json<TwoFactorStatus>, ApiError> {
+pub async fn status(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<Json<TwoFactorStatus>, ApiError> {
     let f = factors(&state.db, user.id).await?;
-    let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM recovery_codes WHERE user_id = $1 AND used_at IS NULL")
-        .bind(user.id)
-        .fetch_one(&state.db)
-        .await?;
+    let left: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM recovery_codes WHERE user_id = $1 AND used_at IS NULL",
+    )
+    .bind(user.id)
+    .fetch_one(&state.db)
+    .await?;
     let first = preferred(&f);
     Ok(Json(TwoFactorStatus {
         app: f.totp_secret.is_some(),
@@ -373,8 +409,15 @@ pub async fn start_app(
     require_password(&state, user.id, body.password, &f).await?;
     let secret = two_factor::new_secret();
     let totp = two_factor::totp(secret.clone(), &site_name(&state.db).await, &f.username)?;
-    let qr = totp.get_qr_base64().map_err(|e| ApiError::Internal(anyhow::anyhow!(e)))?;
-    passkeys::save_state(&state.redis, &setup_key("app", user.id), &hex::encode(&secret)).await?;
+    let qr = totp
+        .get_qr_base64()
+        .map_err(|e| ApiError::Internal(anyhow::anyhow!(e)))?;
+    passkeys::save_state(
+        &state.redis,
+        &setup_key("app", user.id),
+        &hex::encode(&secret),
+    )
+    .await?;
     Ok(Json(AppSetup {
         qr,
         secret: totp.get_secret_base32(),
@@ -392,8 +435,15 @@ pub async fn confirm_app(
     let f = factors(&state.db, user.id).await?;
     let totp = two_factor::totp(secret.clone(), &site_name(&state.db).await, &f.username)?;
     let Some(step) = two_factor::check_app_code(&totp, &body.code, None) else {
-        passkeys::save_state(&state.redis, &setup_key("app", user.id), &hex::encode(&secret)).await?;
-        return Err(ApiError::BadRequest("That code is not right. Check the time on your phone and try again.".into()));
+        passkeys::save_state(
+            &state.redis,
+            &setup_key("app", user.id),
+            &hex::encode(&secret),
+        )
+        .await?;
+        return Err(ApiError::BadRequest(
+            "That code is not right. Check the time on your phone and try again.".into(),
+        ));
     };
     let stored = two_factor::encrypt(&secret)?;
     sqlx::query("UPDATE users SET totp_secret = $1, totp_last_step = $2 WHERE id = $3")
@@ -403,9 +453,20 @@ pub async fn confirm_app(
         .execute(&state.db)
         .await?;
     let codes = recovery_codes_if_first(&state.db, user.id).await?;
-    activity::record(&state.db, &user, "account", "turned on the authenticator app", None, "", None).await;
+    activity::record(
+        &state.db,
+        &user,
+        "account",
+        "turned on the authenticator app",
+        None,
+        "",
+        None,
+    )
+    .await;
     security_mail::notify(&state.db, user.id, Change::AppOn, user.ip.clone(), None);
-    Ok(Json(Enabled { recovery_codes: codes }))
+    Ok(Json(Enabled {
+        recovery_codes: codes,
+    }))
 }
 
 /// Turning the app off needs the password and a code from the app, or a
@@ -417,12 +478,15 @@ pub async fn disable_app(
 ) -> Result<StatusCode, ApiError> {
     let f = factors(&state.db, user.id).await?;
     if f.totp_secret.is_none() {
-        return Err(ApiError::BadRequest("The authenticator app is not on".into()));
+        return Err(ApiError::BadRequest(
+            "The authenticator app is not on".into(),
+        ));
     }
     require_password(&state, user.id, body.password, &f).await?;
     if would_leave_nothing(&state.db, user.id, &f, true).await? {
         return Err(ApiError::BadRequest(
-            "Your account needs two-factor sign-in. Turn on email codes or add a passkey first.".into(),
+            "Your account needs two-factor sign-in. Turn on email codes or add a passkey first."
+                .into(),
         ));
     }
     let fail_key = account_fail_key(user.id);
@@ -435,9 +499,12 @@ pub async fn disable_app(
     )
     .await?;
     let code = body.code.trim();
-    let accepted = use_app_code(&state, user.id, &f, code).await? || use_recovery_code(&state.db, user.id, code).await?;
+    let accepted = use_app_code(&state, user.id, &f, code).await?
+        || use_recovery_code(&state.db, user.id, code).await?;
     if !accepted {
-        return Err(ApiError::BadRequest("That code is not right. Use a code from your app or a recovery code.".into()));
+        return Err(ApiError::BadRequest(
+            "That code is not right. Use a code from your app or a recovery code.".into(),
+        ));
     }
     login_guard::release_user_limit(&state.redis, &fail_key).await;
     sqlx::query("UPDATE users SET totp_secret = NULL, totp_last_step = NULL WHERE id = $1")
@@ -445,7 +512,16 @@ pub async fn disable_app(
         .execute(&state.db)
         .await?;
     after_disable(&state.db, user.id).await?;
-    activity::record(&state.db, &user, "account", "turned off the authenticator app", None, "", None).await;
+    activity::record(
+        &state.db,
+        &user,
+        "account",
+        "turned off the authenticator app",
+        None,
+        "",
+        None,
+    )
+    .await;
     security_mail::notify(&state.db, user.id, Change::AppOff, user.ip.clone(), None);
     Ok(StatusCode::NO_CONTENT)
 }
@@ -459,10 +535,14 @@ pub async fn start_email(
     let f = factors(&state.db, user.id).await?;
     require_password(&state, user.id, body.password, &f).await?;
     let Some(email) = f.email.clone() else {
-        return Err(ApiError::BadRequest("Add an email address to your profile first".into()));
+        return Err(ApiError::BadRequest(
+            "Add an email address to your profile first".into(),
+        ));
     };
     if mailer::config().is_none() {
-        return Err(ApiError::BadRequest("Email is not set up on this server".into()));
+        return Err(ApiError::BadRequest(
+            "Email is not set up on this server".into(),
+        ));
     }
     let code = two_factor::new_email_code();
     send_code(&state.db, &email, &code, "turn on email codes").await?;
@@ -480,23 +560,43 @@ pub async fn confirm_email(
     user: CurrentUser,
     Json(body): Json<CodeBody>,
 ) -> Result<Json<Enabled>, ApiError> {
-    let mut pending: EmailCode = passkeys::take_state(&state.redis, &setup_key("email", user.id)).await?;
+    let mut pending: EmailCode =
+        passkeys::take_state(&state.redis, &setup_key("email", user.id)).await?;
     if !two_factor::codes_match(&body.code, &pending.hash) {
         pending.attempts += 1;
         if pending.attempts < MAX_ATTEMPTS {
             passkeys::save_state(&state.redis, &setup_key("email", user.id), &pending).await?;
             return Err(ApiError::BadRequest("That code is not right".into()));
         }
-        return Err(ApiError::BadRequest("Too many wrong codes. Send a new one.".into()));
+        return Err(ApiError::BadRequest(
+            "Too many wrong codes. Send a new one.".into(),
+        ));
     }
     sqlx::query("UPDATE users SET email_two_factor = true WHERE id = $1")
         .bind(user.id)
         .execute(&state.db)
         .await?;
     let codes = recovery_codes_if_first(&state.db, user.id).await?;
-    activity::record(&state.db, &user, "account", "turned on email codes", None, "", None).await;
-    security_mail::notify(&state.db, user.id, Change::EmailCodesOn, user.ip.clone(), None);
-    Ok(Json(Enabled { recovery_codes: codes }))
+    activity::record(
+        &state.db,
+        &user,
+        "account",
+        "turned on email codes",
+        None,
+        "",
+        None,
+    )
+    .await;
+    security_mail::notify(
+        &state.db,
+        user.id,
+        Change::EmailCodesOn,
+        user.ip.clone(),
+        None,
+    );
+    Ok(Json(Enabled {
+        recovery_codes: codes,
+    }))
 }
 
 /// Step one of turning email codes off: checks the password and mails a code,
@@ -521,11 +621,15 @@ pub async fn start_disable_email(
     if let Ok(previous) = passkeys::take_state::<EmailCode>(&state.redis, &key).await {
         if now - previous.sent_at < RESEND_SECONDS {
             passkeys::save_state(&state.redis, &key, &previous).await?;
-            return Err(ApiError::BadRequest("A code was just sent. Wait a minute before asking for another.".into()));
+            return Err(ApiError::BadRequest(
+                "A code was just sent. Wait a minute before asking for another.".into(),
+            ));
         }
     }
     let Some(email) = f.email.clone() else {
-        return Err(ApiError::BadRequest("Your account has no email address".into()));
+        return Err(ApiError::BadRequest(
+            "Your account has no email address".into(),
+        ));
     };
     let code = two_factor::new_email_code();
     send_code(&state.db, &email, &code, "turn off email codes").await?;
@@ -565,15 +669,17 @@ pub async fn disable_email(
     .await?;
     let code = body.code.trim();
     let fresh = chrono::Utc::now().timestamp() - pending.sent_at < CODE_SECONDS;
-    let accepted =
-        (fresh && two_factor::codes_match(code, &pending.hash)) || use_recovery_code(&state.db, user.id, code).await?;
+    let accepted = (fresh && two_factor::codes_match(code, &pending.hash))
+        || use_recovery_code(&state.db, user.id, code).await?;
     if !accepted {
         pending.attempts += 1;
         if pending.attempts < MAX_ATTEMPTS {
             passkeys::save_state(&state.redis, &key, &pending).await?;
             return Err(ApiError::BadRequest("That code is not right".into()));
         }
-        return Err(ApiError::BadRequest("Too many wrong codes. Start again.".into()));
+        return Err(ApiError::BadRequest(
+            "Too many wrong codes. Start again.".into(),
+        ));
     }
     login_guard::release_user_limit(&state.redis, &fail_key).await;
     sqlx::query("UPDATE users SET email_two_factor = false WHERE id = $1")
@@ -581,8 +687,23 @@ pub async fn disable_email(
         .execute(&state.db)
         .await?;
     after_disable(&state.db, user.id).await?;
-    activity::record(&state.db, &user, "account", "turned off email codes", None, "", None).await;
-    security_mail::notify(&state.db, user.id, Change::EmailCodesOff, user.ip.clone(), None);
+    activity::record(
+        &state.db,
+        &user,
+        "account",
+        "turned off email codes",
+        None,
+        "",
+        None,
+    )
+    .await;
+    security_mail::notify(
+        &state.db,
+        user.id,
+        Change::EmailCodesOff,
+        user.ip.clone(),
+        None,
+    );
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -594,12 +715,31 @@ pub async fn new_recovery_codes(
     let f = factors(&state.db, user.id).await?;
     require_password(&state, user.id, body.password, &f).await?;
     if f.totp_secret.is_none() && !f.email_two_factor {
-        return Err(ApiError::BadRequest("Turn on two-factor sign-in first".into()));
+        return Err(ApiError::BadRequest(
+            "Turn on two-factor sign-in first".into(),
+        ));
     }
     let codes = replace_recovery_codes(&state.db, user.id).await?;
-    activity::record(&state.db, &user, "account", "made new recovery codes", None, "", None).await;
-    security_mail::notify(&state.db, user.id, Change::RecoveryCodes, user.ip.clone(), None);
-    Ok(Json(RecoveryCodes { recovery_codes: codes }))
+    activity::record(
+        &state.db,
+        &user,
+        "account",
+        "made new recovery codes",
+        None,
+        "",
+        None,
+    )
+    .await;
+    security_mail::notify(
+        &state.db,
+        user.id,
+        Change::RecoveryCodes,
+        user.ip.clone(),
+        None,
+    );
+    Ok(Json(RecoveryCodes {
+        recovery_codes: codes,
+    }))
 }
 
 /// Called after a correct password. Returns a challenge when the account has
@@ -644,7 +784,9 @@ pub(super) async fn challenge_for(
 
 fn check_challenge_id(id: &str) -> Result<(), ApiError> {
     if id.len() != 32 || !id.chars().all(|c| c.is_ascii_hexdigit()) {
-        return Err(ApiError::BadRequest("This sign-in expired. Start again.".into()));
+        return Err(ApiError::BadRequest(
+            "This sign-in expired. Start again.".into(),
+        ));
     }
     Ok(())
 }
@@ -663,13 +805,17 @@ pub async fn send_login_code(
     if let Some(previous) = &challenge.email_code {
         if now - previous.sent_at < RESEND_SECONDS {
             passkeys::save_state(&state.redis, &key, &challenge).await?;
-            return Err(ApiError::BadRequest("A code was just sent. Wait a minute before asking for another.".into()));
+            return Err(ApiError::BadRequest(
+                "A code was just sent. Wait a minute before asking for another.".into(),
+            ));
         }
     }
     let f = factors(&state.db, challenge.user_id).await?;
     let Some(email) = f.email.filter(|_| f.email_two_factor) else {
         passkeys::save_state(&state.redis, &key, &challenge).await?;
-        return Err(ApiError::BadRequest("Email codes are not on for this account".into()));
+        return Err(ApiError::BadRequest(
+            "Email codes are not on for this account".into(),
+        ));
     };
     let code = two_factor::new_email_code();
     let sent = send_code(&state.db, &email, &code, "sign in").await;
@@ -726,7 +872,8 @@ pub async fn verify_login(
             });
             if let Ok(secret) = secret {
                 let totp = two_factor::totp(secret, &site_name(&state.db).await, &f.username)?;
-                if let Some(step) = two_factor::check_app_code(&totp, &body.code, f.totp_last_step) {
+                if let Some(step) = two_factor::check_app_code(&totp, &body.code, f.totp_last_step)
+                {
                     // Only one request can move the step forward, so a code
                     // sent twice at the same moment still works once.
                     let moved = sqlx::query(
@@ -757,8 +904,11 @@ pub async fn verify_login(
     if !accepted {
         challenge.attempts += 1;
         if challenge.attempts >= MAX_ATTEMPTS {
-            login_guard::record_failure(&state.redis, &state.login_limits, &challenge.ip, None).await;
-            return Err(ApiError::BadRequest("Too many wrong codes. Sign in again.".into()));
+            login_guard::record_failure(&state.redis, &state.login_limits, &challenge.ip, None)
+                .await;
+            return Err(ApiError::BadRequest(
+                "Too many wrong codes. Sign in again.".into(),
+            ));
         }
         passkeys::save_state(&state.redis, &key, &challenge).await?;
         return Err(ApiError::BadRequest("That code is not right".into()));
@@ -767,5 +917,12 @@ pub async fn verify_login(
     login_guard::release_user_limit(&state.redis, &account_key).await;
     let mut details = challenge.details.unwrap_or_else(|| json!({}));
     details["second_factor"] = json!(method);
-    start_session(&state, challenge.user_id, &headers, &challenge.ip, Some(details)).await
+    start_session(
+        &state,
+        challenge.user_id,
+        &headers,
+        &challenge.ip,
+        Some(details),
+    )
+    .await
 }

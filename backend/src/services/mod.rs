@@ -1,6 +1,6 @@
 pub mod checker;
-pub mod probes;
 mod cleanup_scheduler;
+pub mod probes;
 mod rollup_scheduler;
 pub mod scheduler;
 pub mod slow_checker;

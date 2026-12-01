@@ -36,5 +36,5 @@ aes-gcm = "0.10"
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
 webpki-roots = "1"
 x509-parser = "0.18"
-hickory-resolver = "0.25"
+hickory-resolver = "0.26"
 surge-ping = "0.8"

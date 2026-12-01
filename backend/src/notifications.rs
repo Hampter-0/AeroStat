@@ -13,7 +13,11 @@ use sqlx::PgPool;
 use crate::mailer;
 use crate::site_settings;
 
-const USER_AGENT: &str = concat!("AeroStat/", env!("CARGO_PKG_VERSION"), " (+https://github.com/Hampter-0/AeroStat)");
+const USER_AGENT: &str = concat!(
+    "AeroStat/",
+    env!("CARGO_PKG_VERSION"),
+    " (+https://github.com/Hampter-0/AeroStat)"
+);
 
 pub const EVENT_KINDS: [&str; 11] = [
     "service_down",
@@ -321,10 +325,16 @@ fn panel_path(event: &Event) -> String {
         Event::ServiceDown { service_id, .. }
         | Event::ServiceUp { service_id, .. }
         | Event::CertificateExpiring { service_id, .. } => format!("/manage/services/{service_id}"),
-        Event::ResponseSlow { services } if services.len() == 1 => format!("/manage/services/{}", services[0].id),
-        Event::ResponseNormal { services } if services.len() == 1 => format!("/manage/services/{}", services[0]),
+        Event::ResponseSlow { services } if services.len() == 1 => {
+            format!("/manage/services/{}", services[0].id)
+        }
+        Event::ResponseNormal { services } if services.len() == 1 => {
+            format!("/manage/services/{}", services[0])
+        }
         Event::ResponseSlow { .. } | Event::ResponseNormal { .. } => "/manage/services".to_string(),
-        Event::IncidentCreated { id, .. } | Event::IncidentUpdated { id, .. } => format!("/manage/incidents/{id}"),
+        Event::IncidentCreated { id, .. } | Event::IncidentUpdated { id, .. } => {
+            format!("/manage/incidents/{id}")
+        }
         Event::MaintenanceScheduled { id, .. }
         | Event::MaintenanceStarted { id, .. }
         | Event::MaintenanceCompleted { id, .. }
@@ -363,7 +373,12 @@ async fn deliver_panel_event(
 /// Saves the notification for everyone who may see it and kept this kind on.
 /// `permission` None means admins only. Old ones are removed after 30
 /// days so the table stays small.
-async fn save_panel(db: &PgPool, item: PanelItem, permission: Option<&str>, actor: Option<i64>) -> anyhow::Result<()> {
+async fn save_panel(
+    db: &PgPool,
+    item: PanelItem,
+    permission: Option<&str>,
+    actor: Option<i64>,
+) -> anyhow::Result<()> {
     sqlx::query(
         r#"
         INSERT INTO panel_notifications (user_id, kind, title, body, tone, path, important)
@@ -452,7 +467,10 @@ pub async fn send_discord(webhook: &str, payload: &Value) -> anyhow::Result<()> 
     if !response.status().is_success() {
         let status = response.status();
         let body = response.text().await.unwrap_or_default();
-        anyhow::bail!("Discord answered {status}: {}", body.chars().take(200).collect::<String>());
+        anyhow::bail!(
+            "Discord answered {status}: {}",
+            body.chars().take(200).collect::<String>()
+        );
     }
     Ok(())
 }
@@ -469,11 +487,12 @@ async fn service_names(db: &PgPool, ids: &[String]) -> Vec<String> {
     if ids.is_empty() {
         return Vec::new();
     }
-    let rows: Vec<(String, String)> = sqlx::query_as("SELECT id, name FROM services WHERE id = ANY($1)")
-        .bind(ids)
-        .fetch_all(db)
-        .await
-        .unwrap_or_default();
+    let rows: Vec<(String, String)> =
+        sqlx::query_as("SELECT id, name FROM services WHERE id = ANY($1)")
+            .bind(ids)
+            .fetch_all(db)
+            .await
+            .unwrap_or_default();
     ids.iter()
         .map(|id| {
             rows.iter()
@@ -517,7 +536,11 @@ async fn affected_labels(db: &PgPool, ids: &[String]) -> Vec<String> {
 
     let mut labels = Vec::new();
     for (group, members) in &groups {
-        let hit: Vec<&String> = members.iter().filter(|(id, _)| picked(id)).map(|(_, name)| *name).collect();
+        let hit: Vec<&String> = members
+            .iter()
+            .filter(|(id, _)| picked(id))
+            .map(|(_, name)| *name)
+            .collect();
         if hit.is_empty() {
             continue;
         }
@@ -552,14 +575,16 @@ async fn card_image(db: &PgPool, settings: &NotificationSettings, card: Card) ->
     let mut bytes = [0u8; 16];
     rand::thread_rng().fill_bytes(&mut bytes);
     let id = hex::encode(bytes);
-    let saved = sqlx::query("INSERT INTO share_cards (id, icon, color, headline, subline) VALUES ($1, $2, $3, $4, $5)")
-        .bind(&id)
-        .bind(card.icon)
-        .bind(card.color)
-        .bind(card.headline.chars().take(200).collect::<String>())
-        .bind(card.subline.chars().take(200).collect::<String>())
-        .execute(db)
-        .await;
+    let saved = sqlx::query(
+        "INSERT INTO share_cards (id, icon, color, headline, subline) VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(&id)
+    .bind(card.icon)
+    .bind(card.color)
+    .bind(card.headline.chars().take(200).collect::<String>())
+    .bind(card.subline.chars().take(200).collect::<String>())
+    .execute(db)
+    .await;
     if let Err(e) = saved {
         tracing::warn!("Could not save the picture for a notification: {e}");
         return None;
@@ -570,8 +595,12 @@ async fn card_image(db: &PgPool, settings: &NotificationSettings, card: Card) ->
 async fn event_card(db: &PgPool, event: &Event) -> Card {
     let times = Times::Email(site_settings::timezone(db).await);
     match event {
-        Event::ServiceDown { service_id, since, .. } => {
-            let name = service_names(db, std::slice::from_ref(service_id)).await.remove(0);
+        Event::ServiceDown {
+            service_id, since, ..
+        } => {
+            let name = service_names(db, std::slice::from_ref(service_id))
+                .await
+                .remove(0);
             Card {
                 icon: "cross",
                 color: "red",
@@ -579,8 +608,13 @@ async fn event_card(db: &PgPool, event: &Event) -> Card {
                 subline: format!("Down since {}", times.format(*since)),
             }
         }
-        Event::ServiceUp { service_id, down_since } => {
-            let name = service_names(db, std::slice::from_ref(service_id)).await.remove(0);
+        Event::ServiceUp {
+            service_id,
+            down_since,
+        } => {
+            let name = service_names(db, std::slice::from_ref(service_id))
+                .await
+                .remove(0);
             let seconds = (Utc::now() - *down_since).num_seconds().max(0);
             Card {
                 icon: "check",
@@ -589,8 +623,13 @@ async fn event_card(db: &PgPool, event: &Event) -> Card {
                 subline: format!("It was down for {}", duration_text(seconds)),
             }
         }
-        Event::CertificateExpiring { service_id, expires_at } => {
-            let name = service_names(db, std::slice::from_ref(service_id)).await.remove(0);
+        Event::CertificateExpiring {
+            service_id,
+            expires_at,
+        } => {
+            let name = service_names(db, std::slice::from_ref(service_id))
+                .await
+                .remove(0);
             Card {
                 icon: "alert",
                 color: "amber",
@@ -603,7 +642,11 @@ async fn event_card(db: &PgPool, event: &Event) -> Card {
             let labels = affected_labels(db, &ids).await;
             let subline = match services.as_slice() {
                 [only] => format!("{} ms, {}", only.ms, only.compared()),
-                _ => format!("{} services, up to {} ms", services.len(), services.iter().map(|s| s.ms).max().unwrap_or(0)),
+                _ => format!(
+                    "{} services, up to {} ms",
+                    services.len(),
+                    services.iter().map(|s| s.ms).max().unwrap_or(0)
+                ),
             };
             Card {
                 icon: "alert",
@@ -618,7 +661,12 @@ async fn event_card(db: &PgPool, event: &Event) -> Card {
             headline: "Response times are back to normal".to_string(),
             subline: affected_labels(db, services).await.join(", "),
         },
-        Event::IncidentCreated { title, status, severity, .. } => Card {
+        Event::IncidentCreated {
+            title,
+            status,
+            severity,
+            ..
+        } => Card {
             icon: "alert",
             color: severity_card(severity),
             headline: title.clone(),
@@ -630,17 +678,28 @@ async fn event_card(db: &PgPool, event: &Event) -> Card {
             headline: title.clone(),
             subline: "Incident, resolved".to_string(),
         },
-        Event::IncidentUpdated { title, status, severity, .. } => Card {
+        Event::IncidentUpdated {
+            title,
+            status,
+            severity,
+            ..
+        } => Card {
             icon: "alert",
             color: severity_card(severity),
             headline: title.clone(),
             subline: format!("Ongoing incident, {}", capitalize(status)),
         },
-        Event::MaintenanceScheduled { title, start, end, .. } => Card {
+        Event::MaintenanceScheduled {
+            title, start, end, ..
+        } => Card {
             icon: "wrench",
             color: "amber",
             headline: title.clone(),
-            subline: format!("Scheduled maintenance, {} to {}", times.format(*start), times.format(*end)),
+            subline: format!(
+                "Scheduled maintenance, {} to {}",
+                times.format(*start),
+                times.format(*end)
+            ),
         },
         Event::MaintenanceStarted { title, end, .. } => Card {
             icon: "wrench",
@@ -683,7 +742,10 @@ impl Times {
     fn format(&self, at: DateTime<Utc>) -> String {
         match self {
             Times::Discord => format!("<t:{}:f>", at.timestamp()),
-            Times::Email(tz) => at.with_timezone(tz).format("%-d %b %Y, %H:%M %Z").to_string(),
+            Times::Email(tz) => at
+                .with_timezone(tz)
+                .format("%-d %b %Y, %H:%M %Z")
+                .to_string(),
         }
     }
 }
@@ -770,9 +832,19 @@ async fn content(
     let mut fields: Vec<Field> = Vec::new();
 
     let (title, description, color, url, services) = match event {
-        Event::ServiceDown { service_id, status_code, error, since } => {
-            let name = service_names(db, std::slice::from_ref(service_id)).await.remove(0);
-            let wrong_status = error.as_deref().map(|text| text.starts_with("It answered with status")).unwrap_or(true);
+        Event::ServiceDown {
+            service_id,
+            status_code,
+            error,
+            since,
+        } => {
+            let name = service_names(db, std::slice::from_ref(service_id))
+                .await
+                .remove(0);
+            let wrong_status = error
+                .as_deref()
+                .map(|text| text.starts_with("It answered with status"))
+                .unwrap_or(true);
             let reason = match (status_code, expected_codes(db, service_id).await, error) {
                 (Some(code), Some(expected), _) if wrong_status => {
                     format!("It answered with status {code} instead of {expected}.")
@@ -792,8 +864,13 @@ async fn content(
                 Vec::new(),
             )
         }
-        Event::ServiceUp { service_id, down_since } => {
-            let name = service_names(db, std::slice::from_ref(service_id)).await.remove(0);
+        Event::ServiceUp {
+            service_id,
+            down_since,
+        } => {
+            let name = service_names(db, std::slice::from_ref(service_id))
+                .await
+                .remove(0);
             let seconds = (Utc::now() - *down_since).num_seconds().max(0);
             (
                 format!("{name} is back up"),
@@ -803,8 +880,13 @@ async fn content(
                 Vec::new(),
             )
         }
-        Event::CertificateExpiring { service_id, expires_at } => {
-            let name = service_names(db, std::slice::from_ref(service_id)).await.remove(0);
+        Event::CertificateExpiring {
+            service_id,
+            expires_at,
+        } => {
+            let name = service_names(db, std::slice::from_ref(service_id))
+                .await
+                .remove(0);
             let days = (*expires_at - Utc::now()).num_days().max(0);
             let left = match days {
                 0 => "less than a day".to_string(),
@@ -827,7 +909,11 @@ async fn content(
             let names = service_names(db, &ids).await;
             let mut lines: Vec<String> = Vec::new();
             for (service, name) in services.iter().zip(names.iter()).take(10) {
-                lines.push(format!("{name}: {} ms, {}.", service.ms, service.compared()));
+                lines.push(format!(
+                    "{name}: {} ms, {}.",
+                    service.ms,
+                    service.compared()
+                ));
             }
             if services.len() > 10 {
                 lines.push(format!("And {} more.", services.len() - 10));
@@ -847,7 +933,14 @@ async fn content(
             link(settings, "/"),
             services.clone(),
         ),
-        Event::IncidentCreated { id, title, status, severity, message, services } => {
+        Event::IncidentCreated {
+            id,
+            title,
+            status,
+            severity,
+            message,
+            services,
+        } => {
             fields.push(field("Status", capitalize(status), true));
             fields.push(field("Severity", capitalize(severity), true));
             (
@@ -858,7 +951,14 @@ async fn content(
                 services.clone(),
             )
         }
-        Event::IncidentUpdated { id, title, status, severity, message, services } => {
+        Event::IncidentUpdated {
+            id,
+            title,
+            status,
+            severity,
+            message,
+            services,
+        } => {
             if status == "resolved" {
                 (
                     format!("Incident resolved: {title}"),
@@ -878,28 +978,48 @@ async fn content(
                 )
             }
         }
-        Event::MaintenanceScheduled { id, title, start, end, services } => (
+        Event::MaintenanceScheduled {
+            id,
+            title,
+            start,
+            end,
+            services,
+        } => (
             format!("Maintenance planned: {title}"),
             format!("From {} to {}.", times.format(*start), times.format(*end)),
             YELLOW,
             link(settings, &format!("/maintenance/{id}")),
             services.clone(),
         ),
-        Event::MaintenanceStarted { id, title, end, services } => (
+        Event::MaintenanceStarted {
+            id,
+            title,
+            end,
+            services,
+        } => (
             format!("Maintenance started: {title}"),
             format!("Planned to end at {}.", times.format(*end)),
             BLUE,
             link(settings, &format!("/maintenance/{id}")),
             services.clone(),
         ),
-        Event::MaintenanceCompleted { id, title, services } => (
+        Event::MaintenanceCompleted {
+            id,
+            title,
+            services,
+        } => (
             format!("Maintenance completed: {title}"),
             "Everything should work normally again.".to_string(),
             GREEN,
             link(settings, &format!("/maintenance/{id}")),
             services.clone(),
         ),
-        Event::MaintenanceCancelled { id, title, message, services } => (
+        Event::MaintenanceCancelled {
+            id,
+            title,
+            message,
+            services,
+        } => (
             format!("Maintenance cancelled: {title}"),
             message.clone(),
             GREY,
@@ -1004,7 +1124,8 @@ fn email_body(site: &str, content: &Content, settings: &NotificationSettings) ->
             Some(url) => format!(r#"<a href="{}">{img}</a>"#, escape(url)),
             None => img,
         };
-        image_row = format!(r#"<tr><td style="border-bottom:1px solid #e2e8f0">{linked}</td></tr>"#);
+        image_row =
+            format!(r#"<tr><td style="border-bottom:1px solid #e2e8f0">{linked}</td></tr>"#);
     }
 
     let mut fields_html = String::new();
@@ -1035,7 +1156,10 @@ fn email_body(site: &str, content: &Content, settings: &NotificationSettings) ->
 
     let mut manage = String::new();
     if let Some(url) = link(settings, "/manage/profile") {
-        manage = format!(r#" <a href="{}" style="color:#64748b">Change your notifications</a>"#, escape(&url));
+        manage = format!(
+            r#" <a href="{}" style="color:#64748b">Change your notifications</a>"#,
+            escape(&url)
+        );
     }
 
     let html = format!(
@@ -1072,7 +1196,9 @@ fn email_body(site: &str, content: &Content, settings: &NotificationSettings) ->
     if let Some(url) = &content.url {
         text.push_str(&format!("\nView on the status page: {url}\n"));
     }
-    text.push_str(&format!("\n--\nYou get this email because you turned on email notifications on {site}."));
+    text.push_str(&format!(
+        "\n--\nYou get this email because you turned on email notifications on {site}."
+    ));
     if let Some(url) = link(settings, "/manage/profile") {
         text.push_str(&format!("\nChange your notifications: {url}"));
     }
@@ -1082,9 +1208,11 @@ fn email_body(site: &str, content: &Content, settings: &NotificationSettings) ->
 /// Called after every check. Sends "down" once the set number of checks in a
 /// row failed (two by default, so a single hiccup stays quiet) and "up" on the
 /// first good check after such an outage.
+type RecentCheck = (String, DateTime<Utc>, Option<i32>, Option<String>);
+
 pub async fn after_check(db: &PgPool, service_id: &str) {
     let needed = crate::site_settings::down_after_checks(db).await.max(1) as usize;
-    let rows: Vec<(String, DateTime<Utc>, Option<i32>, Option<String>)> = match sqlx::query_as(
+    let rows: Vec<RecentCheck> = match sqlx::query_as(
         "SELECT status, checked_at, status_code, error FROM metrics WHERE service_id = $1 ORDER BY checked_at DESC LIMIT $2",
     )
     .bind(service_id)
@@ -1098,10 +1226,18 @@ pub async fn after_check(db: &PgPool, service_id: &str) {
             return;
         }
     };
-    let offline = |index: usize| rows.get(index).map(|row| row.0 == "offline").unwrap_or(false);
-    let online = |index: usize| rows.get(index).map(|row| row.0 == "online").unwrap_or(false);
+    let offline = |index: usize| {
+        rows.get(index)
+            .map(|row| row.0 == "offline")
+            .unwrap_or(false)
+    };
+    let online = |index: usize| {
+        rows.get(index)
+            .map(|row| row.0 == "online")
+            .unwrap_or(false)
+    };
 
-    let all_offline = |from: usize, to: usize| (from..to).all(|index| offline(index));
+    let all_offline = |from: usize, to: usize| (from..to).all(offline);
 
     if all_offline(0, needed) && (rows.len() <= needed || online(needed)) {
         notify(
@@ -1255,7 +1391,10 @@ pub fn notify_admins(db: &PgPool, notice: AdminNotice) {
             body: notice.description.clone(),
             tone: tone_name(admin_color(notice.kind)),
             path: Some(notice.path.to_string()),
-            important: matches!(notice.kind, "admin_backup_failed" | "admin_account_locked" | "admin_security"),
+            important: matches!(
+                notice.kind,
+                "admin_backup_failed" | "admin_account_locked" | "admin_security"
+            ),
         };
         if let Err(e) = save_panel(&db, item, admin_permission(notice.kind), notice.actor).await {
             tracing::warn!("Could not save panel notifications: {e}");
@@ -1303,7 +1442,11 @@ async fn deliver_admin(db: &PgPool, notice: AdminNotice) -> anyhow::Result<()> {
         color,
         url: link(&settings, notice.path),
         image: None,
-        fields: notice.fields.into_iter().map(|(name, value)| field(name, value, true)).collect(),
+        fields: notice
+            .fields
+            .into_iter()
+            .map(|(name, value)| field(name, value, true))
+            .collect(),
     };
     let (html, text) = email_body(&site, &content, &settings);
     let html = html.replace("View on the status page", "Open the panel");

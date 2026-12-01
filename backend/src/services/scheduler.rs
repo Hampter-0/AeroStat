@@ -12,7 +12,11 @@ const CERTIFICATE_HOURS: i64 = 6;
 
 /// Sent with every check. Firewalls such as Cloudflare often refuse requests
 /// without a user agent, which would show a healthy site as down.
-pub const USER_AGENT: &str = concat!("AeroStat/", env!("CARGO_PKG_VERSION"), " (+https://github.com/Hampter-0/AeroStat)");
+pub const USER_AGENT: &str = concat!(
+    "AeroStat/",
+    env!("CARGO_PKG_VERSION"),
+    " (+https://github.com/Hampter-0/AeroStat)"
+);
 
 /// One loop for all services: every tick it claims the services whose
 /// `next_check_at` has passed and checks them. Services added, edited or
@@ -65,7 +69,10 @@ async fn run_check(pool: PgPool, client: reqwest::Client, service: CheckableServ
     };
 
     if let Err(e) = db::record(&pool, &result).await {
-        tracing::warn!("Could not record check for {} (deleted meanwhile?): {e}", result.service_id);
+        tracing::warn!(
+            "Could not record check for {} (deleted meanwhile?): {e}",
+            result.service_id
+        );
         return;
     }
 

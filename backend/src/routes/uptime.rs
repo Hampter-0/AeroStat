@@ -1,7 +1,7 @@
 use axum::{extract::Path, extract::Query, extract::State, Json};
 use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
-use serde::Deserialize;
 use chrono_tz::Tz;
+use serde::Deserialize;
 use serde::Serialize;
 
 use crate::db::{day_status, get_daily_statuses, HISTORY_DAYS};
@@ -111,10 +111,12 @@ pub async fn get(
     };
 
     let today = site_settings::today(tz);
-    let days = day_history(&state, &service_id, first_day, today).await.unwrap_or_else(|e| {
-        tracing::error!("Uptime history for {service_id} failed: {e}");
-        Vec::new()
-    });
+    let days = day_history(&state, &service_id, first_day, today)
+        .await
+        .unwrap_or_else(|e| {
+            tracing::error!("Uptime history for {service_id} failed: {e}");
+            Vec::new()
+        });
 
     Json(UptimeStats {
         service_id,
@@ -216,7 +218,8 @@ async fn day_history(
 
     let mut history = Vec::new();
     for (i, date) in dates.iter().enumerate() {
-        let (mut status, mut downtime_minutes, avg_response_time_ms) = parse_rollup(statuses[i].as_deref());
+        let (mut status, mut downtime_minutes, avg_response_time_ms) =
+            parse_rollup(statuses[i].as_deref());
         let checked = status != "no_data";
         let mut events = Vec::new();
         let mut outage = false;
@@ -322,10 +325,12 @@ pub async fn history(
         let first = month_start(year, month);
         let (next_year, next_month) = shift_month(year, month, 1);
         let last = month_start(next_year, next_month) - Duration::days(1);
-        let days = day_history(&state, &service_id, first, last).await.unwrap_or_else(|e| {
-            tracing::error!("Uptime history for {service_id} failed: {e}");
-            Vec::new()
-        });
+        let days = day_history(&state, &service_id, first, last)
+            .await
+            .unwrap_or_else(|e| {
+                tracing::error!("Uptime history for {service_id} failed: {e}");
+                Vec::new()
+            });
         months.push(MonthHistory {
             year,
             month,
@@ -350,7 +355,11 @@ pub async fn history(
     .await
     .unwrap_or(false);
 
-    Json(UptimeHistory { service_id, months, has_older })
+    Json(UptimeHistory {
+        service_id,
+        months,
+        has_older,
+    })
 }
 
 /// Uptime over the checked days, weighted by how long each day was.
@@ -390,5 +399,6 @@ fn parse_rollup(value: Option<&str>) -> (String, i64, Option<i64>) {
 }
 
 fn covers_day(event: &EventRow, date: NaiveDate, tz: Tz) -> bool {
-    event.starts_at.with_timezone(&tz).date_naive() <= date && event.ends_at.with_timezone(&tz).date_naive() >= date
+    event.starts_at.with_timezone(&tz).date_naive() <= date
+        && event.ends_at.with_timezone(&tz).date_naive() >= date
 }

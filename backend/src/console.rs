@@ -1,8 +1,8 @@
 use std::io::{self, BufRead, Write};
 
 use chrono::{DateTime, Utc};
-use owo_colors::OwoColorize;
 use deadpool_redis::Pool as RedisPool;
+use owo_colors::OwoColorize;
 use sqlx::PgPool;
 
 use serde_json::json;
@@ -20,22 +20,86 @@ struct MenuItem {
 }
 
 const MENU: [MenuItem; 16] = [
-    MenuItem { number: "1", name: "help", description: "Show all commands" },
-    MenuItem { number: "2", name: "migrate", description: "Run database migrations" },
-    MenuItem { number: "3", name: "create-admin", description: "Create an admin account (or reset one)" },
-    MenuItem { number: "4", name: "users", description: "List all accounts" },
-    MenuItem { number: "5", name: "reset-password", description: "Set a new password for an account" },
-    MenuItem { number: "6", name: "unblock", description: "Lift a sign-in block for an account or IP" },
-    MenuItem { number: "7", name: "reset-2fa", description: "Turn off two-factor sign-in for an account" },
-    MenuItem { number: "8", name: "remove-passkeys", description: "Remove every passkey of an account" },
-    MenuItem { number: "9", name: "enable-password-login", description: "Let an account sign in with its password again" },
-    MenuItem { number: "10", name: "set-email", description: "Change or remove the email address of an account" },
-    MenuItem { number: "11", name: "backups", description: "List the backups" },
-    MenuItem { number: "12", name: "backup", description: "Make a backup now" },
-    MenuItem { number: "13", name: "restore", description: "Put a backup back (replaces the database)" },
-    MenuItem { number: "14", name: "set-owner", description: "Make an account the owner, the others stop being owner" },
-    MenuItem { number: "15", name: "unsuspend", description: "Let a suspended account sign in again" },
-    MenuItem { number: "0", name: "exit", description: "Leave the CLI" },
+    MenuItem {
+        number: "1",
+        name: "help",
+        description: "Show all commands",
+    },
+    MenuItem {
+        number: "2",
+        name: "migrate",
+        description: "Run database migrations",
+    },
+    MenuItem {
+        number: "3",
+        name: "create-admin",
+        description: "Create an admin account (or reset one)",
+    },
+    MenuItem {
+        number: "4",
+        name: "users",
+        description: "List all accounts",
+    },
+    MenuItem {
+        number: "5",
+        name: "reset-password",
+        description: "Set a new password for an account",
+    },
+    MenuItem {
+        number: "6",
+        name: "unblock",
+        description: "Lift a sign-in block for an account or IP",
+    },
+    MenuItem {
+        number: "7",
+        name: "reset-2fa",
+        description: "Turn off two-factor sign-in for an account",
+    },
+    MenuItem {
+        number: "8",
+        name: "remove-passkeys",
+        description: "Remove every passkey of an account",
+    },
+    MenuItem {
+        number: "9",
+        name: "enable-password-login",
+        description: "Let an account sign in with its password again",
+    },
+    MenuItem {
+        number: "10",
+        name: "set-email",
+        description: "Change or remove the email address of an account",
+    },
+    MenuItem {
+        number: "11",
+        name: "backups",
+        description: "List the backups",
+    },
+    MenuItem {
+        number: "12",
+        name: "backup",
+        description: "Make a backup now",
+    },
+    MenuItem {
+        number: "13",
+        name: "restore",
+        description: "Put a backup back (replaces the database)",
+    },
+    MenuItem {
+        number: "14",
+        name: "set-owner",
+        description: "Make an account the owner, the others stop being owner",
+    },
+    MenuItem {
+        number: "15",
+        name: "unsuspend",
+        description: "Let a suspended account sign in again",
+    },
+    MenuItem {
+        number: "0",
+        name: "exit",
+        description: "Leave the CLI",
+    },
 ];
 
 enum Action {
@@ -90,7 +154,10 @@ pub async fn run(pool: &PgPool, redis: &RedisPool) -> anyhow::Result<()> {
     print_menu();
 
     loop {
-        let line = match read_line(&format!("{} ", "aerostat>".truecolor(ACCENT.0, ACCENT.1, ACCENT.2).bold()))? {
+        let line = match read_line(&format!(
+            "{} ",
+            "aerostat>".truecolor(ACCENT.0, ACCENT.1, ACCENT.2).bold()
+        ))? {
             Some(line) => line,
             None => break,
         };
@@ -100,7 +167,10 @@ pub async fn run(pool: &PgPool, redis: &RedisPool) -> anyhow::Result<()> {
         }
 
         let Some(action) = parse_action(&input) else {
-            println!("  Unknown command '{input}'. Type {} for the list.\n", "help".bold());
+            println!(
+                "  Unknown command '{input}'. Type {} for the list.\n",
+                "help".bold()
+            );
             continue;
         };
 
@@ -142,7 +212,9 @@ fn print_menu() {
         // Pad before colouring, the colour codes would otherwise count as width.
         println!(
             "  {}  {} {}",
-            format!("{:>2}", item.number).truecolor(ACCENT.0, ACCENT.1, ACCENT.2).bold(),
+            format!("{:>2}", item.number)
+                .truecolor(ACCENT.0, ACCENT.1, ACCENT.2)
+                .bold(),
             format!("{:<width$}", item.name).bold(),
             item.description.dimmed()
         );
@@ -194,7 +266,10 @@ async fn create_admin(pool: &PgPool) -> anyhow::Result<()> {
     let username = ask("Username")?;
     let password = ask_new_password()?;
     routes::manage::create_admin_from_cli(pool, &username, password).await?;
-    success(&format!("Admin '{}' is ready. Sign in at /manage", username.to_lowercase()));
+    success(&format!(
+        "Admin '{}' is ready. Sign in at /manage",
+        username.to_lowercase()
+    ));
     Ok(())
 }
 
@@ -204,9 +279,15 @@ async fn reset_password(pool: &PgPool, redis: &RedisPool) -> anyhow::Result<()> 
     routes::manage::reset_password_from_cli(pool, &username, password).await?;
     // A new password should work right away, even after a lockout.
     if let Err(e) = login_guard::unblock(pool, redis, &username).await {
-        println!("  {} Could not lift a sign-in block: {e:#}", "!".yellow().bold());
+        println!(
+            "  {} Could not lift a sign-in block: {e:#}",
+            "!".yellow().bold()
+        );
     }
-    success(&format!("Password for '{}' changed. Their sessions were signed out", username.to_lowercase()));
+    success(&format!(
+        "Password for '{}' changed. Their sessions were signed out",
+        username.to_lowercase()
+    ));
     Ok(())
 }
 
@@ -214,9 +295,15 @@ async fn unblock(pool: &PgPool, redis: &RedisPool) -> anyhow::Result<()> {
     let input = ask("Username, email or IP")?;
     let removed = login_guard::unblock(pool, redis, &input).await?;
     if removed == 0 {
-        success(&format!("'{}' was not blocked and has no failed sign-ins", input.to_lowercase()));
+        success(&format!(
+            "'{}' was not blocked and has no failed sign-ins",
+            input.to_lowercase()
+        ));
     } else {
-        success(&format!("Sign-in block for '{}' lifted", input.to_lowercase()));
+        success(&format!(
+            "Sign-in block for '{}' lifted",
+            input.to_lowercase()
+        ));
     }
     Ok(())
 }
@@ -257,8 +344,14 @@ async fn list_backups() -> anyhow::Result<Vec<backups::Backup>> {
     for (index, backup) in list.iter().enumerate() {
         println!(
             "  {}  {}  {:<15} v{:<9} {:>9}  {}",
-            format!("{:>2}", index + 1).truecolor(ACCENT.0, ACCENT.1, ACCENT.2).bold(),
-            backup.created_at.format("%Y-%m-%d %H:%M UTC").to_string().bold(),
+            format!("{:>2}", index + 1)
+                .truecolor(ACCENT.0, ACCENT.1, ACCENT.2)
+                .bold(),
+            backup
+                .created_at
+                .format("%Y-%m-%d %H:%M UTC")
+                .to_string()
+                .bold(),
             kind_text(backup.kind),
             backup.version,
             size_text(backup.size_bytes),
@@ -271,8 +364,18 @@ async fn list_backups() -> anyhow::Result<Vec<backups::Backup>> {
 
 async fn make_backup() -> anyhow::Result<()> {
     println!("  Making a backup…");
-    let backup = backups::create(Kind::Manual, Some("command line".into()), CURRENT_VERSION, None).await?;
-    success(&format!("Backup {} made ({})", backup.id, size_text(backup.size_bytes)));
+    let backup = backups::create(
+        Kind::Manual,
+        Some("command line".into()),
+        CURRENT_VERSION,
+        None,
+    )
+    .await?;
+    success(&format!(
+        "Backup {} made ({})",
+        backup.id,
+        size_text(backup.size_bytes)
+    ));
     Ok(())
 }
 
@@ -282,7 +385,9 @@ async fn restore_backup() -> anyhow::Result<()> {
         return Ok(());
     }
     let answer = ask("Number of the backup to restore")?;
-    let index: usize = answer.parse().map_err(|_| anyhow::anyhow!("'{answer}' is not a number from the list"))?;
+    let index: usize = answer
+        .parse()
+        .map_err(|_| anyhow::anyhow!("'{answer}' is not a number from the list"))?;
     let backup = list
         .get(index.wrapping_sub(1))
         .ok_or_else(|| anyhow::anyhow!("'{answer}' is not a number from the list"))?
@@ -296,7 +401,10 @@ async fn restore_backup() -> anyhow::Result<()> {
     }
 
     if backup.kind == Kind::Upload {
-        let by = backup.created_by.clone().unwrap_or_else(|| "someone".into());
+        let by = backup
+            .created_by
+            .clone()
+            .unwrap_or_else(|| "someone".into());
         println!();
         println!(
             "  {} This backup was uploaded in the panel by {by}, it was not made on this server.",
@@ -328,7 +436,9 @@ async fn restore_backup() -> anyhow::Result<()> {
         Some(format!("Before restoring {}", backup.id)),
     )
     .await
-    .map_err(|e| anyhow::anyhow!("Could not back up the current database, so nothing was restored: {e:#}"))?;
+    .map_err(|e| {
+        anyhow::anyhow!("Could not back up the current database, so nothing was restored: {e:#}")
+    })?;
     println!("  Saved as {}", safety.id.dimmed());
 
     println!("  Restoring…");
@@ -359,7 +469,15 @@ fn confirm(question: &str) -> anyhow::Result<bool> {
 
 /// Writes a line to the activity log so admins see what was changed on the server.
 async fn log_cli(pool: &PgPool, id: i64, username: &str, action: &str) {
-    activity::record_account(pool, Some(id), username, action, "command line", Some(json!({ "via": "command line" }))).await;
+    activity::record_account(
+        pool,
+        Some(id),
+        username,
+        action,
+        "command line",
+        Some(json!({ "via": "command line" })),
+    )
+    .await;
 }
 
 async fn reset_two_factor(pool: &PgPool) -> anyhow::Result<()> {
@@ -375,7 +493,9 @@ async fn reset_two_factor(pool: &PgPool) -> anyhow::Result<()> {
         .await?;
     tx.commit().await?;
     log_cli(pool, id, &username, "two-factor sign-in was reset").await;
-    success(&format!("Two-factor sign-in for '{username}' is off. They sign in with just their password now"));
+    success(&format!(
+        "Two-factor sign-in for '{username}' is off. They sign in with just their password now"
+    ));
     Ok(())
 }
 
@@ -405,22 +525,29 @@ async fn remove_passkeys(pool: &PgPool) -> anyhow::Result<()> {
         .await?;
     tx.commit().await?;
     log_cli(pool, id, &username, "passkeys were removed").await;
-    success(&format!("Removed {count} passkey(s) of '{username}'. Password sign-in is on"));
+    success(&format!(
+        "Removed {count} passkey(s) of '{username}'. Password sign-in is on"
+    ));
     Ok(())
 }
 
 async fn enable_password_login(pool: &PgPool) -> anyhow::Result<()> {
     let (id, username) = find_user(pool, &ask("Username or email")?).await?;
-    let result = sqlx::query("UPDATE users SET password_login = true WHERE id = $1 AND NOT password_login")
-        .bind(id)
-        .execute(pool)
-        .await?;
+    let result =
+        sqlx::query("UPDATE users SET password_login = true WHERE id = $1 AND NOT password_login")
+            .bind(id)
+            .execute(pool)
+            .await?;
     if result.rows_affected() == 0 {
-        success(&format!("'{username}' can already sign in with their password"));
+        success(&format!(
+            "'{username}' can already sign in with their password"
+        ));
         return Ok(());
     }
     log_cli(pool, id, &username, "password sign-in was turned on").await;
-    success(&format!("'{username}' can sign in with their password again. Use reset-password if they forgot it"));
+    success(&format!(
+        "'{username}' can sign in with their password again. Use reset-password if they forgot it"
+    ));
     Ok(())
 }
 
@@ -443,11 +570,16 @@ async fn unsuspend(pool: &PgPool) -> anyhow::Result<()> {
 /// since the owner is the one account nobody else in the panel can change.
 async fn set_owner(pool: &PgPool) -> anyhow::Result<()> {
     let (id, username) = find_user(pool, &ask("Username or email of the new owner")?).await?;
-    let is_super: bool = sqlx::query_scalar("SELECT user_is_super($1)").bind(id).fetch_one(pool).await?;
+    let is_super: bool = sqlx::query_scalar("SELECT user_is_super($1)")
+        .bind(id)
+        .fetch_one(pool)
+        .await?;
     if !is_super {
         anyhow::bail!("'{username}' is not an admin. Make them one in the panel first");
     }
-    if !confirm(&format!("Make '{username}' the owner? Every other owner becomes a normal admin"))? {
+    if !confirm(&format!(
+        "Make '{username}' the owner? Every other owner becomes a normal admin"
+    ))? {
         success("Nothing changed");
         return Ok(());
     }
@@ -466,7 +598,11 @@ async fn set_email(pool: &PgPool) -> anyhow::Result<()> {
     let (id, username) = find_user(pool, &ask("Username or email")?).await?;
     let answer = read_line("  New email (empty removes it): ")?.unwrap_or_default();
     let trimmed = answer.trim().to_string();
-    let email = if trimmed.is_empty() { None } else { Some(trimmed) };
+    let email = if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed)
+    };
     if let Some(address) = &email {
         let valid = address.len() <= 254
             && !address.contains(char::is_whitespace)
@@ -476,12 +612,13 @@ async fn set_email(pool: &PgPool) -> anyhow::Result<()> {
         if !valid {
             anyhow::bail!("'{address}' is not a valid email address");
         }
-        let taken: Option<(String,)> =
-            sqlx::query_as("SELECT username FROM users WHERE lower(email) = lower($1) AND id <> $2")
-                .bind(address)
-                .bind(id)
-                .fetch_optional(pool)
-                .await?;
+        let taken: Option<(String,)> = sqlx::query_as(
+            "SELECT username FROM users WHERE lower(email) = lower($1) AND id <> $2",
+        )
+        .bind(address)
+        .bind(id)
+        .fetch_optional(pool)
+        .await?;
         if let Some((other,)) = taken {
             anyhow::bail!("'{address}' is already used by '{other}'");
         }
@@ -537,7 +674,10 @@ async fn list_users(pool: &PgPool) -> anyhow::Result<()> {
     .await?;
 
     if users.is_empty() {
-        println!("  No accounts yet. Use {} to make the first one.\n", "create-admin".bold());
+        println!(
+            "  No accounts yet. Use {} to make the first one.\n",
+            "create-admin".bold()
+        );
         return Ok(());
     }
 
@@ -550,13 +690,36 @@ async fn list_users(pool: &PgPool) -> anyhow::Result<()> {
                 user.roles.join(", ")
             };
             let email = user.email.clone().unwrap_or_else(|| "-".to_string());
-            (user.username.as_str(), email, access, user.created_at.format("%Y-%m-%d").to_string())
+            (
+                user.username.as_str(),
+                email,
+                access,
+                user.created_at.format("%Y-%m-%d").to_string(),
+            )
         })
         .collect();
 
-    let name_width = rows.iter().map(|row| row.0.len()).max().unwrap_or(0).max("USERNAME".len()) + 3;
-    let email_width = rows.iter().map(|row| row.1.len()).max().unwrap_or(0).max("EMAIL".len()) + 3;
-    let access_width = rows.iter().map(|row| row.2.len()).max().unwrap_or(0).max("ROLES".len()) + 3;
+    let name_width = rows
+        .iter()
+        .map(|row| row.0.len())
+        .max()
+        .unwrap_or(0)
+        .max("USERNAME".len())
+        + 3;
+    let email_width = rows
+        .iter()
+        .map(|row| row.1.len())
+        .max()
+        .unwrap_or(0)
+        .max("EMAIL".len())
+        + 3;
+    let access_width = rows
+        .iter()
+        .map(|row| row.2.len())
+        .max()
+        .unwrap_or(0)
+        .max("ROLES".len())
+        + 3;
 
     println!();
     println!(

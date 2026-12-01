@@ -29,7 +29,12 @@ pub struct BackupConfig {
 impl BackupConfig {
     /// BACKUP_DIR, PG_DUMP_PATH, PG_RESTORE_PATH and PSQL_PATH, with defaults that fit the Docker image.
     pub fn from_env(database_url: &str) -> Self {
-        let read = |name: &str| std::env::var(name).ok().map(|value| value.trim().to_string()).filter(|value| !value.is_empty());
+        let read = |name: &str| {
+            std::env::var(name)
+                .ok()
+                .map(|value| value.trim().to_string())
+                .filter(|value| !value.is_empty())
+        };
         Self {
             dir: PathBuf::from(read("BACKUP_DIR").unwrap_or_else(|| "/data/backups".into())),
             pg_dump: read("PG_DUMP_PATH").unwrap_or_else(|| "pg_dump".into()),
@@ -45,7 +50,9 @@ pub fn init(config: BackupConfig) {
 }
 
 fn config() -> anyhow::Result<&'static BackupConfig> {
-    CONFIG.get().ok_or_else(|| anyhow::anyhow!("Backups are not set up"))
+    CONFIG
+        .get()
+        .ok_or_else(|| anyhow::anyhow!("Backups are not set up"))
 }
 
 pub fn dir() -> Option<String> {
@@ -93,7 +100,11 @@ pub struct Backup {
 
 /// Ids are made here and only ever hold these characters, so they are safe in paths.
 fn valid_id(id: &str) -> bool {
-    !id.is_empty() && id.len() <= 80 && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+    !id.is_empty()
+        && id.len() <= 80
+        && id
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
 fn dump_path(config: &BackupConfig, id: &str) -> PathBuf {
@@ -132,7 +143,12 @@ fn pg_env(database_url: &str) -> Option<Vec<(&'static str, String)>> {
     }
     let mut env = Vec::new();
     if let Some(host) = url.host_str() {
-        env.push(("PGHOST", host.trim_start_matches('[').trim_end_matches(']').to_string()));
+        env.push((
+            "PGHOST",
+            host.trim_start_matches('[')
+                .trim_end_matches(']')
+                .to_string(),
+        ));
     }
     if let Some(port) = url.port() {
         env.push(("PGPORT", port.to_string()));
@@ -179,7 +195,11 @@ fn connect(command: &mut Command, database_url: &str) {
 /// The pg_dump version line, or None when it can't run.
 pub async fn tool_version() -> Option<String> {
     let config = CONFIG.get()?;
-    let output = Command::new(&config.pg_dump).arg("--version").output().await.ok()?;
+    let output = Command::new(&config.pg_dump)
+        .arg("--version")
+        .output()
+        .await
+        .ok()?;
     if !output.status.success() {
         return None;
     }
@@ -199,20 +219,35 @@ async fn check_room() -> anyhow::Result<()> {
 
 /// Runs pg_dump and stores the result. The dump goes to a temporary file first,
 /// so a failed run never leaves half a backup in the list.
-pub async fn create(kind: Kind, created_by: Option<String>, version: &str, note: Option<String>) -> anyhow::Result<Backup> {
+pub async fn create(
+    kind: Kind,
+    created_by: Option<String>,
+    version: &str,
+    note: Option<String>,
+) -> anyhow::Result<Backup> {
     let config = config()?;
     if matches!(kind, Kind::Manual) {
         check_room().await?;
     }
-    let _guard = RUNNING.try_lock().map_err(|_| anyhow::anyhow!("A backup or restore is already running. Try again in a moment."))?;
+    let _guard = RUNNING.try_lock().map_err(|_| {
+        anyhow::anyhow!("A backup or restore is already running. Try again in a moment.")
+    })?;
 
-    tokio::fs::create_dir_all(&config.dir)
-        .await
-        .map_err(|e| anyhow::anyhow!("Could not create the backup folder {}: {e}", config.dir.display()))?;
+    tokio::fs::create_dir_all(&config.dir).await.map_err(|e| {
+        anyhow::anyhow!(
+            "Could not create the backup folder {}: {e}",
+            config.dir.display()
+        )
+    })?;
 
     let now = Utc::now();
     let suffix: u16 = rand::thread_rng().gen_range(0x1000..=0xffff);
-    let id = format!("aerostat-{}-{}-{:x}", now.format("%Y%m%d-%H%M%S"), kind.slug(), suffix);
+    let id = format!(
+        "aerostat-{}-{}-{:x}",
+        now.format("%Y%m%d-%H%M%S"),
+        kind.slug(),
+        suffix
+    );
     let final_path = dump_path(config, &id);
     let partial_path = config.dir.join(format!("{id}.partial"));
 
@@ -250,7 +285,10 @@ async fn run_dump(config: &BackupConfig, path: &PathBuf) -> anyhow::Result<()> {
         .spawn()
         .map_err(|e| anyhow::anyhow!("Could not start pg_dump ({}): {e}", config.pg_dump))?;
 
-    let mut stdout = child.stdout.take().ok_or_else(|| anyhow::anyhow!("pg_dump gave no output"))?;
+    let mut stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| anyhow::anyhow!("pg_dump gave no output"))?;
     let mut file = tokio::fs::File::create(path).await?;
     tokio::io::copy(&mut stdout, &mut file).await?;
     file.flush().await?;
@@ -259,14 +297,25 @@ async fn run_dump(config: &BackupConfig, path: &PathBuf) -> anyhow::Result<()> {
     let output = child.wait_with_output().await?;
     if !output.status.success() {
         let message = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        anyhow::bail!("pg_dump failed: {}", if message.is_empty() { "no error message".to_string() } else { message });
+        anyhow::bail!(
+            "pg_dump failed: {}",
+            if message.is_empty() {
+                "no error message".to_string()
+            } else {
+                message
+            }
+        );
     }
     Ok(())
 }
 
 /// Whether `version` is newer than `current`, comparing "1.2.3" part by part.
 pub fn is_newer(version: &str, current: &str) -> bool {
-    let parts = |text: &str| -> Vec<u64> { text.split('.').map(|part| part.trim().parse().unwrap_or(0)).collect() };
+    let parts = |text: &str| -> Vec<u64> {
+        text.split('.')
+            .map(|part| part.trim().parse().unwrap_or(0))
+            .collect()
+    };
     parts(version) > parts(current)
 }
 
@@ -275,7 +324,11 @@ pub const MAX_UPLOAD_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
 /// Stores an uploaded dump. It must be a pg_dump file in custom format that
 /// pg_restore can read; the AeroStat version is read from inside it.
-pub async fn import<S, E>(mut chunks: S, created_by: String, file_name: Option<String>) -> anyhow::Result<Backup>
+pub async fn import<S, E>(
+    mut chunks: S,
+    created_by: String,
+    file_name: Option<String>,
+) -> anyhow::Result<Backup>
 where
     S: futures_util::Stream<Item = Result<bytes::Bytes, E>> + Unpin,
     E: std::fmt::Display,
@@ -288,7 +341,12 @@ where
 
     let now = Utc::now();
     let suffix: u16 = rand::thread_rng().gen_range(0x1000..=0xffff);
-    let id = format!("aerostat-{}-{}-{:x}", now.format("%Y%m%d-%H%M%S"), Kind::Upload.slug(), suffix);
+    let id = format!(
+        "aerostat-{}-{}-{:x}",
+        now.format("%Y%m%d-%H%M%S"),
+        Kind::Upload.slug(),
+        suffix
+    );
     let partial_path = config.dir.join(format!("{id}.partial"));
 
     let written: anyhow::Result<u64> = async {
@@ -332,7 +390,12 @@ where
     let final_path = dump_path(config, &id);
     tokio::fs::rename(&partial_path, &final_path).await?;
     let note = file_name
-        .map(|name| name.chars().filter(|c| !c.is_control()).take(120).collect::<String>())
+        .map(|name| {
+            name.chars()
+                .filter(|c| !c.is_control())
+                .take(120)
+                .collect::<String>()
+        })
         .filter(|name| !name.is_empty())
         .map(|name| format!("Uploaded as {name}"));
     let backup = Backup {
@@ -380,8 +443,13 @@ async fn dump_version(config: &BackupConfig, path: &PathBuf) -> anyhow::Result<S
         if line == "\\." {
             break;
         }
-        let Some(version) = line.split('\t').next() else { continue };
-        let parts: Vec<u64> = version.split('.').map(|part| part.parse().unwrap_or(0)).collect();
+        let Some(version) = line.split('\t').next() else {
+            continue;
+        };
+        let parts: Vec<u64> = version
+            .split('.')
+            .map(|part| part.parse().unwrap_or(0))
+            .collect();
         if newest.as_ref().is_none_or(|(best, _)| parts > *best) {
             newest = Some((parts, version.to_string()));
         }
@@ -399,20 +467,33 @@ pub async fn list() -> anyhow::Result<Vec<Backup>> {
     let mut entries = match tokio::fs::read_dir(&config.dir).await {
         Ok(entries) => entries,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(backups),
-        Err(e) => return Err(anyhow::anyhow!("Could not read the backup folder {}: {e}", config.dir.display())),
+        Err(e) => {
+            return Err(anyhow::anyhow!(
+                "Could not read the backup folder {}: {e}",
+                config.dir.display()
+            ))
+        }
     };
     while let Some(entry) = entries.next_entry().await? {
         let path = entry.path();
         if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
             continue;
         }
-        let Ok(bytes) = tokio::fs::read(&path).await else { continue };
-        let Ok(backup) = serde_json::from_slice::<Backup>(&bytes) else { continue };
-        if valid_id(&backup.id) && tokio::fs::metadata(dump_path(config, &backup.id)).await.is_ok() {
+        let Ok(bytes) = tokio::fs::read(&path).await else {
+            continue;
+        };
+        let Ok(backup) = serde_json::from_slice::<Backup>(&bytes) else {
+            continue;
+        };
+        if valid_id(&backup.id)
+            && tokio::fs::metadata(dump_path(config, &backup.id))
+                .await
+                .is_ok()
+        {
             backups.push(backup);
         }
     }
-    backups.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+    backups.sort_by_key(|backup| std::cmp::Reverse(backup.created_at));
     Ok(backups)
 }
 
@@ -444,7 +525,12 @@ pub async fn delete(id: &str) -> anyhow::Result<()> {
 
 /// Keeps the newest `keep` backups of one kind and deletes the rest.
 pub async fn prune(kind: Kind, keep: usize) -> anyhow::Result<usize> {
-    let old: Vec<Backup> = list().await?.into_iter().filter(|backup| backup.kind == kind).skip(keep).collect();
+    let old: Vec<Backup> = list()
+        .await?
+        .into_iter()
+        .filter(|backup| backup.kind == kind)
+        .skip(keep)
+        .collect();
     for backup in &old {
         delete(&backup.id).await?;
     }
@@ -459,7 +545,9 @@ pub async fn restore(id: &str) -> anyhow::Result<()> {
     if !valid_id(id) {
         anyhow::bail!("Unknown backup");
     }
-    let _guard = RUNNING.try_lock().map_err(|_| anyhow::anyhow!("A backup or restore is already running"))?;
+    let _guard = RUNNING
+        .try_lock()
+        .map_err(|_| anyhow::anyhow!("A backup or restore is already running"))?;
     let path = dump_path(config, id);
     let mut file = tokio::fs::File::open(&path)
         .await
@@ -475,7 +563,12 @@ pub async fn restore(id: &str) -> anyhow::Result<()> {
         .spawn()
         .map_err(|e| anyhow::anyhow!("Could not start pg_restore ({}): {e}", config.pg_restore))?;
     let mut psql_command = Command::new(&config.psql);
-    psql_command.args(["--quiet", "--no-psqlrc", "--single-transaction", "--set=ON_ERROR_STOP=1"]);
+    psql_command.args([
+        "--quiet",
+        "--no-psqlrc",
+        "--single-transaction",
+        "--set=ON_ERROR_STOP=1",
+    ]);
     connect(&mut psql_command, &config.database_url);
     let mut psql = psql_command
         .stdin(Stdio::piped())
@@ -485,9 +578,18 @@ pub async fn restore(id: &str) -> anyhow::Result<()> {
         .spawn()
         .map_err(|e| anyhow::anyhow!("Could not start psql ({}): {e}", config.psql))?;
 
-    let mut dump_in = to_sql.stdin.take().ok_or_else(|| anyhow::anyhow!("pg_restore takes no input"))?;
-    let mut sql_out = to_sql.stdout.take().ok_or_else(|| anyhow::anyhow!("pg_restore gave no output"))?;
-    let mut psql_in = psql.stdin.take().ok_or_else(|| anyhow::anyhow!("psql takes no input"))?;
+    let mut dump_in = to_sql
+        .stdin
+        .take()
+        .ok_or_else(|| anyhow::anyhow!("pg_restore takes no input"))?;
+    let mut sql_out = to_sql
+        .stdout
+        .take()
+        .ok_or_else(|| anyhow::anyhow!("pg_restore gave no output"))?;
+    let mut psql_in = psql
+        .stdin
+        .take()
+        .ok_or_else(|| anyhow::anyhow!("psql takes no input"))?;
 
     let feed = async move {
         tokio::io::copy(&mut file, &mut dump_in).await?;
@@ -495,7 +597,9 @@ pub async fn restore(id: &str) -> anyhow::Result<()> {
         anyhow::Ok(())
     };
     let pipe = async move {
-        psql_in.write_all(b"DROP SCHEMA IF EXISTS public CASCADE;\nCREATE SCHEMA public;\n").await?;
+        psql_in
+            .write_all(b"DROP SCHEMA IF EXISTS public CASCADE;\nCREATE SCHEMA public;\n")
+            .await?;
         tokio::io::copy(&mut sql_out, &mut psql_in).await?;
         psql_in.shutdown().await?;
         drop(psql_in);
@@ -506,7 +610,9 @@ pub async fn restore(id: &str) -> anyhow::Result<()> {
     let converted = to_sql.wait_with_output().await?;
     let applied = psql.wait_with_output().await?;
     if !converted.status.success() {
-        let message = String::from_utf8_lossy(&converted.stderr).trim().to_string();
+        let message = String::from_utf8_lossy(&converted.stderr)
+            .trim()
+            .to_string();
         anyhow::bail!("pg_restore could not read the backup, nothing was changed: {message}");
     }
     if !applied.status.success() {
@@ -555,7 +661,14 @@ pub async fn before_update(db: &sqlx::PgPool, current: &str) {
     }
 
     tracing::info!("Updating from v{previous} to v{current}, making a backup first");
-    match create(Kind::Update, None, &previous, Some(format!("Before updating to v{current}"))).await {
+    match create(
+        Kind::Update,
+        None,
+        &previous,
+        Some(format!("Before updating to v{current}")),
+    )
+    .await
+    {
         Ok(backup) => {
             tracing::info!("Backup {} made ({} bytes)", backup.id, backup.size_bytes);
             if let Err(e) = prune(Kind::Update, KEEP_UPDATE_BACKUPS).await {
@@ -563,7 +676,9 @@ pub async fn before_update(db: &sqlx::PgPool, current: &str) {
             }
         }
         Err(e) => {
-            tracing::warn!("Could not make a backup before the update, going on without one: {e:#}");
+            tracing::warn!(
+                "Could not make a backup before the update, going on without one: {e:#}"
+            );
             backup_failed(db, format!("The backup before updating to v{current} failed, the update went on without one."), &e);
         }
     }
@@ -609,7 +724,9 @@ pub fn spawn_schedule(db: sqlx::PgPool, version: &'static str) {
                 continue;
             }
             let last = match list().await {
-                Ok(backups) => backups.into_iter().find(|backup| backup.kind == Kind::Scheduled),
+                Ok(backups) => backups
+                    .into_iter()
+                    .find(|backup| backup.kind == Kind::Scheduled),
                 Err(e) => {
                     tracing::warn!("Could not read the backups: {e:#}");
                     wait_until = Some(Utc::now() + chrono::Duration::hours(1));
@@ -618,14 +735,22 @@ pub fn spawn_schedule(db: sqlx::PgPool, version: &'static str) {
             };
             let due = match last {
                 None => true,
-                Some(backup) => (local.date_naive() - backup.created_at.with_timezone(&tz).date_naive()).num_days() >= days,
+                Some(backup) => {
+                    (local.date_naive() - backup.created_at.with_timezone(&tz).date_naive())
+                        .num_days()
+                        >= days
+                }
             };
             if !due {
                 continue;
             }
             match create(Kind::Scheduled, None, version, None).await {
                 Ok(backup) => {
-                    tracing::info!("Scheduled backup {} made ({} bytes)", backup.id, backup.size_bytes);
+                    tracing::info!(
+                        "Scheduled backup {} made ({} bytes)",
+                        backup.id,
+                        backup.size_bytes
+                    );
                     let keep = crate::site_settings::backup_keep(&db).await.max(1) as usize;
                     if let Err(e) = prune(Kind::Scheduled, keep).await {
                         tracing::warn!("Could not remove old scheduled backups: {e:#}");
@@ -636,7 +761,12 @@ pub fn spawn_schedule(db: sqlx::PgPool, version: &'static str) {
                 Err(e) => {
                     tracing::warn!("Scheduled backup failed, trying again in an hour: {e:#}");
                     if !failing {
-                        backup_failed(&db, "The scheduled backup failed. AeroStat tries again every hour.".to_string(), &e);
+                        backup_failed(
+                            &db,
+                            "The scheduled backup failed. AeroStat tries again every hour."
+                                .to_string(),
+                            &e,
+                        );
                     }
                     failing = true;
                     wait_until = Some(Utc::now() + chrono::Duration::hours(1));

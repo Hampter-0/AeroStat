@@ -4,8 +4,8 @@ mod dashboard;
 mod docker;
 mod email;
 mod help;
-mod logs;
 mod incidents;
+mod logs;
 mod maintenance;
 mod notifications;
 mod panel_notices;
@@ -47,7 +47,9 @@ pub fn router() -> Router<AppState> {
         .route("/backups", get(backups::list).post(backups::create))
         .route(
             "/backups/upload",
-            post(backups::upload).layer(axum::extract::DefaultBodyLimit::max(crate::backups::MAX_UPLOAD_BYTES as usize)),
+            post(backups::upload).layer(axum::extract::DefaultBodyLimit::max(
+                crate::backups::MAX_UPLOAD_BYTES as usize,
+            )),
         )
         .route("/backups/:id", delete(backups::delete))
         .route("/backups/:id/download", get(backups::download))
@@ -59,27 +61,57 @@ pub fn router() -> Router<AppState> {
         .route("/profile", patch(profile::update))
         .route("/profile/password", post(profile::change_password))
         .route("/profile/sessions", get(sessions::list))
-        .route("/profile/passkeys", get(passkeys::list).post(passkeys::start_registration))
-        .route("/profile/passkeys/finish", post(passkeys::finish_registration))
+        .route(
+            "/profile/passkeys",
+            get(passkeys::list).post(passkeys::start_registration),
+        )
+        .route(
+            "/profile/passkeys/finish",
+            post(passkeys::finish_registration),
+        )
         .route("/profile/passkeys/:id", delete(passkeys::delete))
         .route("/profile/password-login", put(passkeys::set_password_login))
         .route("/profile/two-factor", get(two_factor::status))
         .route("/profile/two-factor/app", post(two_factor::start_app))
-        .route("/profile/two-factor/app/confirm", post(two_factor::confirm_app))
-        .route("/profile/two-factor/app/disable", post(two_factor::disable_app))
+        .route(
+            "/profile/two-factor/app/confirm",
+            post(two_factor::confirm_app),
+        )
+        .route(
+            "/profile/two-factor/app/disable",
+            post(two_factor::disable_app),
+        )
         .route("/profile/two-factor/email", post(two_factor::start_email))
-        .route("/profile/two-factor/email/confirm", post(two_factor::confirm_email))
-        .route("/profile/two-factor/email/disable/code", post(two_factor::start_disable_email))
-        .route("/profile/two-factor/email/disable", post(two_factor::disable_email))
-        .route("/profile/two-factor/recovery", post(two_factor::new_recovery_codes))
-        .route("/profile/two-factor/preferred", put(two_factor::set_preferred))
+        .route(
+            "/profile/two-factor/email/confirm",
+            post(two_factor::confirm_email),
+        )
+        .route(
+            "/profile/two-factor/email/disable/code",
+            post(two_factor::start_disable_email),
+        )
+        .route(
+            "/profile/two-factor/email/disable",
+            post(two_factor::disable_email),
+        )
+        .route(
+            "/profile/two-factor/recovery",
+            post(two_factor::new_recovery_codes),
+        )
+        .route(
+            "/profile/two-factor/preferred",
+            put(two_factor::set_preferred),
+        )
         .route("/profile/sessions/others", delete(sessions::end_others))
         .route("/profile/sessions/:id", delete(sessions::end))
         .route(
             "/profile/notifications",
             get(email::my_notifications).put(email::update_my_notifications),
         )
-        .route("/profile/avatar", put(profile::upload_avatar).delete(profile::delete_avatar))
+        .route(
+            "/profile/avatar",
+            put(profile::upload_avatar).delete(profile::delete_avatar),
+        )
         .route("/avatar/:id", get(profile::avatar))
         .route("/panel-notices", get(panel_notices::unread))
         .route("/panel-notices/count", get(panel_notices::count))
@@ -88,11 +120,17 @@ pub fn router() -> Router<AppState> {
         .route("/activity", get(activity::list))
         .route("/users", get(users::list).post(users::create))
         .route("/roles", get(roles::list).post(roles::create))
-        .route("/roles/:id", get(roles::get).patch(roles::update).delete(roles::delete))
+        .route(
+            "/roles/:id",
+            get(roles::get).patch(roles::update).delete(roles::delete),
+        )
         .route("/users/:id", patch(users::update).delete(users::delete))
         .route("/users/:id/reset-two-factor", post(users::reset_two_factor))
         .route("/incidents", post(incidents::create))
-        .route("/incidents/:id", patch(incidents::update).delete(incidents::delete))
+        .route(
+            "/incidents/:id",
+            patch(incidents::update).delete(incidents::delete),
+        )
         .route("/incidents/:id/updates", post(incidents::add_update))
         .route(
             "/incidents/:id/updates/:update_id",
@@ -102,23 +140,41 @@ pub fn router() -> Router<AppState> {
         .route("/services/check-now", post(services::check_now))
         .route("/services/:id/checks", get(services::checks))
         .route("/services/:id/test", post(services::test_now))
-        .route("/services/:id", patch(services::update).delete(services::delete))
+        .route(
+            "/services/:id",
+            patch(services::update).delete(services::delete),
+        )
         .route("/services/:id/move", post(services::move_service))
         .route("/settings", get(settings::get).patch(settings::update))
-        .route("/notifications", get(notifications::get).put(notifications::update))
+        .route(
+            "/notifications",
+            get(notifications::get).put(notifications::update),
+        )
         .route("/notifications/test", post(notifications::test))
         .route("/notifications/test-slow", post(notifications::test_slow))
         .route("/email", get(email::get))
         .route("/email/test", post(email::test))
-        .route("/brand/:name", put(settings::upload_asset).delete(settings::delete_asset))
+        .route(
+            "/brand/:name",
+            put(settings::upload_asset).delete(settings::delete_asset),
+        )
         .route("/docker-hosts", get(docker::list).post(docker::create))
-        .route("/docker-hosts/:id", patch(docker::update).delete(docker::delete))
+        .route(
+            "/docker-hosts/:id",
+            patch(docker::update).delete(docker::delete),
+        )
         .route("/docker/containers", get(docker::containers))
         .route("/groups", post(services::create_group))
-        .route("/groups/:id", patch(services::update_group).delete(services::delete_group))
+        .route(
+            "/groups/:id",
+            patch(services::update_group).delete(services::delete_group),
+        )
         .route("/groups/:id/move", post(services::move_group))
         .route("/maintenance", post(maintenance::create))
-        .route("/maintenance/:id", patch(maintenance::update).delete(maintenance::delete))
+        .route(
+            "/maintenance/:id",
+            patch(maintenance::update).delete(maintenance::delete),
+        )
         .route("/maintenance/:id/cancel", post(maintenance::cancel))
         .route("/maintenance/:id/reactivate", post(maintenance::reactivate))
         .route("/maintenance/:id/updates", post(maintenance::add_update))

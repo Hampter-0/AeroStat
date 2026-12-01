@@ -21,7 +21,9 @@ pub struct LoginRequest {
 #[serde(untagged)]
 pub enum LoginReply {
     Session(LoginResponse),
-    TwoFactor { two_factor: super::two_factor::ChallengeView },
+    TwoFactor {
+        two_factor: super::two_factor::ChallengeView,
+    },
 }
 
 #[derive(Serialize)]
@@ -80,7 +82,11 @@ pub async fn login(
         .unwrap_or(false),
         _ => false,
     };
-    let account_limit = if known_ip { None } else { Some(account.as_str()) };
+    let account_limit = if known_ip {
+        None
+    } else {
+        Some(account.as_str())
+    };
     let reached_limit = login_guard::reserve(&state.redis, &limits, &ip, account_limit).await?;
 
     let (found_id, hash, password_login) = match row {
@@ -92,7 +98,15 @@ pub async fn login(
         Some(id) if valid => id,
         _ => {
             if reached_limit {
-                activity::record_account(&state.db, found_id, &login, "was blocked after too many failed sign-ins", &ip, details).await;
+                activity::record_account(
+                    &state.db,
+                    found_id,
+                    &login,
+                    "was blocked after too many failed sign-ins",
+                    &ip,
+                    details,
+                )
+                .await;
                 if found_id.is_some() {
                     crate::notifications::notify_admins(
                         &state.db,
@@ -110,7 +124,9 @@ pub async fn login(
                     );
                 }
             }
-            return Err(ApiError::BadRequest("Invalid username, email or password".into()));
+            return Err(ApiError::BadRequest(
+                "Invalid username, email or password".into(),
+            ));
         }
     };
     login_guard::release_ip(&state.redis, &ip).await;
@@ -123,8 +139,12 @@ pub async fn login(
         ));
     }
 
-    if let Some(challenge) = super::two_factor::challenge_for(&state, user_id, &ip, details.clone()).await? {
-        return Ok(Json(LoginReply::TwoFactor { two_factor: challenge }));
+    if let Some(challenge) =
+        super::two_factor::challenge_for(&state, user_id, &ip, details.clone()).await?
+    {
+        return Ok(Json(LoginReply::TwoFactor {
+            two_factor: challenge,
+        }));
     }
     let Json(session) = start_session(&state, user_id, &headers, &ip, details).await?;
     Ok(Json(LoginReply::Session(session)))
@@ -138,7 +158,9 @@ pub(super) async fn refuse_suspended(state: &AppState, user_id: i64) -> Result<(
         .await?
         .unwrap_or(false);
     if suspended {
-        return Err(ApiError::BadRequest("This account is suspended. Ask an admin to turn it back on.".into()));
+        return Err(ApiError::BadRequest(
+            "This account is suspended. Ask an admin to turn it back on.".into(),
+        ));
     }
     Ok(())
 }
@@ -177,12 +199,27 @@ pub(super) async fn start_session(
     .await?;
 
     let user = auth::load_user(&state.db, user_id).await?;
-    activity::record_account(&state.db, Some(user.id), &user.username, "signed in", ip, details).await;
+    activity::record_account(
+        &state.db,
+        Some(user.id),
+        &user.username,
+        "signed in",
+        ip,
+        details,
+    )
+    .await;
 
-    Ok(Json(LoginResponse { token, expires_at, user }))
+    Ok(Json(LoginResponse {
+        token,
+        expires_at,
+        user,
+    }))
 }
 
-pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Result<StatusCode, ApiError> {
+pub async fn logout(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<StatusCode, ApiError> {
     if let Some(token) = auth::bearer_token(&headers) {
         sqlx::query("DELETE FROM sessions WHERE token_hash = $1")
             .bind(auth::hash_token(&token))

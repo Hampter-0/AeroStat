@@ -60,5 +60,8 @@ pub async fn get(
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
-    Ok(Json(MaintenanceDetail { maintenance, updates }))
+    Ok(Json(MaintenanceDetail {
+        maintenance,
+        updates,
+    }))
 }

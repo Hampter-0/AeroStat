@@ -70,8 +70,16 @@ fn label(text: &str) -> String {
 }
 
 pub fn totp(secret: Vec<u8>, issuer: &str, account: &str) -> anyhow::Result<TOTP> {
-    TOTP::new(Algorithm::SHA1, 6, 1, STEP_SECONDS, secret, Some(label(issuer)), label(account))
-        .map_err(|e| anyhow::anyhow!("{e:?}"))
+    TOTP::new(
+        Algorithm::SHA1,
+        6,
+        1,
+        STEP_SECONDS,
+        secret,
+        Some(label(issuer)),
+        label(account),
+    )
+    .map_err(|e| anyhow::anyhow!("{e:?}"))
 }
 
 /// Returns the time step the code belongs to, if it is right and newer than
@@ -116,7 +124,11 @@ pub fn new_email_code() -> String {
 }
 
 pub fn hash_code(code: &str) -> String {
-    let normalized: String = code.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_lowercase();
+    let normalized: String = code
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect::<String>()
+        .to_lowercase();
     hex::encode(Sha256::digest(normalized.as_bytes()))
 }
 

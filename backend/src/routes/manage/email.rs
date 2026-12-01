@@ -31,12 +31,16 @@ pub struct TestBody {
 }
 
 /// The SMTP settings from the environment, for admins only.
-pub async fn get(State(state): State<AppState>, user: CurrentUser) -> Result<Json<EmailView>, ApiError> {
+pub async fn get(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<Json<EmailView>, ApiError> {
     user.require("system.email")?;
-    let (recipients,): (i64,) =
-        sqlx::query_as("SELECT COUNT(*) FROM users WHERE email IS NOT NULL AND cardinality(email_events) > 0")
-            .fetch_one(&state.db)
-            .await?;
+    let (recipients,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM users WHERE email IS NOT NULL AND cardinality(email_events) > 0",
+    )
+    .fetch_one(&state.db)
+    .await?;
     let view = match mailer::config() {
         Some(config) => EmailView {
             configured: true,
@@ -72,7 +76,9 @@ pub async fn test(
 ) -> Result<StatusCode, ApiError> {
     user.require("system.email")?;
     if mailer::config().is_none() {
-        return Err(ApiError::BadRequest("Email is not set up. Add the SMTP settings to .env first".into()));
+        return Err(ApiError::BadRequest(
+            "Email is not set up. Add the SMTP settings to .env first".into(),
+        ));
     }
     let to = body.to.trim().to_string();
     if !mailer::is_valid_address(&to) {
@@ -82,7 +88,16 @@ pub async fn test(
     mailer::send(email)
         .await
         .map_err(|e| ApiError::BadRequest(format!("The mail server refused the email: {e}")))?;
-    activity::record(&state.db, &user, "system", "sent a test email", None, "", Some(json!({ "to": to }))).await;
+    activity::record(
+        &state.db,
+        &user,
+        "system",
+        "sent a test email",
+        None,
+        "",
+        Some(json!({ "to": to })),
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -111,7 +126,9 @@ fn clean_kinds(kinds: Vec<String>, allowed: &[&'static str]) -> Result<Vec<Strin
     let mut cleaned: Vec<String> = Vec::new();
     for kind in kinds {
         if !allowed.contains(&kind.as_str()) {
-            return Err(ApiError::BadRequest(format!("Unknown notification: {kind}")));
+            return Err(ApiError::BadRequest(format!(
+                "Unknown notification: {kind}"
+            )));
         }
         if !cleaned.contains(&kind) {
             cleaned.push(kind);
@@ -138,7 +155,10 @@ fn available(user: &CurrentUser) -> Vec<&'static str> {
     kinds
 }
 
-pub async fn my_notifications(State(state): State<AppState>, user: CurrentUser) -> Result<Json<MyNotifications>, ApiError> {
+pub async fn my_notifications(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<Json<MyNotifications>, ApiError> {
     let (events, panel_events): (Vec<String>, Vec<String>) =
         sqlx::query_as("SELECT email_events, panel_events FROM users WHERE id = $1")
             .bind(user.id)
@@ -148,8 +168,14 @@ pub async fn my_notifications(State(state): State<AppState>, user: CurrentUser) 
     Ok(Json(MyNotifications {
         email: user.email.clone(),
         email_configured: mailer::config().is_some(),
-        events: events.into_iter().filter(|kind| allowed.contains(&kind.as_str())).collect(),
-        panel_events: panel_events.into_iter().filter(|kind| allowed.contains(&kind.as_str())).collect(),
+        events: events
+            .into_iter()
+            .filter(|kind| allowed.contains(&kind.as_str()))
+            .collect(),
+        panel_events: panel_events
+            .into_iter()
+            .filter(|kind| allowed.contains(&kind.as_str()))
+            .collect(),
         panel_enabled: user.panel_enabled,
         available_events: allowed,
     }))

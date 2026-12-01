@@ -102,7 +102,12 @@ pub async fn day_status(
     }))
 }
 
-pub async fn rollup_day(db: &PgPool, redis: &RedisPool, date: NaiveDate, tz: Tz) -> anyhow::Result<()> {
+pub async fn rollup_day(
+    db: &PgPool,
+    redis: &RedisPool,
+    date: NaiveDate,
+    tz: Tz,
+) -> anyhow::Result<()> {
     let date_text = date.format("%Y-%m-%d").to_string();
 
     let service_ids: Vec<(String,)> = sqlx::query_as("SELECT id FROM services")
@@ -121,7 +126,12 @@ pub async fn rollup_day(db: &PgPool, redis: &RedisPool, date: NaiveDate, tz: Tz)
 
 /// Keeps the day in Postgres too, where it stays after the checks are cleaned
 /// up, for the uptime history.
-async fn save_day(db: &PgPool, service_id: &str, date: NaiveDate, rollup: &DayRollup) -> anyhow::Result<()> {
+async fn save_day(
+    db: &PgPool,
+    service_id: &str,
+    date: NaiveDate,
+    rollup: &DayRollup,
+) -> anyhow::Result<()> {
     sqlx::query(
         r#"
         INSERT INTO daily_uptime (service_id, day, status, downtime_minutes, avg_response_ms)

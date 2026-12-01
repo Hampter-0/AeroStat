@@ -9,11 +9,11 @@ use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 
 use crate::activity;
-use crate::security_mail::{self, Change};
 use crate::auth;
 use crate::error::ApiError;
 use crate::login_guard;
 use crate::mailer;
+use crate::security_mail::{self, Change};
 use crate::site_settings;
 use crate::state::AppState;
 
@@ -118,7 +118,10 @@ async fn site_name(db: &PgPool) -> String {
 }
 
 fn escape(text: &str) -> String {
-    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
 }
 
 async fn send_link(db: &PgPool, to: &str, username: &str, link: &str) -> anyhow::Result<()> {
@@ -155,7 +158,10 @@ pub async fn request(
     headers: HeaderMap,
     Json(body): Json<RequestBody>,
 ) -> Result<StatusCode, ApiError> {
-    let Some(base) = site_settings::public_url(&state.db).await.filter(|_| mailer::config().is_some()) else {
+    let Some(base) = site_settings::public_url(&state.db)
+        .await
+        .filter(|_| mailer::config().is_some())
+    else {
         return Err(ApiError::BadRequest(
             "Resetting by email is not set up. Ask an admin to reset your password.".into(),
         ));
@@ -190,17 +196,26 @@ pub async fn request(
 }
 
 /// Stores a new link for the account and emails it.
-async fn make_and_send(state: &AppState, user_id: i64, username: &str, address: &str, ip: &str, base: &str) -> anyhow::Result<()> {
+async fn make_and_send(
+    state: &AppState,
+    user_id: i64,
+    username: &str,
+    address: &str,
+    ip: &str,
+    base: &str,
+) -> anyhow::Result<()> {
     if !may_email(state, user_id).await {
         return Ok(());
     }
     let token = new_token();
     let mut tx = state.db.begin().await?;
     // Only the newest link works.
-    sqlx::query("DELETE FROM password_resets WHERE user_id = $1 OR expires_at < now() - interval '1 day'")
-        .bind(user_id)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "DELETE FROM password_resets WHERE user_id = $1 OR expires_at < now() - interval '1 day'",
+    )
+    .bind(user_id)
+    .execute(&mut *tx)
+    .await?;
     sqlx::query(
         "INSERT INTO password_resets (user_id, token_hash, ip, expires_at) VALUES ($1, $2, $3, now() + make_interval(mins => $4))",
     )
@@ -212,13 +227,24 @@ async fn make_and_send(state: &AppState, user_id: i64, username: &str, address: 
     .await?;
     tx.commit().await?;
 
-    activity::record_account(&state.db, Some(user_id), username, "asked for a password reset", ip, None).await;
+    activity::record_account(
+        &state.db,
+        Some(user_id),
+        username,
+        "asked for a password reset",
+        ip,
+        None,
+    )
+    .await;
     let link = format!("{base}/manage/reset-password?token={token}");
     send_link(&state.db, address, username, &link).await
 }
 
 /// Whether a link still works, so the page can say so before someone types a password.
-pub async fn check(State(state): State<AppState>, Query(query): Query<TokenQuery>) -> Result<Json<TokenCheck>, ApiError> {
+pub async fn check(
+    State(state): State<AppState>,
+    Query(query): Query<TokenQuery>,
+) -> Result<Json<TokenCheck>, ApiError> {
     let valid: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM password_resets WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now())",
     )
@@ -258,10 +284,11 @@ pub async fn confirm(
 
     let hash = auth::hash_password(body.password).await?;
     let mut tx = state.db.begin().await?;
-    let used = sqlx::query("UPDATE password_resets SET used_at = now() WHERE id = $1 AND used_at IS NULL")
-        .bind(reset_id)
-        .execute(&mut *tx)
-        .await?;
+    let used =
+        sqlx::query("UPDATE password_resets SET used_at = now() WHERE id = $1 AND used_at IS NULL")
+            .bind(reset_id)
+            .execute(&mut *tx)
+            .await?;
     if used.rows_affected() == 0 {
         return Err(ApiError::BadRequest(
             "This link has expired or was already used. Ask for a new one.".into(),
@@ -284,7 +311,11 @@ pub async fn confirm(
     tx.commit().await?;
 
     // The new password should work right away, even after too many wrong ones.
-    login_guard::clear_account(&state.redis, &login_guard::account_key(Some(user_id), &username)).await;
+    login_guard::clear_account(
+        &state.redis,
+        &login_guard::account_key(Some(user_id), &username),
+    )
+    .await;
     activity::record_account(
         &state.db,
         Some(user_id),
@@ -294,7 +325,13 @@ pub async fn confirm(
         Some(json!({ "via": "email link" })),
     )
     .await;
-    security_mail::notify(&state.db, user_id, Change::PasswordReset, auth::known_ip(&ip), None);
+    security_mail::notify(
+        &state.db,
+        user_id,
+        Change::PasswordReset,
+        auth::known_ip(&ip),
+        None,
+    );
 
     Ok(StatusCode::NO_CONTENT)
 }

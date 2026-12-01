@@ -50,13 +50,17 @@ async fn resolve(target: &str) -> Result<SocketAddr, String> {
     let mut addresses = tokio::net::lookup_host(target)
         .await
         .map_err(|_| "The host name could not be found.".to_string())?;
-    addresses.next().ok_or_else(|| "The host name could not be found.".to_string())
+    addresses
+        .next()
+        .ok_or_else(|| "The host name could not be found.".to_string())
 }
 
 async fn connect(target: &str) -> Result<TcpStream, String> {
     match TcpStream::connect(target).await {
         Ok(stream) => Ok(stream),
-        Err(e) if e.kind() == std::io::ErrorKind::ConnectionRefused => Err("The connection was refused.".to_string()),
+        Err(e) if e.kind() == std::io::ErrorKind::ConnectionRefused => {
+            Err("The connection was refused.".to_string())
+        }
         Err(e) => Err(format!("The connection failed: {e}.")),
     }
 }
@@ -70,17 +74,23 @@ async fn ping(host: &str) -> Result<(), String> {
     };
     let config = match ip {
         IpAddr::V4(_) => surge_ping::Config::default(),
-        IpAddr::V6(_) => surge_ping::Config::builder().kind(surge_ping::ICMP::V6).build(),
+        IpAddr::V6(_) => surge_ping::Config::builder()
+            .kind(surge_ping::ICMP::V6)
+            .build(),
     };
     let client = surge_ping::Client::new(&config).map_err(|e| {
         tracing::warn!("Could not open an ICMP socket: {e}");
         "This server is not allowed to send pings. See Troubleshooting in the docs.".to_string()
     })?;
-    let mut pinger = client.pinger(ip, surge_ping::PingIdentifier(rand::random())).await;
+    let mut pinger = client
+        .pinger(ip, surge_ping::PingIdentifier(rand::random()))
+        .await;
     pinger.timeout(TIMEOUT);
     match pinger.ping(surge_ping::PingSequence(0), &[0; 16]).await {
         Ok(_) => Ok(()),
-        Err(surge_ping::SurgeError::Timeout { .. }) => Err("It did not answer the ping within 10 seconds.".to_string()),
+        Err(surge_ping::SurgeError::Timeout { .. }) => {
+            Err("It did not answer the ping within 10 seconds.".to_string())
+        }
         Err(e) => Err(format!("The ping failed: {e}.")),
     }
 }
@@ -123,7 +133,10 @@ async fn mysql(target: &str) -> Result<(), String> {
 /// Up when the server answers PING, also with "log in first".
 async fn redis(target: &str) -> Result<(), String> {
     let mut stream = connect(target).await?;
-    stream.write_all(b"PING\r\n").await.map_err(|e| format!("The connection failed: {e}."))?;
+    stream
+        .write_all(b"PING\r\n")
+        .await
+        .map_err(|e| format!("The connection failed: {e}."))?;
     let mut answer = [0u8; 1];
     stream
         .read_exact(&mut answer)
@@ -150,7 +163,10 @@ fn varint(mut value: u32, out: &mut Vec<u8>) {
 async fn read_varint(stream: &mut TcpStream) -> Result<u32, String> {
     let mut value = 0u32;
     for position in 0..5 {
-        let byte = stream.read_u8().await.map_err(|_| "It closed the connection.".to_string())?;
+        let byte = stream
+            .read_u8()
+            .await
+            .map_err(|_| "It closed the connection.".to_string())?;
         value |= ((byte & 0x7f) as u32) << (7 * position);
         if byte & 0x80 == 0 {
             return Ok(value);
@@ -178,7 +194,10 @@ async fn minecraft(target: &str) -> Result<(), String> {
     varint(handshake.len() as u32, &mut packet);
     packet.extend_from_slice(&handshake);
     packet.extend_from_slice(&[1, 0]);
-    stream.write_all(&packet).await.map_err(|e| format!("The connection failed: {e}."))?;
+    stream
+        .write_all(&packet)
+        .await
+        .map_err(|e| format!("The connection failed: {e}."))?;
 
     let _length = read_varint(&mut stream).await?;
     let id = read_varint(&mut stream).await?;
@@ -191,8 +210,8 @@ async fn minecraft(target: &str) -> Result<(), String> {
         .read_exact(&mut json)
         .await
         .map_err(|_| "It closed the connection before the status was complete.".to_string())?;
-    let status: serde_json::Value =
-        serde_json::from_slice(&json).map_err(|_| "It sent a Minecraft status that could not be read.".to_string())?;
+    let status: serde_json::Value = serde_json::from_slice(&json)
+        .map_err(|_| "It sent a Minecraft status that could not be read.".to_string())?;
     if status.get("version").is_some() || status.get("players").is_some() {
         Ok(())
     } else {
@@ -202,10 +221,22 @@ async fn minecraft(target: &str) -> Result<(), String> {
 
 async fn udp_exchange(target: &str, request: &[u8]) -> Result<Vec<u8>, String> {
     let address = resolve(target).await?;
-    let bind: SocketAddr = if address.is_ipv4() { "0.0.0.0:0".parse().unwrap() } else { "[::]:0".parse().unwrap() };
-    let socket = UdpSocket::bind(bind).await.map_err(|e| format!("Could not open a UDP socket: {e}."))?;
-    socket.connect(address).await.map_err(|e| format!("The connection failed: {e}."))?;
-    socket.send(request).await.map_err(|e| format!("Sending failed: {e}."))?;
+    let bind: SocketAddr = if address.is_ipv4() {
+        "0.0.0.0:0".parse().unwrap()
+    } else {
+        "[::]:0".parse().unwrap()
+    };
+    let socket = UdpSocket::bind(bind)
+        .await
+        .map_err(|e| format!("Could not open a UDP socket: {e}."))?;
+    socket
+        .connect(address)
+        .await
+        .map_err(|e| format!("The connection failed: {e}."))?;
+    socket
+        .send(request)
+        .await
+        .map_err(|e| format!("Sending failed: {e}."))?;
     let mut buffer = vec![0u8; 2048];
     let size = socket.recv(&mut buffer).await.map_err(|e| match e.kind() {
         std::io::ErrorKind::ConnectionRefused | std::io::ErrorKind::ConnectionReset => {
@@ -217,7 +248,9 @@ async fn udp_exchange(target: &str, request: &[u8]) -> Result<Vec<u8>, String> {
     Ok(buffer)
 }
 
-const RAKNET_MAGIC: [u8; 16] = [0x00, 0xff, 0xff, 0x00, 0xfe, 0xfe, 0xfe, 0xfe, 0xfd, 0xfd, 0xfd, 0xfd, 0x12, 0x34, 0x56, 0x78];
+const RAKNET_MAGIC: [u8; 16] = [
+    0x00, 0xff, 0xff, 0x00, 0xfe, 0xfe, 0xfe, 0xfe, 0xfd, 0xfd, 0xfd, 0xfd, 0x12, 0x34, 0x56, 0x78,
+];
 
 /// Up when a Minecraft Bedrock server answers an unconnected ping.
 async fn bedrock(target: &str) -> Result<(), String> {

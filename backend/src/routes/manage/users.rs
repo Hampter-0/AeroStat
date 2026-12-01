@@ -7,9 +7,9 @@ use serde_json::json;
 use sqlx::{PgPool, Postgres, Transaction};
 
 use crate::activity;
-use crate::security_mail::{self, Change};
 use crate::auth::{self, CurrentUser, PermissionGroup, PERMISSION_GROUPS};
 use crate::error::ApiError;
+use crate::security_mail::{self, Change};
 use crate::state::AppState;
 
 use super::roles::{self, RoleSummary};
@@ -86,17 +86,24 @@ pub struct UpdateUser {
 
 /// Checks and completes permissions given straight to a user; nobody can hand
 /// out what they don't have themselves.
-fn direct_permissions(actor: &CurrentUser, permissions: &[String]) -> Result<Vec<String>, ApiError> {
+fn direct_permissions(
+    actor: &CurrentUser,
+    permissions: &[String],
+) -> Result<Vec<String>, ApiError> {
     let permissions = auth::normalize_permissions(permissions)?;
     if !actor.covers(false, &permissions) {
-        return Err(ApiError::BadRequest("You can't give permissions you don't have yourself".into()));
+        return Err(ApiError::BadRequest(
+            "You can't give permissions you don't have yourself".into(),
+        ));
     }
     Ok(permissions)
 }
 
 fn require_super_to_change(actor: &CurrentUser) -> Result<(), ApiError> {
     if !actor.is_admin {
-        return Err(ApiError::BadRequest("Only an admin can make someone an admin".into()));
+        return Err(ApiError::BadRequest(
+            "Only an admin can make someone an admin".into(),
+        ));
     }
     Ok(())
 }
@@ -167,17 +174,22 @@ fn require_rank(actor: &CurrentUser, target: &UserRow) -> Result<(), ApiError> {
     }
     if target.owner {
         return Err(ApiError::BadRequest(
-            "This is the owner's account. Only the owner can change it, on their own profile.".into(),
+            "This is the owner's account. Only the owner can change it, on their own profile."
+                .into(),
         ));
     }
     if target.is_admin && !actor.owner {
-        return Err(ApiError::BadRequest("Only the owner can change or delete another admin".into()));
+        return Err(ApiError::BadRequest(
+            "Only the owner can change or delete another admin".into(),
+        ));
     }
     Ok(())
 }
 
 /// Everyone who is an admin right now.
-pub(super) async fn super_user_ids(tx: &mut Transaction<'_, Postgres>) -> Result<Vec<i64>, ApiError> {
+pub(super) async fn super_user_ids(
+    tx: &mut Transaction<'_, Postgres>,
+) -> Result<Vec<i64>, ApiError> {
     let ids: Vec<i64> = sqlx::query_scalar("SELECT id FROM users WHERE user_is_super(id)")
         .fetch_all(&mut **tx)
         .await?;
@@ -191,17 +203,23 @@ pub(super) async fn ensure_supers_kept(
     actor: &CurrentUser,
     before: &[i64],
 ) -> Result<(), ApiError> {
-    let owner_lost: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM users WHERE owner AND NOT user_is_super(id))")
-        .fetch_one(&mut **tx)
-        .await?;
+    let owner_lost: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM users WHERE owner AND NOT user_is_super(id))",
+    )
+    .fetch_one(&mut **tx)
+    .await?;
     if owner_lost {
-        return Err(ApiError::BadRequest("The owner always stays an admin".into()));
+        return Err(ApiError::BadRequest(
+            "The owner always stays an admin".into(),
+        ));
     }
     if actor.owner {
         return Ok(());
     }
     let after = super_user_ids(tx).await?;
-    let lost = before.iter().any(|id| *id != actor.id && !after.contains(id));
+    let lost = before
+        .iter()
+        .any(|id| *id != actor.id && !after.contains(id));
     if lost {
         return Err(ApiError::BadRequest(
             "This would take admin away from someone else. Only the owner can do that.".into(),
@@ -211,7 +229,11 @@ pub(super) async fn ensure_supers_kept(
 }
 
 /// Checks the roles exist and that the actor may hand them out.
-async fn assignable_roles(db: &PgPool, actor: &CurrentUser, ids: &[i64]) -> Result<Vec<i64>, ApiError> {
+async fn assignable_roles(
+    db: &PgPool,
+    actor: &CurrentUser,
+    ids: &[i64],
+) -> Result<Vec<i64>, ApiError> {
     let mut unique: Vec<i64> = ids.to_vec();
     unique.sort();
     unique.dedup();
@@ -230,7 +252,11 @@ async fn assignable_roles(db: &PgPool, actor: &CurrentUser, ids: &[i64]) -> Resu
     Ok(unique)
 }
 
-async fn set_roles(tx: &mut Transaction<'_, Postgres>, user_id: i64, role_ids: &[i64]) -> Result<(), ApiError> {
+async fn set_roles(
+    tx: &mut Transaction<'_, Postgres>,
+    user_id: i64,
+    role_ids: &[i64],
+) -> Result<(), ApiError> {
     sqlx::query("DELETE FROM user_roles WHERE user_id = $1")
         .bind(user_id)
         .execute(&mut **tx)
@@ -244,12 +270,17 @@ async fn set_roles(tx: &mut Transaction<'_, Postgres>, user_id: i64, role_ids: &
 }
 
 /// Run inside the transaction of any change to users or roles, before commit.
-pub(super) async fn ensure_super_user_left(tx: &mut Transaction<'_, Postgres>, actor: &CurrentUser) -> Result<(), ApiError> {
+pub(super) async fn ensure_super_user_left(
+    tx: &mut Transaction<'_, Postgres>,
+    actor: &CurrentUser,
+) -> Result<(), ApiError> {
     let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM users WHERE user_is_super(id)")
         .fetch_one(&mut **tx)
         .await?;
     if count == 0 {
-        return Err(ApiError::BadRequest("There must always be at least one admin".into()));
+        return Err(ApiError::BadRequest(
+            "There must always be at least one admin".into(),
+        ));
     }
     if actor.is_admin {
         let (still_super,): (bool,) = sqlx::query_as("SELECT user_is_super($1)")
@@ -257,13 +288,18 @@ pub(super) async fn ensure_super_user_left(tx: &mut Transaction<'_, Postgres>, a
             .fetch_one(&mut **tx)
             .await?;
         if !still_super {
-            return Err(ApiError::BadRequest("You can't take away your own admin rights".into()));
+            return Err(ApiError::BadRequest(
+                "You can't take away your own admin rights".into(),
+            ));
         }
     }
     Ok(())
 }
 
-pub async fn list(State(state): State<AppState>, user: CurrentUser) -> Result<Json<UsersResponse>, ApiError> {
+pub async fn list(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<Json<UsersResponse>, ApiError> {
     user.require("users.view")?;
 
     let query = format!("SELECT {USER_COLUMNS} FROM users u ORDER BY u.username");
@@ -318,7 +354,9 @@ pub async fn create(
             if e.constraint().unwrap_or("").contains("email") {
                 return Err(email_taken());
             }
-            return Err(ApiError::Conflict(format!("Username '{username}' is already taken")));
+            return Err(ApiError::Conflict(format!(
+                "Username '{username}' is already taken"
+            )));
         }
         Err(e) => return Err(e.into()),
     };
@@ -332,8 +370,23 @@ pub async fn create(
         "permissions": permissions,
         "two_factor_required": body.two_factor_required,
     });
-    activity::record(&state.db, &user, "users", "created user", None, &username, Some(details)).await;
-    admin_notice(&state.db, &user, "admin_users", format!("{} added the user {username}", user.username), "/manage/users");
+    activity::record(
+        &state.db,
+        &user,
+        "users",
+        "created user",
+        None,
+        &username,
+        Some(details),
+    )
+    .await;
+    admin_notice(
+        &state.db,
+        &user,
+        "admin_users",
+        format!("{} added the user {username}", user.username),
+        "/manage/users",
+    );
     Ok((StatusCode::CREATED, Json(find_user(&state.db, id).await?)))
 }
 
@@ -365,7 +418,9 @@ pub async fn update(
     }
     let suspend_change = body.suspended.filter(|value| *value != target.suspended);
     if suspend_change.is_some() && id == user.id {
-        return Err(ApiError::BadRequest("You can't suspend your own account".into()));
+        return Err(ApiError::BadRequest(
+            "You can't suspend your own account".into(),
+        ));
     }
     let email = match body.email {
         Some(text) => Some(super::profile::clean_email(Some(text))?),
@@ -373,7 +428,9 @@ pub async fn update(
     };
     if id == user.id {
         let email_changes = email.as_ref().is_some_and(|value| *value != target.email);
-        let rule_changes = body.two_factor_required.is_some_and(|value| value != target.two_factor_required);
+        let rule_changes = body
+            .two_factor_required
+            .is_some_and(|value| value != target.two_factor_required);
         if body.password.is_some() || email_changes || rule_changes {
             return Err(ApiError::BadRequest(
                 "Change your own password, email and two-factor rule on your profile".into(),
@@ -438,13 +495,17 @@ pub async fn update(
         }
         details["suspended"] = json!({ "from": target.suspended, "to": suspended });
     }
-    if let Some(required) = body.two_factor_required.filter(|value| *value != target.two_factor_required) {
+    if let Some(required) = body
+        .two_factor_required
+        .filter(|value| *value != target.two_factor_required)
+    {
         sqlx::query("UPDATE users SET two_factor_required = $1 WHERE id = $2")
             .bind(required)
             .bind(id)
             .execute(&mut *tx)
             .await?;
-        details["two_factor_required"] = json!({ "from": target.two_factor_required, "to": required });
+        details["two_factor_required"] =
+            json!({ "from": target.two_factor_required, "to": required });
     }
     if role_ids.is_some() || super_change.is_some() {
         ensure_super_user_left(&mut tx, &user).await?;
@@ -457,8 +518,15 @@ pub async fn update(
             .bind(id)
             .execute(&mut *tx)
             .await?;
-        let added: Vec<&String> = permissions.iter().filter(|p| !target.permissions.contains(p)).collect();
-        let removed: Vec<&String> = target.permissions.iter().filter(|p| !permissions.contains(p)).collect();
+        let added: Vec<&String> = permissions
+            .iter()
+            .filter(|p| !target.permissions.contains(p))
+            .collect();
+        let removed: Vec<&String> = target
+            .permissions
+            .iter()
+            .filter(|p| !permissions.contains(p))
+            .collect();
         if !added.is_empty() {
             details["permissions_added"] = json!(added);
         }
@@ -490,25 +558,52 @@ pub async fn update(
     }
     let password_changed = details.get("password_changed").is_some();
     let email_changed = details.get("email").is_some();
-    activity::record(&state.db, &user, "users", "edited user", None, &target.username, Some(details)).await;
+    activity::record(
+        &state.db,
+        &user,
+        "users",
+        "edited user",
+        None,
+        &target.username,
+        Some(details),
+    )
+    .await;
     if id != user.id {
         if password_changed {
-            let change = Change::ChangedBy { admin: user.username.clone(), what: "password" };
+            let change = Change::ChangedBy {
+                admin: user.username.clone(),
+                what: "password",
+            };
             security_mail::notify(&state.db, id, change, user.ip.clone(), None);
         }
         if email_changed {
-            let change = Change::ChangedBy { admin: user.username.clone(), what: "email address" };
+            let change = Change::ChangedBy {
+                admin: user.username.clone(),
+                what: "email address",
+            };
             security_mail::notify(&state.db, id, change, user.ip.clone(), target.email.clone());
         }
     }
     let after = find_user(&state.db, id).await?;
     if after.is_admin != target.is_admin {
-        let what = if after.is_admin { "made {name} an admin" } else { "took admin away from {name}" };
-        let title = format!("{} {}", user.username, what.replace("{name}", &target.username));
+        let what = if after.is_admin {
+            "made {name} an admin"
+        } else {
+            "took admin away from {name}"
+        };
+        let title = format!(
+            "{} {}",
+            user.username,
+            what.replace("{name}", &target.username)
+        );
         admin_notice(&state.db, &user, "admin_security", title, "/manage/users");
     }
     if after.suspended != target.suspended {
-        let what = if after.suspended { "suspended" } else { "unsuspended" };
+        let what = if after.suspended {
+            "suspended"
+        } else {
+            "unsuspended"
+        };
         let title = format!("{} {what} the user {}", user.username, target.username);
         admin_notice(&state.db, &user, "admin_users", title, "/manage/users");
     }
@@ -524,7 +619,9 @@ pub async fn delete(
     let target = find_user(&state.db, id).await?;
 
     if target.id == user.id {
-        return Err(ApiError::BadRequest("You can't delete your own account".into()));
+        return Err(ApiError::BadRequest(
+            "You can't delete your own account".into(),
+        ));
     }
     require_rank(&user, &target)?;
     require_reach(&state.db, &user, id).await?;
@@ -539,7 +636,16 @@ pub async fn delete(
     tx.commit().await?;
 
     let details = json!({ "email": target.email, "roles": roles_before });
-    activity::record(&state.db, &user, "users", "deleted user", None, &target.username, Some(details)).await;
+    activity::record(
+        &state.db,
+        &user,
+        "users",
+        "deleted user",
+        None,
+        &target.username,
+        Some(details),
+    )
+    .await;
     let title = format!("{} deleted the user {}", user.username, target.username);
     if target.is_admin {
         admin_notice(&state.db, &user, "admin_security", title, "/manage/users");
@@ -550,7 +656,13 @@ pub async fn delete(
 }
 
 /// Mails an admin notice about a change someone made in the panel.
-pub(super) fn admin_notice(db: &sqlx::PgPool, actor: &CurrentUser, kind: &'static str, title: String, path: &'static str) {
+pub(super) fn admin_notice(
+    db: &sqlx::PgPool,
+    actor: &CurrentUser,
+    kind: &'static str,
+    title: String,
+    path: &'static str,
+) {
     let mut fields = vec![("By", actor.username.clone())];
     if let Some(ip) = &actor.ip {
         fields.push(("IP address", ip.clone()));
@@ -560,7 +672,9 @@ pub(super) fn admin_notice(db: &sqlx::PgPool, actor: &CurrentUser, kind: &'stati
         crate::notifications::AdminNotice {
             kind,
             title,
-            description: "This was done in the panel. If you didn't expect it, check the activity log.".to_string(),
+            description:
+                "This was done in the panel. If you didn't expect it, check the activity log."
+                    .to_string(),
             fields,
             path,
             actor: Some(actor.id),
@@ -578,7 +692,9 @@ pub async fn reset_two_factor(
     user.require("users.edit")?;
     let target = find_user(&state.db, id).await?;
     if target.id == user.id {
-        return Err(ApiError::BadRequest("Change your own two-factor sign-in on your profile".into()));
+        return Err(ApiError::BadRequest(
+            "Change your own two-factor sign-in on your profile".into(),
+        ));
     }
     require_rank(&user, &target)?;
     require_reach(&state.db, &user, id).await?;
@@ -592,14 +708,38 @@ pub async fn reset_two_factor(
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
-    activity::record(&state.db, &user, "users", "reset two-factor sign-in of", None, &target.username, None).await;
-    let title = format!("{} reset the two-factor sign-in of {}", user.username, target.username);
+    activity::record(
+        &state.db,
+        &user,
+        "users",
+        "reset two-factor sign-in of",
+        None,
+        &target.username,
+        None,
+    )
+    .await;
+    let title = format!(
+        "{} reset the two-factor sign-in of {}",
+        user.username, target.username
+    );
     admin_notice(&state.db, &user, "admin_security", title, "/manage/users");
-    security_mail::notify(&state.db, id, Change::TwoFactorResetBy { admin: user.username.clone() }, None, None);
+    security_mail::notify(
+        &state.db,
+        id,
+        Change::TwoFactorResetBy {
+            admin: user.username.clone(),
+        },
+        None,
+        None,
+    );
     Ok(StatusCode::NO_CONTENT)
 }
 
-pub async fn create_admin_from_cli(pool: &sqlx::PgPool, username: &str, password: String) -> anyhow::Result<()> {
+pub async fn create_admin_from_cli(
+    pool: &sqlx::PgPool,
+    username: &str,
+    password: String,
+) -> anyhow::Result<()> {
     let username = username.trim().to_lowercase();
     validate_username(&username).map_err(|e| anyhow::anyhow!(error_text(e)))?;
     validate_password(&password).map_err(|e| anyhow::anyhow!(error_text(e)))?;
@@ -621,15 +761,21 @@ pub async fn create_admin_from_cli(pool: &sqlx::PgPool, username: &str, password
     Ok(())
 }
 
-pub async fn reset_password_from_cli(pool: &sqlx::PgPool, username: &str, password: String) -> anyhow::Result<()> {
+pub async fn reset_password_from_cli(
+    pool: &sqlx::PgPool,
+    username: &str,
+    password: String,
+) -> anyhow::Result<()> {
     let username = username.trim().to_lowercase();
     validate_password(&password).map_err(|e| anyhow::anyhow!(error_text(e)))?;
 
-    let user: Option<(i64,)> = sqlx::query_as("SELECT id FROM users WHERE username = $1 OR lower(email) = $1")
-        .bind(&username)
-        .fetch_optional(pool)
-        .await?;
-    let (id,) = user.ok_or_else(|| anyhow::anyhow!("No account with username or email '{username}'"))?;
+    let user: Option<(i64,)> =
+        sqlx::query_as("SELECT id FROM users WHERE username = $1 OR lower(email) = $1")
+            .bind(&username)
+            .fetch_optional(pool)
+            .await?;
+    let (id,) =
+        user.ok_or_else(|| anyhow::anyhow!("No account with username or email '{username}'"))?;
 
     let password_hash = auth::hash_password(password).await?;
     sqlx::query("UPDATE users SET password_hash = $1 WHERE id = $2")

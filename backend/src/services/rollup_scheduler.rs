@@ -28,5 +28,7 @@ pub fn spawn(db: PgPool, redis: RedisPool) {
 fn until_next_rollup(tz: Tz) -> Duration {
     let tomorrow = site_settings::today(tz) + ChronoDuration::days(1);
     let next = site_settings::start_of_day(tomorrow, tz) + ChronoDuration::minutes(5);
-    (next - Utc::now()).to_std().unwrap_or(Duration::from_secs(60))
+    (next - Utc::now())
+        .to_std()
+        .unwrap_or(Duration::from_secs(60))
 }

@@ -60,7 +60,8 @@ fn filtered(query: &LogsQuery) -> Result<Vec<LogLine>, ApiError> {
         .filter(|line| query.after.map(|after| line.id > after).unwrap_or(true))
         .filter(|line| match &needle {
             Some(needle) => {
-                line.message.to_lowercase().contains(needle) || line.target.to_lowercase().contains(needle)
+                line.message.to_lowercase().contains(needle)
+                    || line.target.to_lowercase().contains(needle)
             }
             None => true,
         })
@@ -69,7 +70,10 @@ fn filtered(query: &LogsQuery) -> Result<Vec<LogLine>, ApiError> {
     Ok(lines)
 }
 
-pub async fn list(user: CurrentUser, Query(query): Query<LogsQuery>) -> Result<Json<LogsResponse>, ApiError> {
+pub async fn list(
+    user: CurrentUser,
+    Query(query): Query<LogsQuery>,
+) -> Result<Json<LogsResponse>, ApiError> {
     user.require("system.logs")?;
     let mut lines = filtered(&query)?;
     let matched = lines.len();
@@ -82,7 +86,10 @@ pub async fn list(user: CurrentUser, Query(query): Query<LogsQuery>) -> Result<J
 }
 
 /// Everything that matches as plain text, oldest first, like a log file.
-pub async fn download(user: CurrentUser, Query(query): Query<LogsQuery>) -> Result<impl IntoResponse, ApiError> {
+pub async fn download(
+    user: CurrentUser,
+    Query(query): Query<LogsQuery>,
+) -> Result<impl IntoResponse, ApiError> {
     user.require("system.logs")?;
     let mut lines = filtered(&query)?;
     lines.reverse();
@@ -90,17 +97,27 @@ pub async fn download(user: CurrentUser, Query(query): Query<LogsQuery>) -> Resu
     for line in lines {
         text.push_str(&format!(
             "{} {:>5} {}: {}\n",
-            line.time.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+            line.time
+                .to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
             line.level.to_uppercase(),
             line.target,
             line.message
         ));
     }
-    let name = format!("aerostat-logs-{}.txt", chrono::Utc::now().format("%Y%m%d-%H%M%S"));
+    let name = format!(
+        "aerostat-logs-{}.txt",
+        chrono::Utc::now().format("%Y%m%d-%H%M%S")
+    );
     Ok((
         [
-            (header::CONTENT_TYPE, "text/plain; charset=utf-8".to_string()),
-            (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{name}\"")),
+            (
+                header::CONTENT_TYPE,
+                "text/plain; charset=utf-8".to_string(),
+            ),
+            (
+                header::CONTENT_DISPOSITION,
+                format!("attachment; filename=\"{name}\""),
+            ),
         ],
         text,
     ))
@@ -109,10 +126,22 @@ pub async fn download(user: CurrentUser, Query(query): Query<LogsQuery>) -> Resu
 /// Empties the list in the panel. The terminal and `docker logs` keep
 /// everything. Written to the activity log and as the first new line, so
 /// clearing never goes unnoticed.
-pub async fn clear(State(state): State<AppState>, user: CurrentUser) -> Result<StatusCode, ApiError> {
+pub async fn clear(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<StatusCode, ApiError> {
     user.require("system.logs")?;
     log_buffer::clear();
     tracing::info!("Logs cleared in the panel by {}", user.username);
-    activity::record(&state.db, &user, "system", "cleared the logs", None, "", None).await;
+    activity::record(
+        &state.db,
+        &user,
+        "system",
+        "cleared the logs",
+        None,
+        "",
+        None,
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }

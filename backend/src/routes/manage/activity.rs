@@ -6,8 +6,8 @@ use serde_json::Value;
 
 use crate::activity::CATEGORIES;
 use crate::auth::CurrentUser;
-use crate::site_settings;
 use crate::error::ApiError;
+use crate::site_settings;
 use crate::state::AppState;
 
 const DEFAULT_PER_PAGE: i64 = 25;
@@ -61,7 +61,10 @@ pub struct ActivityResponse {
 
 /// Escapes LIKE wildcards so a search for "50%" means the literal text.
 fn like_pattern(text: &str) -> String {
-    let escaped = text.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
+    let escaped = text
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
     format!("%{escaped}%")
 }
 
@@ -72,7 +75,10 @@ fn can_see(user: &CurrentUser, category: &str) -> bool {
         "maintenance" => user.has("maintenance.view"),
         "services" | "groups" => user.has("services.view"),
         "settings" => {
-            user.has("settings.notifications") || site_settings::PAGE_PERMISSIONS.iter().any(|permission| user.has(permission))
+            user.has("settings.notifications")
+                || site_settings::PAGE_PERMISSIONS
+                    .iter()
+                    .any(|permission| user.has(permission))
         }
         "system" => user.has("system.view"),
         "users" | "account" => user.has("users.view"),
@@ -95,7 +101,10 @@ pub async fn list(
         .map(|category| category.to_string())
         .collect();
     let categories: Vec<String> = match query.category.filter(|category| !category.is_empty()) {
-        Some(category) => allowed.into_iter().filter(|item| *item == category).collect(),
+        Some(category) => allowed
+            .into_iter()
+            .filter(|item| *item == category)
+            .collect(),
         None => allowed,
     };
     let search = query
@@ -103,7 +112,10 @@ pub async fn list(
         .map(|q| q.trim().to_string())
         .filter(|q| !q.is_empty())
         .map(|q| like_pattern(&q));
-    let per_page = query.per_page.unwrap_or(DEFAULT_PER_PAGE).clamp(1, MAX_PER_PAGE);
+    let per_page = query
+        .per_page
+        .unwrap_or(DEFAULT_PER_PAGE)
+        .clamp(1, MAX_PER_PAGE);
     let page = query.page.unwrap_or(1).max(1);
 
     let filter = r#"
@@ -112,11 +124,13 @@ pub async fn list(
             OR a.username ILIKE $2 OR a.action ILIKE $2 OR a.target_label ILIKE $2 OR a.ip ILIKE $2)
     "#;
 
-    let (total,): (i64,) = sqlx::query_as(&format!("SELECT COUNT(*) FROM activity_log a WHERE {filter}"))
-        .bind(&categories)
-        .bind(&search)
-        .fetch_one(&state.db)
-        .await?;
+    let (total,): (i64,) = sqlx::query_as(&format!(
+        "SELECT COUNT(*) FROM activity_log a WHERE {filter}"
+    ))
+    .bind(&categories)
+    .bind(&search)
+    .fetch_one(&state.db)
+    .await?;
 
     let rows: Vec<ActivityRow> = sqlx::query_as(&format!(
         r#"
@@ -148,7 +162,9 @@ pub async fn list(
             target_id: row.target_id,
             target_label: row.target_label,
             ip: row.ip,
-            details: row.details.and_then(|text| serde_json::from_str(&text).ok()),
+            details: row
+                .details
+                .and_then(|text| serde_json::from_str(&text).ok()),
             created_at: row.created_at,
         })
         .collect();

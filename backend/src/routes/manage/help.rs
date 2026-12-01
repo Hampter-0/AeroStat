@@ -42,7 +42,11 @@ fn is_private(ip: &str) -> bool {
     }
 }
 
-pub async fn status(State(state): State<AppState>, user: CurrentUser, headers: HeaderMap) -> Result<Json<InstallStatus>, ApiError> {
+pub async fn status(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    headers: HeaderMap,
+) -> Result<Json<InstallStatus>, ApiError> {
     user.require("system.view")?;
     let client_ip = login_guard::client_ip(&headers);
     Ok(Json(InstallStatus {

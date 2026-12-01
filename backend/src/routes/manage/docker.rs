@@ -52,7 +52,10 @@ pub struct Created {
 }
 
 fn may_view(user: &CurrentUser) -> Result<(), ApiError> {
-    if ["services.view", PERMISSION].iter().any(|permission| user.has(permission)) {
+    if ["services.view", PERMISSION]
+        .iter()
+        .any(|permission| user.has(permission))
+    {
         Ok(())
     } else {
         Err(ApiError::Forbidden)
@@ -74,14 +77,18 @@ async fn host_address(state: &AppState, host: Option<i64>) -> Result<String, Api
     let Some(id) = host else {
         return Ok(docker::default_address());
     };
-    let address: Option<String> = sqlx::query_scalar("SELECT address FROM docker_hosts WHERE id = $1")
-        .bind(id)
-        .fetch_optional(&state.db)
-        .await?;
+    let address: Option<String> =
+        sqlx::query_scalar("SELECT address FROM docker_hosts WHERE id = $1")
+            .bind(id)
+            .fetch_optional(&state.db)
+            .await?;
     address.ok_or(ApiError::NotFound)
 }
 
-pub async fn list(State(state): State<AppState>, user: CurrentUser) -> Result<Json<HostsResponse>, ApiError> {
+pub async fn list(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<Json<HostsResponse>, ApiError> {
     may_view(&user)?;
     let hosts: Vec<HostRow> = sqlx::query_as(
         r#"
@@ -91,7 +98,10 @@ pub async fn list(State(state): State<AppState>, user: CurrentUser) -> Result<Js
     )
     .fetch_all(&state.db)
     .await?;
-    Ok(Json(HostsResponse { default_address: docker::default_address(), hosts }))
+    Ok(Json(HostsResponse {
+        default_address: docker::default_address(),
+        hosts,
+    }))
 }
 
 pub async fn create(
@@ -101,13 +111,23 @@ pub async fn create(
 ) -> Result<(StatusCode, Json<Created>), ApiError> {
     user.require(PERMISSION)?;
     let (name, address) = clean(&body)?;
-    let id: i64 = sqlx::query_scalar("INSERT INTO docker_hosts (name, address) VALUES ($1, $2) RETURNING id")
-        .bind(&name)
-        .bind(&address)
-        .fetch_one(&state.db)
-        .await?;
+    let id: i64 =
+        sqlx::query_scalar("INSERT INTO docker_hosts (name, address) VALUES ($1, $2) RETURNING id")
+            .bind(&name)
+            .bind(&address)
+            .fetch_one(&state.db)
+            .await?;
     let details = serde_json::json!({ "address": address });
-    activity::record(&state.db, &user, "settings", "added Docker host", Some(id.to_string()), &name, Some(details)).await;
+    activity::record(
+        &state.db,
+        &user,
+        "settings",
+        "added Docker host",
+        Some(id.to_string()),
+        &name,
+        Some(details),
+    )
+    .await;
     Ok((StatusCode::CREATED, Json(Created { id })))
 }
 
@@ -130,28 +150,57 @@ pub async fn update(
         return Err(ApiError::NotFound);
     }
     let details = serde_json::json!({ "address": address });
-    activity::record(&state.db, &user, "settings", "changed Docker host", Some(id.to_string()), &name, Some(details)).await;
+    activity::record(
+        &state.db,
+        &user,
+        "settings",
+        "changed Docker host",
+        Some(id.to_string()),
+        &name,
+        Some(details),
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
-pub async fn delete(State(state): State<AppState>, user: CurrentUser, Path(id): Path<i64>) -> Result<StatusCode, ApiError> {
+pub async fn delete(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
     user.require(PERMISSION)?;
     let used: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM services WHERE docker_host_id = $1")
         .bind(id)
         .fetch_one(&state.db)
         .await?;
     if used > 0 {
-        let what = if used == 1 { "1 service uses".to_string() } else { format!("{used} services use") };
-        return Err(ApiError::Conflict(format!("{what} this Docker host. Change or delete them first.")));
+        let what = if used == 1 {
+            "1 service uses".to_string()
+        } else {
+            format!("{used} services use")
+        };
+        return Err(ApiError::Conflict(format!(
+            "{what} this Docker host. Change or delete them first."
+        )));
     }
-    let name: Option<String> = sqlx::query_scalar("DELETE FROM docker_hosts WHERE id = $1 RETURNING name")
-        .bind(id)
-        .fetch_optional(&state.db)
-        .await?;
+    let name: Option<String> =
+        sqlx::query_scalar("DELETE FROM docker_hosts WHERE id = $1 RETURNING name")
+            .bind(id)
+            .fetch_optional(&state.db)
+            .await?;
     let Some(name) = name else {
         return Err(ApiError::NotFound);
     };
-    activity::record(&state.db, &user, "settings", "deleted Docker host", Some(id.to_string()), &name, None).await;
+    activity::record(
+        &state.db,
+        &user,
+        "settings",
+        "deleted Docker host",
+        Some(id.to_string()),
+        &name,
+        None,
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -161,10 +210,16 @@ pub async fn containers(
     user: CurrentUser,
     Query(query): Query<ContainersQuery>,
 ) -> Result<Json<ContainersResponse>, ApiError> {
-    if !["services.create", "services.edit", PERMISSION].iter().any(|permission| user.has(permission)) {
+    if !["services.create", "services.edit", PERMISSION]
+        .iter()
+        .any(|permission| user.has(permission))
+    {
         return Err(ApiError::Forbidden);
     }
     let address = host_address(&state, query.host).await?;
     let containers = docker::list(&address).await.map_err(ApiError::BadRequest)?;
-    Ok(Json(ContainersResponse { address, containers }))
+    Ok(Json(ContainersResponse {
+        address,
+        containers,
+    }))
 }

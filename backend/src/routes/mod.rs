@@ -1,7 +1,7 @@
 mod cards;
 mod incidents;
-pub mod manage;
 mod maintenance;
+pub mod manage;
 mod response_times;
 pub mod settings;
 mod status;
