@@ -1,7 +1,6 @@
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::Json;
-use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sqlx::PgPool;
@@ -410,8 +409,8 @@ pub async fn start_app(
     let secret = two_factor::new_secret();
     let totp = two_factor::totp(secret.clone(), &site_name(&state.db).await, &f.username)?;
     let qr = totp
-        .get_qr_base64()
-        .map_err(|e| ApiError::Internal(anyhow::anyhow!(e)))?;
+        .to_qr_base64()
+        .map_err(|e| ApiError::Internal(anyhow::anyhow!("{e}")))?;
     passkeys::save_state(
         &state.redis,
         &setup_key("app", user.id),
@@ -420,7 +419,7 @@ pub async fn start_app(
     .await?;
     Ok(Json(AppSetup {
         qr,
-        secret: totp.get_secret_base32(),
+        secret: totp.secret().to_base32(),
     }))
 }
 
@@ -765,7 +764,7 @@ pub(super) async fn challenge_for(
     methods.push("recovery");
 
     let mut bytes = [0u8; 16];
-    rand::thread_rng().fill_bytes(&mut bytes);
+    rand::fill(&mut bytes[..]);
     let challenge_id = hex::encode(bytes);
     let challenge = LoginChallenge {
         user_id,

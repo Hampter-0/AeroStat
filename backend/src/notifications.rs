@@ -6,7 +6,6 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
-use rand::RngCore;
 use serde_json::{json, Value};
 use sqlx::PgPool;
 
@@ -573,7 +572,7 @@ struct Card {
 async fn card_image(db: &PgPool, settings: &NotificationSettings, card: Card) -> Option<String> {
     settings.public_url.as_ref()?;
     let mut bytes = [0u8; 16];
-    rand::thread_rng().fill_bytes(&mut bytes);
+    rand::fill(&mut bytes[..]);
     let id = hex::encode(bytes);
     let saved = sqlx::query(
         "INSERT INTO share_cards (id, icon, color, headline, subline) VALUES ($1, $2, $3, $4, $5)",

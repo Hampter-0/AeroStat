@@ -3,7 +3,6 @@ use argon2::Argon2;
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
 use axum::http::HeaderMap;
-use rand::RngCore;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::sync::LazyLock;
@@ -206,7 +205,7 @@ pub async fn verify_password(password: String, hash: String) -> bool {
 /// Returns (token for the client, hash to store). Only the hash ever hits the database.
 pub fn new_session_token() -> (String, String) {
     let mut bytes = [0u8; 32];
-    rand::thread_rng().fill_bytes(&mut bytes);
+    rand::fill(&mut bytes[..]);
     let token = hex::encode(bytes);
     let hash = hash_token(&token);
     (token, hash)

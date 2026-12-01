@@ -23,8 +23,6 @@ pub struct VersionInfo {
 pub struct CheckResult {
     #[serde(flatten)]
     info: VersionInfo,
-    /// Seconds until the button asks GitHub again; None when it just did.
-    wait_seconds: Option<i64>,
 }
 
 async fn info(state: &AppState) -> VersionInfo {
@@ -60,9 +58,8 @@ pub async fn check(
     user: CurrentUser,
 ) -> Result<Json<CheckResult>, ApiError> {
     user.require("system.view")?;
-    let wait_seconds = update_checker::check_now(&state.update_state).await;
+    update_checker::check_now(&state.update_state).await;
     Ok(Json(CheckResult {
         info: info(&state).await,
-        wait_seconds,
     }))
 }
