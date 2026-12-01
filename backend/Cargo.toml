@@ -31,7 +31,7 @@ chrono-tz = "0.10"
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "hostname", "tokio1-rustls-tls"] }
 webauthn-rs = { version = "0.6", features = ["danger-allow-state-serialisation", "conditional-ui"] }
 webauthn-rs-proto = "=0.6.2"
-totp-rs = { version = "5", features = ["qr", "gen_secret", "otpauth"] }
+totp-rs = { version = "6", features = ["qr", "gen_secret", "otpauth"] }
 aes-gcm = "0.11"
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
 webpki-roots = "1"
