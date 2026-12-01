@@ -50,9 +50,9 @@ pub fn router() -> Router<AppState> {
                 crate::backups::MAX_UPLOAD_BYTES as usize,
             )),
         )
-        .route("/backups/:id", delete(backups::delete))
-        .route("/backups/:id/download", get(backups::download))
-        .route("/backups/:id/restore", post(backups::restore))
+        .route("/backups/{id}", delete(backups::delete))
+        .route("/backups/{id}/download", get(backups::download))
+        .route("/backups/{id}/restore", post(backups::restore))
         .route("/version/check", post(version::check))
         .route("/system", get(system::get))
         .route("/profile", patch(profile::update))
@@ -66,7 +66,7 @@ pub fn router() -> Router<AppState> {
             "/profile/passkeys/finish",
             post(passkeys::finish_registration),
         )
-        .route("/profile/passkeys/:id", delete(passkeys::delete))
+        .route("/profile/passkeys/{id}", delete(passkeys::delete))
         .route("/profile/password-login", put(passkeys::set_password_login))
         .route("/profile/two-factor", get(two_factor::status))
         .route("/profile/two-factor/app", post(two_factor::start_app))
@@ -100,7 +100,7 @@ pub fn router() -> Router<AppState> {
             put(two_factor::set_preferred),
         )
         .route("/profile/sessions/others", delete(sessions::end_others))
-        .route("/profile/sessions/:id", delete(sessions::end))
+        .route("/profile/sessions/{id}", delete(sessions::end))
         .route(
             "/profile/notifications",
             get(email::my_notifications).put(email::update_my_notifications),
@@ -109,7 +109,7 @@ pub fn router() -> Router<AppState> {
             "/profile/avatar",
             put(profile::upload_avatar).delete(profile::delete_avatar),
         )
-        .route("/avatar/:id", get(profile::avatar))
+        .route("/avatar/{id}", get(profile::avatar))
         .route("/panel-notices", get(panel_notices::unread))
         .route("/panel-notices/count", get(panel_notices::count))
         .route("/panel-notices/read", post(panel_notices::mark_read))
@@ -118,30 +118,33 @@ pub fn router() -> Router<AppState> {
         .route("/users", get(users::list).post(users::create))
         .route("/roles", get(roles::list).post(roles::create))
         .route(
-            "/roles/:id",
+            "/roles/{id}",
             get(roles::get).patch(roles::update).delete(roles::delete),
         )
-        .route("/users/:id", patch(users::update).delete(users::delete))
-        .route("/users/:id/reset-two-factor", post(users::reset_two_factor))
+        .route("/users/{id}", patch(users::update).delete(users::delete))
+        .route(
+            "/users/{id}/reset-two-factor",
+            post(users::reset_two_factor),
+        )
         .route("/incidents", post(incidents::create))
         .route(
-            "/incidents/:id",
+            "/incidents/{id}",
             patch(incidents::update).delete(incidents::delete),
         )
-        .route("/incidents/:id/updates", post(incidents::add_update))
+        .route("/incidents/{id}/updates", post(incidents::add_update))
         .route(
-            "/incidents/:id/updates/:update_id",
+            "/incidents/{id}/updates/{update_id}",
             patch(incidents::edit_update).delete(incidents::delete_update),
         )
         .route("/services", get(services::list).post(services::create))
         .route("/services/check-now", post(services::check_now))
-        .route("/services/:id/checks", get(services::checks))
-        .route("/services/:id/test", post(services::test_now))
+        .route("/services/{id}/checks", get(services::checks))
+        .route("/services/{id}/test", post(services::test_now))
         .route(
-            "/services/:id",
+            "/services/{id}",
             patch(services::update).delete(services::delete),
         )
-        .route("/services/:id/move", post(services::move_service))
+        .route("/services/{id}/move", post(services::move_service))
         .route("/settings", get(settings::get).patch(settings::update))
         .route(
             "/notifications",
@@ -152,31 +155,34 @@ pub fn router() -> Router<AppState> {
         .route("/email", get(email::get))
         .route("/email/test", post(email::test))
         .route(
-            "/brand/:name",
+            "/brand/{name}",
             put(settings::upload_asset).delete(settings::delete_asset),
         )
         .route("/docker-hosts", get(docker::list).post(docker::create))
         .route(
-            "/docker-hosts/:id",
+            "/docker-hosts/{id}",
             patch(docker::update).delete(docker::delete),
         )
         .route("/docker/containers", get(docker::containers))
         .route("/groups", post(services::create_group))
         .route(
-            "/groups/:id",
+            "/groups/{id}",
             patch(services::update_group).delete(services::delete_group),
         )
-        .route("/groups/:id/move", post(services::move_group))
+        .route("/groups/{id}/move", post(services::move_group))
         .route("/maintenance", post(maintenance::create))
         .route(
-            "/maintenance/:id",
+            "/maintenance/{id}",
             patch(maintenance::update).delete(maintenance::delete),
         )
-        .route("/maintenance/:id/cancel", post(maintenance::cancel))
-        .route("/maintenance/:id/reactivate", post(maintenance::reactivate))
-        .route("/maintenance/:id/updates", post(maintenance::add_update))
+        .route("/maintenance/{id}/cancel", post(maintenance::cancel))
         .route(
-            "/maintenance/:id/updates/:update_id",
+            "/maintenance/{id}/reactivate",
+            post(maintenance::reactivate),
+        )
+        .route("/maintenance/{id}/updates", post(maintenance::add_update))
+        .route(
+            "/maintenance/{id}/updates/{update_id}",
             patch(maintenance::edit_update).delete(maintenance::delete_update),
         )
 }

@@ -91,7 +91,11 @@ pub async fn snapshot(db: &PgPool, table: &str, id: &str) -> Option<Value> {
     let query = format!(
         "SELECT (to_jsonb(t) - 'password_hash' - 'avatar' - 'data')::text FROM {table} t WHERE t.id::text = $1"
     );
-    let row: Option<(String,)> = match sqlx::query_as(&query).bind(id).fetch_optional(db).await {
+    let row: Option<(String,)> = match sqlx::query_as(sqlx::AssertSqlSafe(query))
+        .bind(id)
+        .fetch_optional(db)
+        .await
+    {
         Ok(row) => row,
         Err(e) => {
             tracing::error!("Could not read {table} for the activity log: {e}");
