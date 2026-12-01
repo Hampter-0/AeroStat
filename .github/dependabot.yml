@@ -1,5 +1,7 @@
 version: 2
 updates:
+  # Minor and patch updates come together in one pull request a week.
+  # Major updates get their own pull request, since they can break things.
   - package-ecosystem: cargo
     directory: /backend
     schedule:
@@ -17,13 +19,25 @@ updates:
     groups:
       npm-minor:
         update-types: [minor, patch]
+    ignore:
+      # The types follow the Node.js version in the Dockerfile (an LTS release).
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
 
+  # All actions in one pull request a month.
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
 
   - package-ecosystem: docker
     directories: [/backend, /frontend]
     schedule:
       interval: monthly
+    ignore:
+      # Stay on the Node.js LTS release; move to the next LTS by hand.
+      - dependency-name: node
+        update-types: [version-update:semver-major]
