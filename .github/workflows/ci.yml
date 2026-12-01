@@ -96,7 +96,7 @@ jobs:
 
       # Builds the release image without pushing it, so a broken Dockerfile
       # shows up before a tag.
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@v7
         with:
           context: ${{ matrix.image }}
           platforms: linux/amd64
