@@ -4,6 +4,12 @@ What changed in each release. The GitHub release for a version shows its section
 
 Add a section per release, newest first, with the version as the heading (`## 1.2.3`). Use `###` headings inside it, for example New, Fixes and Changes.
 
+## 0.32.3
+
+### Changes
+
+- Updated the libraries the backend is built on to their newest major versions: the web framework (axum 0.8), the database layer (sqlx 0.9), the Redis client, password hashing (argon2 0.6) and the encryption of authenticator app secrets (aes-gcm 0.11). Nothing changes for you: existing passwords, authenticator apps and databases keep working, and tests now check that they do.
+
 ## 0.32.2
 
 ### New

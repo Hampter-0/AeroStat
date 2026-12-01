@@ -1,6 +1,4 @@
-use argon2::password_hash::{
-    rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString,
-};
+use argon2::password_hash::{phc::PasswordHash, PasswordHasher, PasswordVerifier};
 use argon2::Argon2;
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
@@ -175,10 +173,9 @@ pub fn normalize_permissions(permissions: &[String]) -> Result<Vec<String>, ApiE
 /// Checked against when a login matches no account, so an unknown username
 /// takes as long to refuse as a wrong password.
 static DUMMY_HASH: LazyLock<String> = LazyLock::new(|| {
-    let salt = SaltString::generate(&mut OsRng);
     Argon2::default()
-        .hash_password(b"not-a-real-password", &salt)
-        .map(|hash| hash.to_string())
+        .hash_password(b"not-a-real-password")
+        .map(|hash: PasswordHash| hash.to_string())
         .unwrap_or_default()
 });
 
@@ -188,21 +185,19 @@ pub fn dummy_hash() -> String {
 
 pub async fn hash_password(password: String) -> anyhow::Result<String> {
     tokio::task::spawn_blocking(move || {
-        let salt = SaltString::generate(&mut OsRng);
         Argon2::default()
-            .hash_password(password.as_bytes(), &salt)
-            .map(|hash| hash.to_string())
+            .hash_password(password.as_bytes())
+            .map(|hash: PasswordHash| hash.to_string())
             .map_err(|e| anyhow::anyhow!("hashing failed: {e}"))
     })
     .await?
 }
 
 pub async fn verify_password(password: String, hash: String) -> bool {
-    tokio::task::spawn_blocking(move || match PasswordHash::new(&hash) {
-        Ok(parsed) => Argon2::default()
-            .verify_password(password.as_bytes(), &parsed)
-            .is_ok(),
-        Err(_) => false,
+    tokio::task::spawn_blocking(move || {
+        Argon2::default()
+            .verify_password(password.as_bytes(), hash.as_str())
+            .is_ok()
     })
     .await
     .unwrap_or(false)
@@ -264,7 +259,10 @@ pub const CURRENT_USER_COLUMNS: &str = "u.id, u.username, u.email, u.owner, u.pa
 
 pub async fn load_user(db: &sqlx::PgPool, id: i64) -> Result<CurrentUser, ApiError> {
     let query = format!("SELECT {CURRENT_USER_COLUMNS} FROM users u WHERE u.id = $1");
-    let user: Option<CurrentUser> = sqlx::query_as(&query).bind(id).fetch_optional(db).await?;
+    let user: Option<CurrentUser> = sqlx::query_as(sqlx::AssertSqlSafe(query))
+        .bind(id)
+        .fetch_optional(db)
+        .await?;
     user.ok_or(ApiError::NotFound)
 }
 
@@ -298,7 +296,6 @@ pub fn bearer_token(headers: &HeaderMap) -> Option<String> {
         .map(|token| token.trim().to_string())
 }
 
-#[axum::async_trait]
 impl FromRequestParts<AppState> for CurrentUser {
     type Rejection = ApiError;
 
@@ -312,7 +309,7 @@ impl FromRequestParts<AppState> for CurrentUser {
         let query = format!(
             "SELECT {CURRENT_USER_COLUMNS} FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = $1 AND s.expires_at > now() AND NOT u.suspended"
         );
-        let user: Option<CurrentUser> = sqlx::query_as(&query)
+        let user: Option<CurrentUser> = sqlx::query_as(sqlx::AssertSqlSafe(query))
             .bind(&token_hash)
             .fetch_optional(&state.db)
             .await?;
@@ -368,4 +365,25 @@ pub fn user_agent(headers: &HeaderMap) -> Option<String> {
         .get(axum::http::header::USER_AGENT)
         .and_then(|value| value.to_str().ok())
         .map(|agent| agent.chars().take(400).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Made with argon2 0.5. Passwords stored by older versions must keep
+    // working after a library update.
+    const STORED: &str = "$argon2id$v=19$m=19456,t=2,p=1$DdQl8OrL50AKS+wmdV3RtQ$wHanSsHZmpTaOZfEjbHmbRlb25aspRBQ6tnBR723Zqk";
+
+    #[tokio::test]
+    async fn verifies_hashes_stored_by_older_versions() {
+        assert!(verify_password("correct horse battery staple".into(), STORED.into()).await);
+        assert!(!verify_password("wrong password".into(), STORED.into()).await);
+    }
+
+    #[tokio::test]
+    async fn hashes_and_verifies_again() {
+        let hash = hash_password("another password".into()).await.unwrap();
+        assert!(verify_password("another password".into(), hash).await);
+    }
 }

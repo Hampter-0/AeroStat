@@ -124,15 +124,15 @@ pub async fn list(
             OR a.username ILIKE $2 OR a.action ILIKE $2 OR a.target_label ILIKE $2 OR a.ip ILIKE $2)
     "#;
 
-    let (total,): (i64,) = sqlx::query_as(&format!(
+    let (total,): (i64,) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT COUNT(*) FROM activity_log a WHERE {filter}"
-    ))
+    )))
     .bind(&categories)
     .bind(&search)
     .fetch_one(&state.db)
     .await?;
 
-    let rows: Vec<ActivityRow> = sqlx::query_as(&format!(
+    let rows: Vec<ActivityRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         r#"
         SELECT a.id, a.user_id, a.username, EXTRACT(EPOCH FROM u.avatar_updated_at)::bigint AS avatar_version,
             a.category, a.action, a.target_id, a.target_label, a.ip, a.details::text AS details, a.created_at
@@ -142,7 +142,7 @@ pub async fn list(
         ORDER BY a.id DESC
         LIMIT $3 OFFSET $4
         "#
-    ))
+    )))
     .bind(&categories)
     .bind(&search)
     .bind(per_page)

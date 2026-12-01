@@ -394,7 +394,7 @@ async fn unique_id(
     let mut candidate = base.clone();
     let mut counter = 2;
     loop {
-        let (taken,): (bool,) = sqlx::query_as(&query)
+        let (taken,): (bool,) = sqlx::query_as(sqlx::AssertSqlSafe(query.clone()))
             .bind(&candidate)
             .fetch_one(db)
             .await?;
@@ -938,6 +938,9 @@ async fn save_order(db: &PgPool, table: &str, ids: Vec<String>) -> Result<(), Ap
     let query = format!(
         "UPDATE {table} t SET sort_order = o.position - 1 FROM unnest($1::text[]) WITH ORDINALITY AS o(id, position) WHERE t.id = o.id"
     );
-    sqlx::query(&query).bind(&ids).execute(db).await?;
+    sqlx::query(sqlx::AssertSqlSafe(query))
+        .bind(&ids)
+        .execute(db)
+        .await?;
     Ok(())
 }

@@ -32,7 +32,7 @@ pub struct MaintenanceDetail {
 
 pub async fn list(State(state): State<AppState>) -> Json<Vec<Maintenance>> {
     let query = format!("{SELECT_MAINTENANCE} ORDER BY scheduled_start DESC");
-    let rows: Vec<Maintenance> = sqlx::query_as(&query)
+    let rows: Vec<Maintenance> = sqlx::query_as(sqlx::AssertSqlSafe(query))
         .fetch_all(&state.db)
         .await
         .unwrap_or_default();
@@ -45,7 +45,7 @@ pub async fn get(
     Path(id): Path<i64>,
 ) -> Result<Json<MaintenanceDetail>, StatusCode> {
     let query = format!("{SELECT_MAINTENANCE} WHERE id = $1");
-    let maintenance: Maintenance = sqlx::query_as(&query)
+    let maintenance: Maintenance = sqlx::query_as(sqlx::AssertSqlSafe(query))
         .bind(id)
         .fetch_optional(&state.db)
         .await

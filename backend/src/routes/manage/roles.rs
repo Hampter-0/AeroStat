@@ -69,7 +69,10 @@ pub async fn summaries(db: &PgPool, ids: &[i64]) -> Result<Vec<RoleSummary>, Api
 
 async fn find_role(db: &PgPool, id: i64) -> Result<RoleRow, ApiError> {
     let query = format!("SELECT {ROLE_COLUMNS} FROM roles r WHERE r.id = $1");
-    let role: Option<RoleRow> = sqlx::query_as(&query).bind(id).fetch_optional(db).await?;
+    let role: Option<RoleRow> = sqlx::query_as(sqlx::AssertSqlSafe(query))
+        .bind(id)
+        .fetch_optional(db)
+        .await?;
     role.ok_or(ApiError::NotFound)
 }
 
@@ -126,7 +129,9 @@ pub async fn list(
 ) -> Result<Json<RolesResponse>, ApiError> {
     user.require("roles.view")?;
     let query = format!("SELECT {ROLE_COLUMNS} FROM roles r ORDER BY r.name");
-    let roles: Vec<RoleRow> = sqlx::query_as(&query).fetch_all(&state.db).await?;
+    let roles: Vec<RoleRow> = sqlx::query_as(sqlx::AssertSqlSafe(query))
+        .fetch_all(&state.db)
+        .await?;
     Ok(Json(RolesResponse {
         roles,
         permission_groups: PERMISSION_GROUPS,

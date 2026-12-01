@@ -33,16 +33,24 @@ fn cipher() -> anyhow::Result<Aes256Gcm> {
 }
 
 pub fn encrypt(plain: &[u8]) -> anyhow::Result<String> {
-    let mut nonce = [0u8; 12];
-    rand::thread_rng().fill_bytes(&mut nonce);
-    let sealed = cipher()?
-        .encrypt(Nonce::from_slice(&nonce), plain)
-        .map_err(|_| anyhow::anyhow!("could not encrypt"))?;
-    Ok(format!("v1:{}{}", hex::encode(nonce), hex::encode(sealed)))
+    seal(&cipher()?, plain)
 }
 
 /// Fails when SECRET_KEY changed since the value was stored.
 pub fn decrypt(text: &str) -> anyhow::Result<Vec<u8>> {
+    open(&cipher()?, text)
+}
+
+fn seal(cipher: &Aes256Gcm, plain: &[u8]) -> anyhow::Result<String> {
+    let mut nonce = [0u8; 12];
+    rand::thread_rng().fill_bytes(&mut nonce);
+    let sealed = cipher
+        .encrypt(&Nonce::from(nonce), plain)
+        .map_err(|_| anyhow::anyhow!("could not encrypt"))?;
+    Ok(format!("v1:{}{}", hex::encode(nonce), hex::encode(sealed)))
+}
+
+fn open(cipher: &Aes256Gcm, text: &str) -> anyhow::Result<Vec<u8>> {
     let Some(body) = text.strip_prefix("v1:") else {
         anyhow::bail!("unknown format");
     };
@@ -51,8 +59,9 @@ pub fn decrypt(text: &str) -> anyhow::Result<Vec<u8>> {
         anyhow::bail!("too short");
     }
     let (nonce, sealed) = bytes.split_at(12);
-    cipher()?
-        .decrypt(Nonce::from_slice(nonce), sealed)
+    let nonce = Nonce::try_from(nonce).map_err(|_| anyhow::anyhow!("bad nonce"))?;
+    cipher
+        .decrypt(&nonce, sealed)
         .map_err(|_| anyhow::anyhow!("SECRET_KEY changed or the value is damaged"))
 }
 
@@ -154,4 +163,43 @@ pub fn new_recovery_codes() -> Vec<(String, String)> {
 /// Recovery codes have 15 letters and digits, app and email codes 6 digits.
 pub fn looks_like_recovery_code(code: &str) -> bool {
     code.chars().filter(|c| c.is_ascii_alphanumeric()).count() == 15
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Made with aes-gcm 0.10. Secrets stored by older versions must keep
+    // opening after a library update, or every authenticator app breaks.
+    const STORED: &str = "v1:bae9c5447ab3ac56679383a9d1980a949b4546db2d63a3cfa63af961e665c1cff00853853d689dfe84b3592e0161dc0511dbce9cacadaa39";
+
+    fn test_cipher() -> Aes256Gcm {
+        Aes256Gcm::new_from_slice(&[7u8; 32]).unwrap()
+    }
+
+    #[test]
+    fn opens_secrets_stored_by_older_versions() {
+        let plain = open(&test_cipher(), STORED).unwrap();
+        assert_eq!(plain, b"JBSWY3DPEHPK3PXP-test-secret");
+    }
+
+    #[test]
+    fn seals_and_opens_again() {
+        let sealed = seal(&test_cipher(), b"secret").unwrap();
+        assert_eq!(open(&test_cipher(), &sealed).unwrap(), b"secret");
+    }
+
+    #[test]
+    fn refuses_another_key() {
+        let other = Aes256Gcm::new_from_slice(&[8u8; 32]).unwrap();
+        assert!(open(&other, STORED).is_err());
+    }
+
+    #[test]
+    fn code_hashes_stay_the_same() {
+        assert_eq!(
+            hash_code("123456"),
+            "8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92"
+        );
+    }
 }

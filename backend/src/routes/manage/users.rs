@@ -135,7 +135,10 @@ pub(super) fn validate_password(password: &str) -> Result<(), ApiError> {
 
 async fn find_user(db: &PgPool, id: i64) -> Result<UserRow, ApiError> {
     let query = format!("SELECT {USER_COLUMNS} FROM users u WHERE u.id = $1");
-    let user: Option<UserRow> = sqlx::query_as(&query).bind(id).fetch_optional(db).await?;
+    let user: Option<UserRow> = sqlx::query_as(sqlx::AssertSqlSafe(query))
+        .bind(id)
+        .fetch_optional(db)
+        .await?;
     user.ok_or(ApiError::NotFound)
 }
 
@@ -303,7 +306,9 @@ pub async fn list(
     user.require("users.view")?;
 
     let query = format!("SELECT {USER_COLUMNS} FROM users u ORDER BY u.username");
-    let users: Vec<UserRow> = sqlx::query_as(&query).fetch_all(&state.db).await?;
+    let users: Vec<UserRow> = sqlx::query_as(sqlx::AssertSqlSafe(query))
+        .fetch_all(&state.db)
+        .await?;
     let roles = roles::all_summaries(&state.db).await?;
 
     Ok(Json(UsersResponse {

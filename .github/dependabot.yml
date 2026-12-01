@@ -23,6 +23,12 @@ updates:
       # The types follow the Node.js version in the Dockerfile (an LTS release).
       - dependency-name: "@types/node"
         update-types: [version-update:semver-major]
+      # typescript-eslint doesn't support TypeScript 7 yet, and the plugins in
+      # eslint-config-next only support ESLint up to 9. Remove these once they do.
+      - dependency-name: typescript
+        versions: [">=7"]
+      - dependency-name: eslint
+        versions: [">=10"]
 
   # All actions in one pull request a month.
   - package-ecosystem: github-actions
