@@ -10,7 +10,7 @@ pub(super) async fn deliver_email(
     event: &Event,
     image: Option<String>,
 ) -> anyhow::Result<()> {
-    if mailer::config().is_none() {
+    if mailer::config().is_none() || !settings.email_on() {
         return Ok(());
     }
     let recipients: Vec<(String,)> = sqlx::query_as(
@@ -112,7 +112,6 @@ pub(super) fn email_body(
     settings: &NotificationSettings,
     brand: &crate::email_layout::Brand,
 ) -> (String, String) {
-    let color = format!("#{:06X}", content.color);
     let title = escape(&content.title);
     let description = escape(&content.description).replace('\n', "<br>");
 
@@ -170,10 +169,9 @@ pub(super) fn email_body(
         ),
     };
     let html = brand.page(&format!(
-        r#"<div style="height:4px;margin:0 0 20px;border-radius:2px;background:{color};font-size:0;line-height:0">&nbsp;</div>
-{image_row}{intro}
+        r#"{image_row}{intro}
 {fields_html}{button}
-<p style="margin:16px 0 0;font-size:12px;line-height:1.5;color:#64748b">You get this email because you turned on email notifications on {site_html}.{manage}</p>"#,
+<p class="sub" style="margin:16px 0 0;font-size:12px;line-height:1.5;color:#64748b">You get this email because you turned on email notifications on {site_html}.{manage}</p>"#,
         site_html = escape(site),
     ));
 

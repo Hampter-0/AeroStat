@@ -94,7 +94,7 @@ pub async fn send_test_event(
         sent.push("your webhook");
     }
 
-    if let (Some(to), Some(_)) = (email, mailer::config()) {
+    if let (Some(to), Some(_), true) = (email, mailer::config(), settings.email_on()) {
         let (html, text) = email_body(
             &site,
             &plain,
@@ -234,7 +234,7 @@ pub async fn send_template_test(
         email: own_email,
     };
     let mut sent = send_test_content(db, &settings, content.clone()).await?;
-    if let (Some(to), Some(_)) = (email, mailer::config()) {
+    if let (Some(to), Some(_), true) = (email, mailer::config(), settings.email_on()) {
         let site = site_name(db).await;
         let (html, text) = email_body(
             &site,

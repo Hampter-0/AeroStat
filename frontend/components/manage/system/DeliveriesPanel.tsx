@@ -17,6 +17,7 @@ import {
   type DeliveryRow,
 } from '@/lib/deliveries'
 import { formatDateTimeShort } from '@/lib/time'
+import EmailFrame from '@/components/manage/EmailFrame'
 
 function payloadText(value: unknown): string {
   if (typeof value === 'string') {
@@ -35,12 +36,7 @@ function DeliveryView({ delivery }: { delivery: DeliveryDetail }) {
           <dt>Subject</dt>
           <dd>{payloadText(delivery.payload.subject)}</dd>
         </dl>
-        <iframe
-          className="delivery-frame"
-          title="The email as it was sent"
-          sandbox=""
-          srcDoc={payloadText(delivery.payload.html)}
-        />
+        <EmailFrame className="delivery-frame" title="The email as it was sent" html={payloadText(delivery.payload.html)} />
       </div>
     )
   }

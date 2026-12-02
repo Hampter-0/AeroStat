@@ -210,9 +210,10 @@ export default function NotificationsForm({ settings }: { settings: Notification
               name="Email"
               description={emailDescription}
               configured={settings.email_configured === true}
-              enabled={true}
+              enabled={!disabled.includes('email')}
               configureText="Configure mail"
               href="/manage/settings?tab=email"
+              onToggle={toggle}
               busy={busy}
             />
           )}

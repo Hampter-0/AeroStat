@@ -244,8 +244,9 @@ pub struct Preview {
     email_text: Option<String>,
 }
 
-/// The template filled with sample values. Empty parts show the built-in text.
-fn render_sample(body: &TemplateBody, site: String) -> Result<Preview, ApiError> {
+/// The template filled with sample values and the name of the person who
+/// looks at it. Empty parts show the built-in text.
+fn render_sample(body: &TemplateBody, site: String, username: &str) -> Result<Preview, ApiError> {
     let Some(template) = notification_templates::find(&body.id) else {
         return Err(ApiError::BadRequest(format!(
             "Unknown notification: {}",
@@ -269,6 +270,9 @@ fn render_sample(body: &TemplateBody, site: String) -> Result<Preview, ApiError>
     }
     let mut sample = notification_templates::sample_vars(template);
     sample.insert("site".to_string(), site);
+    if sample.contains_key("username") {
+        sample.insert("username".to_string(), username.to_string());
+    }
     let render = |source: &str, fallback: &str| -> Result<String, ApiError> {
         let source = if source.trim().is_empty() {
             fallback
@@ -329,7 +333,7 @@ pub async fn preview(
 ) -> Result<Json<Preview>, ApiError> {
     user.require("settings.notifications")?;
     let site = notifications::site_name(&state.db).await;
-    let mut preview = render_sample(&body, site)?;
+    let mut preview = render_sample(&body, site, &user.username)?;
     // The whole email as it arrives: the logo at the top and the parts that
     // are always added, like the button or the code.
     if let Some(html) = preview.email_html.take() {
@@ -338,22 +342,27 @@ pub async fn preview(
         let account = notification_templates::find(&body.id)
             .map(|template| template.account)
             .unwrap_or(false);
-        match body.id.as_str() {
-            "password_reset" => page.push_str(&brand.button("#", "Choose a new password")),
-            "sign_in_code" => page.push_str(
-                r#"<p style="margin:0 0 16px;font-size:32px;font-weight:700;letter-spacing:6px;color:#0f172a">482913</p>"#,
-            ),
-            _ if !account => {
-                page.push_str(&crate::email_layout::note(
-                    "The details, like the status and the affected services, are added here.",
-                ));
-                page.push_str(&brand.button("#", "View on the status page"));
-            }
-            _ => {}
+        if account {
+            page.push_str(&account_extras(&brand, &body.id));
+        } else {
+            page.push_str(&crate::email_layout::note(
+                "The details, like the status and the affected services, are added here.",
+            ));
+            page.push_str(&brand.button("#", "View on the status page"));
         }
         preview.email_html = Some(brand.page(&page));
     }
     Ok(Json(preview))
+}
+
+/// The parts the server adds to an account email, like the reset button or
+/// the code, with sample values.
+fn account_extras(brand: &crate::email_layout::Brand, id: &str) -> String {
+    match id {
+        "password_reset" => brand.button("#", "Choose a new password"),
+        "sign_in_code" => r#"<p style="margin:0 0 16px;font-size:32px;font-weight:700;letter-spacing:6px;color:#0f172a">482913</p>"#.to_string(),
+        _ => String::new(),
+    }
 }
 
 /// Sends the template with sample values to every channel and by email.
@@ -364,7 +373,7 @@ pub async fn test(
 ) -> Result<Json<TestSent>, ApiError> {
     user.require("settings.notifications")?;
     let site = notifications::site_name(&state.db).await;
-    let preview = render_sample(&body, site.clone())?;
+    let preview = render_sample(&body, site.clone(), &user.username)?;
     let is_account = notification_templates::find(&body.id)
         .map(|template| template.account)
         .unwrap_or(false);
@@ -376,6 +385,7 @@ pub async fn test(
         };
         let brand = crate::email_layout::brand(&state.db).await;
         let mut html = brand.content(preview.email_html.as_deref().unwrap_or_default());
+        html.push_str(&account_extras(&brand, &body.id));
         html.push_str(&crate::email_layout::note(
             "This is a test of an account email, filled in with sample values.",
         ));

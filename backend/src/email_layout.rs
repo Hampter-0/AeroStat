@@ -19,8 +19,8 @@ pub const DEFAULT_HEADER: &str = r#"<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0
 <title>{{ site }}</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
-<meta name="color-scheme" content="light">
-<meta name="supported-color-schemes" content="light">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
 <style>
 @media only screen and (max-width: 600px) {
 .inner-body {
@@ -376,6 +376,82 @@ img {
 .break-all {
     word-break: break-all;
 }
+
+/* Dark mode, for mail apps that support it */
+
+@media (prefers-color-scheme: dark) {
+    body,
+    .wrapper,
+    .content {
+        background-color: #0f141c !important;
+        color: #a0aec0 !important;
+    }
+
+    .body {
+        background-color: #0f141c !important;
+        border-color: #0f141c !important;
+    }
+
+    .inner-body {
+        background-color: #1a202c !important;
+        border-color: #2d3748 !important;
+        box-shadow: none !important;
+    }
+
+    .header a,
+    h1,
+    h2,
+    h3,
+    .content-cell strong {
+        color: #f7fafc !important;
+    }
+
+    .content-cell p,
+    .content-cell li,
+    .content-cell td {
+        color: #cbd5e0 !important;
+    }
+
+    .content-cell .sub,
+    .footer,
+    .footer p,
+    .footer td {
+        color: #a0aec0 !important;
+    }
+
+    .content-cell table,
+    .content-cell td,
+    .content-cell div,
+    .subcopy {
+        border-color: #2d3748 !important;
+    }
+
+    a {
+        color: #90b4fe !important;
+    }
+
+    .footer a,
+    .content-cell .sub a {
+        color: #a0aec0 !important;
+    }
+
+    .button-blue,
+    .button-primary {
+        background-color: #edf2f7 !important;
+        border-color: #edf2f7 !important;
+        color: #1a202c !important;
+    }
+
+    .panel {
+        border-color: #edf2f7 !important;
+    }
+
+    .panel-content,
+    .panel-content p {
+        background-color: #2d3748 !important;
+        color: #cbd5e0 !important;
+    }
+}
 "#;
 
 /// The header, footer and CSS of the email frame.
@@ -529,7 +605,7 @@ impl Brand {
 
     pub fn button(&self, href: &str, label: &str) -> String {
         format!(
-            r#"<table class="action" align="center" width="100%" cellpadding="0" cellspacing="0" role="presentation"><tr><td align="center"><a href="{}" class="button button-primary" target="_blank" rel="noopener">{}</a></td></tr></table>"#,
+            r#"<table class="action" align="center" width="100%" cellpadding="0" cellspacing="0" role="presentation"><tr><td align="center"><a href="{}" class="button button-primary" target="_blank" rel="noopener" style="color: #ffffff;">{}</a></td></tr></table>"#,
             escape(href),
             escape(label)
         )

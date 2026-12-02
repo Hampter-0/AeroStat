@@ -4,6 +4,20 @@ What changed in each release. The GitHub release for a version shows its section
 
 Add a section per release, newest first, with the version as the heading (`## 1.2.3`). Use `###` headings inside it, for example New, Fixes and Changes.
 
+## 0.34.1
+
+### New
+
+- **A switch on the Email card** under **Settings → Notifications**, like the other integrations. Turning it off stops notification emails for everyone. Account emails like reset links and sign-in codes are always sent.
+- **Emails follow dark mode** in mail apps that support it. The default layout has dark colours for the background, the text and the button.
+
+### Fixes
+
+- The coloured bar at the top of notification emails is gone.
+- The text on the email button was blue in some mail apps. It is white again.
+- Previews and test emails of account emails show your own username instead of a sample name. The test email of a sign-in code or password reset now also shows the code or the button.
+- Clicking a link in an email preview opened the page inside the preview. Links now open in a new tab, and sample links do nothing.
+
 ## 0.34.0
 
 ### New

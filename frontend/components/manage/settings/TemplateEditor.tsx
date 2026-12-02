@@ -5,6 +5,7 @@ import { previewTemplate, saveTemplate, testTemplate } from '@/app/manage/(panel
 import { useToast } from '@/components/manage/toast/Toasts'
 import CodeEditor, { type CodeEditorHandle } from '@/components/manage/CodeEditor'
 import type { NotificationTemplate } from '@/lib/notifications'
+import EmailFrame from '@/components/manage/EmailFrame'
 
 type FieldName = 'title' | 'body' | 'emailSubject' | 'emailBody'
 
@@ -339,7 +340,7 @@ export default function TemplateEditor({ template }: { template: NotificationTem
             {previewError === '' && (
               <div className="template-email-preview">
                 <span className="template-email-subject">{emailSubjectText}</span>
-                {emailFrame !== '' && <iframe sandbox="allow-same-origin" srcDoc={emailFrame} title="Email preview" />}
+                {emailFrame !== '' && <EmailFrame html={emailFrame} title="Email preview" />}
               </div>
             )}
           </div>
