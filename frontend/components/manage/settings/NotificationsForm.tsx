@@ -1,60 +1,28 @@
 'use client'
 
-import { useActionState } from 'react'
+import { useActionState, useRef, useState, useTransition } from 'react'
 import type { FormState } from '@/app/manage/actions'
-import { saveNotifications, sendTestNotification, sendTestSlow } from '@/app/manage/(panel)/settings/actions'
-import { useResultToast } from '@/components/manage/toast/Toasts'
+import { saveNotifications, sendTestNotification, sendTestSlow, toggleChannel } from '@/app/manage/(panel)/settings/actions'
+import { Search } from '@/components/icons'
+import ChannelDialog from '@/components/manage/settings/ChannelDialog'
+import IntegrationCard from '@/components/manage/settings/IntegrationCard'
+import { DiscordIcon, EmailIcon, SlackIcon, WebhookIcon } from '@/components/manage/settings/IntegrationIcons'
+import SecretField from '@/components/manage/settings/SecretField'
+import { useResultToast, useToast } from '@/components/manage/toast/Toasts'
 import { EVENT_GROUPS, type NotificationSettings } from '@/lib/notifications'
 import { useFormSubmit } from '@/lib/use-form-submit'
 
 const initialState: FormState = { error: null, success: null }
 
-function SecretField({
-  name,
-  label,
-  placeholder,
-  hint,
-  saved,
-  savedText,
-  removeLabel,
-  removeHint,
-}: {
-  name: string
-  label: string
-  placeholder: string
-  hint: string
-  saved: boolean
-  savedText: string
-  removeLabel: string
-  removeHint: string
-}) {
-  let fieldHint = hint
-  let fieldPlaceholder = placeholder
-  if (saved) {
-    fieldHint = savedText
-    fieldPlaceholder = 'Saved, leave empty to keep it'
-  }
-  return (
-    <>
-      <label>
-        <span>{label}</span>
-        <input name={name} type="password" autoComplete="off" placeholder={fieldPlaceholder} />
-        <small className="field-hint">{fieldHint}</small>
-      </label>
-      {saved && (
-        <label className="check-row hint-row">
-          <input type="checkbox" name={'remove_' + name} />
-          <span>
-            <strong>{removeLabel}</strong>
-            <small>{removeHint}</small>
-          </span>
-        </label>
-      )}
-    </>
-  )
-}
+const CATEGORIES = [
+  { id: 'all', label: 'All' },
+  { id: 'chat', label: 'Chat' },
+  { id: 'webhooks', label: 'Webhooks' },
+  { id: 'email', label: 'Email' },
+]
 
 export default function NotificationsForm({ settings }: { settings: NotificationSettings }) {
+  const show = useToast()
   const [state, formAction, pending] = useActionState(saveNotifications, initialState)
   useResultToast(state)
   const { formRef, onSubmit } = useFormSubmit(formAction, state)
@@ -62,6 +30,13 @@ export default function NotificationsForm({ settings }: { settings: Notification
   useResultToast(testState)
   const [slowState, slowAction, slowTesting] = useActionState(sendTestSlow, initialState)
   useResultToast(slowState)
+  const [category, setCategory] = useState('all')
+  const [query, setQuery] = useState('')
+  const [disabled, setDisabled] = useState(settings.disabled_channels || [])
+  const [busy, startBusy] = useTransition()
+  const discordRef = useRef<HTMLDialogElement>(null)
+  const slackRef = useRef<HTMLDialogElement>(null)
+  const webhookRef = useRef<HTMLDialogElement>(null)
 
   let anyChannel = false
   if (settings.discord_configured || settings.slack_configured || settings.webhook_configured) {
@@ -72,6 +47,100 @@ export default function NotificationsForm({ settings }: { settings: Notification
   if (settings.public_url) {
     addressText = 'Messages link to ' + settings.public_url + '. Change it under Settings → General.'
   }
+
+  function toggle(id: string, on: boolean) {
+    startBusy(async function () {
+      const result = await toggleChannel(id, on)
+      if (result.error) {
+        show(result.error, 'error')
+        return
+      }
+      if (on) {
+        setDisabled(
+          disabled.filter(function (item) {
+            return item !== id
+          }),
+        )
+      } else {
+        setDisabled(disabled.concat([id]))
+      }
+      show(result.success || 'Saved', 'success')
+    })
+  }
+
+  function openDialog(id: string) {
+    let dialog = discordRef.current
+    if (id === 'slack') {
+      dialog = slackRef.current
+    } else if (id === 'webhook') {
+      dialog = webhookRef.current
+    }
+    if (dialog) {
+      dialog.showModal()
+    }
+  }
+
+  function closeAll() {
+    for (const dialog of [discordRef.current, slackRef.current, webhookRef.current]) {
+      if (dialog && dialog.open) {
+        dialog.close()
+      }
+    }
+  }
+
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    closeAll()
+    onSubmit(event)
+  }
+
+  function changeQuery(event: React.ChangeEvent<HTMLInputElement>) {
+    setQuery(event.target.value)
+  }
+
+  const cards = [
+    {
+      id: 'discord',
+      category: 'chat',
+      icon: <DiscordIcon />,
+      iconClass: 'is-discord',
+      name: 'Discord',
+      description: 'Post messages in a Discord channel when a service goes down, an incident is posted or maintenance starts.',
+      configured: settings.discord_configured,
+      configureText: 'Configure webhook',
+    },
+    {
+      id: 'slack',
+      category: 'chat',
+      icon: <SlackIcon />,
+      iconClass: 'is-slack',
+      name: 'Slack',
+      description: 'Send the same messages to a Slack channel through an incoming webhook.',
+      configured: settings.slack_configured === true,
+      configureText: 'Configure webhook',
+    },
+    {
+      id: 'webhook',
+      category: 'webhooks',
+      icon: <WebhookIcon />,
+      iconClass: 'is-webhook',
+      name: 'Your own webhook',
+      description: 'A POST with JSON for every event, for your own scripts or tools like n8n. Signed with HMAC-SHA256 when you set a secret.',
+      configured: settings.webhook_configured === true,
+      configureText: 'Configure webhook',
+    },
+  ]
+
+  const needle = query.trim().toLowerCase()
+  function matches(name: string, description: string, cardCategory: string): boolean {
+    const inCategory = category === 'all' || category === cardCategory
+    const found = needle === '' || (name + ' ' + description).toLowerCase().includes(needle)
+    return inCategory && found
+  }
+  const emailDescription = 'Everyone picks their own email notifications on their Profile. Set up the mail server under Settings → Email.'
+  const showEmail = matches('Email', emailDescription, 'email')
+  const shownCards = cards.filter(function (card) {
+    return matches(card.name, card.description, card.category)
+  })
 
   let saveText = 'Save'
   if (pending) {
@@ -88,48 +157,117 @@ export default function NotificationsForm({ settings }: { settings: Notification
 
   return (
     <>
-      <form ref={formRef} action={formAction} onSubmit={onSubmit} className="manage-form">
-        <SecretField
-          name="discord_webhook_url"
-          label="Discord webhook URL"
-          placeholder="https://discord.com/api/webhooks/…"
-          hint="Server settings → Integrations → Webhooks → New Webhook → Copy Webhook URL."
-          saved={settings.discord_configured}
-          savedText={'A webhook is saved (' + settings.discord_hint + '). Paste a new URL to replace it.'}
-          removeLabel="Remove the Discord webhook"
-          removeHint="Stop sending messages to Discord."
-        />
-        <SecretField
-          name="slack_webhook_url"
-          label="Slack webhook URL"
-          placeholder="https://hooks.slack.com/services/…"
-          hint="Create a Slack app with Incoming Webhooks turned on, add a webhook to your channel and copy its URL."
-          saved={settings.slack_configured === true}
-          savedText={'A webhook is saved (' + settings.slack_hint + '). Paste a new URL to replace it.'}
-          removeLabel="Remove the Slack webhook"
-          removeHint="Stop sending messages to Slack."
-        />
-        <SecretField
-          name="webhook_url"
-          label="Your own webhook URL"
-          placeholder="https://example.com/hooks/aerostat"
-          hint="Gets a POST with JSON for every event below, for your own scripts or tools like n8n."
-          saved={settings.webhook_configured === true}
-          savedText={'Messages go to ' + settings.webhook_hint + '. Paste a new URL to replace it.'}
-          removeLabel="Remove the webhook"
-          removeHint="Stop sending messages to your webhook."
-        />
-        <SecretField
-          name="webhook_secret"
-          label="Webhook secret (optional)"
-          placeholder="A long random text"
-          hint="Signs each request: the X-AeroStat-Signature header holds sha256= and the HMAC-SHA256 of the body."
-          saved={settings.webhook_secret_set === true}
-          savedText="A secret is saved. Type a new one to replace it."
-          removeLabel="Remove the secret"
-          removeHint="Send webhook requests without a signature."
-        />
+      <form ref={formRef} action={formAction} onSubmit={submit} className="manage-form">
+        <div className="integrations-toolbar">
+          <label className="activity-search">
+            <Search />
+            <input value={query} onChange={changeQuery} placeholder="Search integrations…" aria-label="Search integrations" />
+          </label>
+          <nav className="delivery-filters" aria-label="Category">
+            {CATEGORIES.map(function (option) {
+              let className = 'delivery-filter'
+              if (option.id === category) {
+                className = className + ' active'
+              }
+              function pick() {
+                setCategory(option.id)
+              }
+              return (
+                <button type="button" className={className} onClick={pick} key={option.id}>
+                  {option.label}
+                </button>
+              )
+            })}
+          </nav>
+        </div>
+
+        <div className="integration-grid">
+          {shownCards.map(function (card) {
+            return (
+              <IntegrationCard
+                id={card.id}
+                icon={card.icon}
+                iconClass={card.iconClass}
+                name={card.name}
+                description={card.description}
+                configured={card.configured}
+                enabled={!disabled.includes(card.id)}
+                configureText={card.configureText}
+                onToggle={toggle}
+                onConfigure={function () {
+                  openDialog(card.id)
+                }}
+                busy={busy}
+                key={card.id}
+              />
+            )
+          })}
+          {showEmail && (
+            <IntegrationCard
+              id="email"
+              icon={<EmailIcon />}
+              iconClass="is-email"
+              name="Email"
+              description={emailDescription}
+              configured={settings.email_configured === true}
+              enabled={true}
+              configureText="Configure mail"
+              href="/manage/settings?tab=email"
+              busy={busy}
+            />
+          )}
+          {shownCards.length === 0 && !showEmail && <p className="manage-empty">No integrations match your search.</p>}
+        </div>
         <p className="field-hint notification-address">{addressText}</p>
+
+        <ChannelDialog dialogRef={discordRef} title="Discord" intro="Server settings → Integrations → Webhooks → New Webhook → Copy Webhook URL." onClose={closeAll} saveText={saveText} pending={pending}>
+          <SecretField
+            name="discord_webhook_url"
+            label="Discord webhook URL"
+            placeholder="https://discord.com/api/webhooks/…"
+            hint="Paste the webhook URL of the channel."
+            saved={settings.discord_configured}
+            savedText={'A webhook is saved (' + settings.discord_hint + '). Paste a new URL to replace it.'}
+            removeLabel="Remove the Discord webhook"
+            removeHint="Stop sending messages to Discord."
+          />
+        </ChannelDialog>
+
+        <ChannelDialog dialogRef={slackRef} title="Slack" intro="Create a Slack app with Incoming Webhooks turned on, add a webhook to your channel and copy its URL." onClose={closeAll} saveText={saveText} pending={pending}>
+          <SecretField
+            name="slack_webhook_url"
+            label="Slack webhook URL"
+            placeholder="https://hooks.slack.com/services/…"
+            hint="Paste the incoming webhook URL."
+            saved={settings.slack_configured === true}
+            savedText={'A webhook is saved (' + settings.slack_hint + '). Paste a new URL to replace it.'}
+            removeLabel="Remove the Slack webhook"
+            removeHint="Stop sending messages to Slack."
+          />
+        </ChannelDialog>
+
+        <ChannelDialog dialogRef={webhookRef} title="Your own webhook" intro="Gets a POST with JSON for every event below, for your own scripts or tools like n8n." onClose={closeAll} saveText={saveText} pending={pending}>
+          <SecretField
+            name="webhook_url"
+            label="Webhook URL"
+            placeholder="https://example.com/hooks/aerostat"
+            hint="The address that gets the POST requests."
+            saved={settings.webhook_configured === true}
+            savedText={'Messages go to ' + settings.webhook_hint + '. Paste a new URL to replace it.'}
+            removeLabel="Remove the webhook"
+            removeHint="Stop sending messages to your webhook."
+          />
+          <SecretField
+            name="webhook_secret"
+            label="Webhook secret (optional)"
+            placeholder="A long random text"
+            hint="Signs each request: the X-AeroStat-Signature header holds sha256= and the HMAC-SHA256 of the body."
+            saved={settings.webhook_secret_set === true}
+            savedText="A secret is saved. Type a new one to replace it."
+            removeLabel="Remove the secret"
+            removeHint="Send webhook requests without a signature."
+          />
+        </ChannelDialog>
 
         {EVENT_GROUPS.map(function (group) {
           const events = group.events.filter(function (event) {

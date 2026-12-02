@@ -27,6 +27,10 @@ pub struct NotificationView {
     public_url: Option<String>,
     events: Vec<String>,
     available_events: Vec<&'static str>,
+    /// Channels turned off with their switch. Their URL is kept.
+    disabled_channels: Vec<String>,
+    /// A mail server is set up and mail isn't turned off.
+    email_configured: bool,
 }
 
 #[derive(Deserialize)]
@@ -74,7 +78,7 @@ pub async fn get(
     user: CurrentUser,
 ) -> Result<Json<NotificationView>, ApiError> {
     user.require("settings.notifications")?;
-    let settings = notifications::load(&state.db).await?;
+    let settings = notifications::load_saved(&state.db).await?;
     Ok(Json(NotificationView {
         discord_configured: settings.discord_webhook_url.is_some(),
         discord_hint: settings.discord_webhook_url.as_deref().map(hint),
@@ -89,6 +93,8 @@ pub async fn get(
         public_url: settings.public_url,
         events: settings.events,
         available_events: EVENT_KINDS.to_vec(),
+        disabled_channels: settings.disabled_channels,
+        email_configured: crate::mailer::config().is_some(),
     }))
 }
 
@@ -207,7 +213,7 @@ pub async fn update(
 
 #[derive(Serialize)]
 pub struct TestSent {
-    sent: Vec<&'static str>,
+    pub sent: Vec<&'static str>,
 }
 
 /// A sample "slower than usual" message for the first service, so you see
@@ -264,4 +270,48 @@ pub async fn test(
         ));
     }
     Ok(Json(TestSent { sent }))
+}
+
+#[derive(Deserialize)]
+pub struct ChannelEnabled {
+    enabled: bool,
+}
+
+/// Turns a channel on or off without forgetting its URL.
+pub async fn set_channel(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    axum::extract::Path(channel): axum::extract::Path<String>,
+    Json(body): Json<ChannelEnabled>,
+) -> Result<StatusCode, ApiError> {
+    user.require("settings.notifications")?;
+    let Some(channel) = notifications::CHANNELS
+        .iter()
+        .find(|name| **name == channel)
+        .copied()
+    else {
+        return Err(ApiError::NotFound);
+    };
+    let query = if body.enabled {
+        "UPDATE notification_settings SET disabled_channels = array_remove(disabled_channels, $1), updated_at = now()"
+    } else {
+        "UPDATE notification_settings SET disabled_channels = array_append(array_remove(disabled_channels, $1), $1), updated_at = now()"
+    };
+    sqlx::query(query).bind(channel).execute(&state.db).await?;
+    let action = if body.enabled {
+        "turned on"
+    } else {
+        "turned off"
+    };
+    activity::record(
+        &state.db,
+        &user,
+        PERMISSION,
+        "changed",
+        None,
+        "notifications",
+        Some(json!({ "channel": channel, "channel_action": action })),
+    )
+    .await;
+    Ok(StatusCode::NO_CONTENT)
 }

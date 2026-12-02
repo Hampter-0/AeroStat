@@ -1,6 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
+import Table from '@/components/manage/Table'
 import { useActionState, useRef, useState } from 'react'
 import type { FormState } from '@/app/manage/actions'
 import { createBackup, deleteBackup } from '@/app/manage/(panel)/system/backup-actions'
@@ -154,20 +155,7 @@ export default function BackupsPanel({ data, timezone, isAdmin }: { data: Backup
         </div>
         {data.backups.length === 0 && <p className="manage-empty activity-empty">No backups yet.</p>}
         {data.backups.length > 0 && (
-          <div className="activity-table-wrap history-scroll">
-            <table className="activity-table backups-table">
-              <thead>
-                <tr>
-                  <th>Made</th>
-                  <th>Type</th>
-                  <th>Version</th>
-                  <th>Size</th>
-                  <th>
-                    <span className="sr-only">Actions</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
+          <Table columns={[{ label: 'Made' }, { label: 'Type' }, { label: 'Version' }, { label: 'Size' }, { label: 'Actions', hidden: true }]} className="backups-table" scroll>
                 {data.backups.map(function (backup) {
                   const made = formatDateTimeShort(backup.created_at, timezone)
                   let by = 'Automatic'
@@ -210,9 +198,7 @@ export default function BackupsPanel({ data, timezone, isAdmin }: { data: Backup
                     </tr>
                   )
                 })}
-              </tbody>
-            </table>
-          </div>
+          </Table>
         )}
         <p className="field-hint backup-hint">
           Keep a copy somewhere else too, with your <code>.env</code>: a backup on the same server is lost with the server. To

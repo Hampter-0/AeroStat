@@ -1,5 +1,5 @@
-import Link from 'next/link'
-import { Arrow, Check } from '@/components/icons'
+import ArrowLink from '@/components/ArrowLink'
+import { Check } from '@/components/icons'
 import IncidentEntry from '@/components/status/IncidentEntry'
 import { formatDateTimeShort, formatDayLong, formatTime } from '@/lib/time'
 import type { Incident } from '@/lib/types'
@@ -37,9 +37,9 @@ export default function PastIncidents({ incidents, timezone, now }: { incidents:
     <section className="past-incidents">
       <div className="past-incidents-head">
         <h2>Past incidents</h2>
-        <Link href="/incidents" className="text-button">
-          Incident history <Arrow />
-        </Link>
+        <ArrowLink href="/incidents" className="text-button">
+          Incident history
+        </ArrowLink>
       </div>
       {days.map(function (day) {
         return (

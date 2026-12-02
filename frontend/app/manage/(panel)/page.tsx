@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import ArrowLink from '@/components/ArrowLink'
 import { AlertTriangle, Arrow, Check, ExternalLink, Server, Tool, X } from '@/components/icons'
 import StatusGlyph, { type GlyphKind } from '@/components/StatusGlyph'
 import ActivityList from '@/components/manage/ActivityList'
@@ -244,9 +245,7 @@ export default async function ManageOverviewPage() {
             {dashboard.backup_failure.description} {formatDateTimeShort(dashboard.backup_failure.at, timezone)}.
           </p>
           <pre className="check-details">{dashboard.backup_failure.error}</pre>
-          <Link href="/manage/system?tab=backups" className="link-button">
-            Open backups <Arrow />
-          </Link>
+          <ArrowLink href="/manage/system?tab=backups">Open backups</ArrowLink>
         </section>
       )}
 
@@ -457,9 +456,7 @@ export default async function ManageOverviewPage() {
         <div className="panel-heading">
           <h2>Response time, last 24 hours</h2>
           {canServices && (
-            <Link href="/manage/services" className="link-button">
-              Services <Arrow />
-            </Link>
+            <ArrowLink href="/manage/services">Services</ArrowLink>
           )}
         </div>
         <div className="sparkline-grid">
@@ -480,9 +477,7 @@ export default async function ManageOverviewPage() {
         <section className="manage-panel">
           <div className="panel-heading">
             <h2>Recent activity</h2>
-            <Link href="/manage/activity" className="link-button">
-              View all <Arrow />
-            </Link>
+            <ArrowLink href="/manage/activity">View all</ArrowLink>
           </div>
           {activity.entries.length === 0 && <p className="manage-empty">No changes yet.</p>}
           <ActivityList entries={activity.entries} timezone={timezone} showIp={false} />

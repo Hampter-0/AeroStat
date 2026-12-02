@@ -47,6 +47,39 @@ pub struct ManageSettings {
     favicon_version: Option<i64>,
 }
 
+/// The changed colours of one theme: {"light": {...}, "dark": {...}} with
+/// known colours as #rrggbb. Empty modes are left out.
+fn clean_theme_colors(
+    modes: &serde_json::Value,
+) -> Result<serde_json::Map<String, serde_json::Value>, ApiError> {
+    let mut cleaned = serde_json::Map::new();
+    for mode in ["light", "dark"] {
+        let mut colors = serde_json::Map::new();
+        if let Some(given) = modes.get(mode).and_then(|v| v.as_object()) {
+            for (token, color) in given {
+                if !site_settings::COLOR_TOKENS.contains(&token.as_str()) {
+                    return Err(ApiError::BadRequest(format!("Unknown colour: {token}")));
+                }
+                let text = color.as_str().unwrap_or("");
+                if text.is_empty() {
+                    continue;
+                }
+                let hex = text.strip_prefix('#').unwrap_or("");
+                if hex.len() != 6 || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+                    return Err(ApiError::BadRequest(format!(
+                        "{token} must look like #1678c2"
+                    )));
+                }
+                colors.insert(token.clone(), serde_json::json!(text.to_lowercase()));
+            }
+        }
+        if !colors.is_empty() {
+            cleaned.insert(mode.to_string(), serde_json::Value::Object(colors));
+        }
+    }
+    Ok(cleaned)
+}
+
 fn validate(key: &str, value: &str) -> Result<String, ApiError> {
     let value = value.trim();
     match key {
@@ -188,6 +221,38 @@ fn validate(key: &str, value: &str) -> Result<String, ApiError> {
                 ));
             }
         }
+        site_settings::HIDE_POWERED_BY => {
+            if value != "true" {
+                return Err(ApiError::BadRequest(
+                    "Hide powered by is either on or off".into(),
+                ));
+            }
+            return Ok(value.to_string());
+        }
+        site_settings::THEME => {
+            if !site_settings::THEMES.contains(&value) {
+                return Err(ApiError::BadRequest(format!("Unknown theme: {value}")));
+            }
+            return Ok(value.to_string());
+        }
+        site_settings::THEME_COLORS => {
+            let parsed: serde_json::Value = serde_json::from_str(value)
+                .map_err(|_| ApiError::BadRequest("Colours must be JSON".into()))?;
+            let Some(themes) = parsed.as_object() else {
+                return Err(ApiError::BadRequest("Colours must be a JSON object".into()));
+            };
+            let mut cleaned = serde_json::Map::new();
+            for (theme, modes) in themes {
+                if !site_settings::THEMES.contains(&theme.as_str()) {
+                    return Err(ApiError::BadRequest(format!("Unknown theme: {theme}")));
+                }
+                let modes = clean_theme_colors(modes)?;
+                if !modes.is_empty() {
+                    cleaned.insert(theme.clone(), serde_json::Value::Object(modes));
+                }
+            }
+            return Ok(serde_json::Value::Object(cleaned).to_string());
+        }
         site_settings::HIDDEN_NOTICES => {
             let mut kinds: Vec<&str> = Vec::new();
             for kind in value
@@ -292,23 +357,7 @@ pub async fn update(
 
     let mut tx = state.db.begin().await?;
     for (key, value) in &changes {
-        match value {
-            Some(v) => {
-                sqlx::query(
-                    "INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()",
-                )
-                .bind(key)
-                .bind(v)
-                .execute(&mut *tx)
-                .await?;
-            }
-            None => {
-                sqlx::query("DELETE FROM settings WHERE key = $1")
-                    .bind(key)
-                    .execute(&mut *tx)
-                    .await?;
-            }
-        }
+        site_settings::store(&mut *tx, key, value.as_deref().unwrap_or("")).await?;
     }
     tx.commit().await?;
 

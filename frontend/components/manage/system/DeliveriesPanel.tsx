@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import Table from '@/components/manage/Table'
 import { useRef, useState, useTransition } from 'react'
 import { getDelivery, retryDelivery } from '@/app/manage/(panel)/system/delivery-actions'
 import { ChevronLeft, ChevronRight, X } from '@/components/icons'
@@ -111,8 +112,8 @@ function Row({
       </td>
       <td className="delivery-time">{formatDateTimeShort(row.created_at, timezone)}</td>
       <td className="delivery-actions">
-        <button type="button" className="link-button" onClick={open}>
-          View
+        <button type="button" className="info-button" onClick={open} aria-label={'View: ' + row.title} title="View">
+          i
         </button>
         {canRetry && !row.ok && (
           <button type="button" className="link-button" onClick={retry} disabled={pending}>
@@ -165,12 +166,6 @@ export default function DeliveriesPanel({
   }
 
   const lastPage = Math.max(1, Math.ceil(data.total / data.per_page))
-  let failedHref = deliveriesHref({ channel: query.channel, failed: true, page: 1 })
-  let failedText = 'Only failed'
-  if (query.failed) {
-    failedHref = deliveriesHref({ channel: query.channel, failed: false, page: 1 })
-    failedText = 'Show all'
-  }
 
   let countText = 'Nothing sent yet.'
   if (data.total === 1) {
@@ -195,36 +190,17 @@ export default function DeliveriesPanel({
             )
           })}
         </nav>
-        <Link href={failedHref} className="link-button">
-          {failedText}
-        </Link>
       </div>
       <p className="logs-count delivery-count">
         {countText} Every message to Discord, Slack, your webhook and by email, kept for {data.keep_days} days. Security emails
         are never stored.
       </p>
       {data.deliveries.length > 0 && (
-        <div className="activity-table-wrap">
-          <table className="activity-table delivery-table">
-            <thead>
-              <tr>
-                <th>Status</th>
-                <th>Channel</th>
-                <th>Message</th>
-                <th>To</th>
-                <th>When</th>
-                <th>
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
+        <Table columns={[{ label: 'Status' }, { label: 'Channel' }, { label: 'Message' }, { label: 'To' }, { label: 'When' }, { label: 'Actions', hidden: true }]} className="delivery-table">
               {data.deliveries.map(function (row) {
                 return <Row row={row} timezone={timezone} canRetry={canRetry} onOpen={show} key={row.id} />
               })}
-            </tbody>
-          </table>
-        </div>
+        </Table>
       )}
       {lastPage > 1 && (
         <nav className="pagination delivery-pagination" aria-label="Pages">

@@ -1,3 +1,6 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
 import { Info } from '@/components/icons'
 import StatusGlyph, { type GlyphKind } from '@/components/StatusGlyph'
 
@@ -10,9 +13,49 @@ export default function UpdateServices({
   tone: string
   kind: GlyphKind
 }) {
+  const [open, setOpen] = useState(false)
+  const wrapRef = useRef<HTMLDivElement>(null)
+
+  useEffect(
+    function () {
+      if (!open) {
+        return
+      }
+      function onClick(event: MouseEvent) {
+        if (wrapRef.current && !wrapRef.current.contains(event.target as Node)) {
+          setOpen(false)
+        }
+      }
+      function onKey(event: KeyboardEvent) {
+        if (event.key === 'Escape') {
+          setOpen(false)
+        }
+      }
+      document.addEventListener('mousedown', onClick)
+      document.addEventListener('keydown', onKey)
+      return function () {
+        document.removeEventListener('mousedown', onClick)
+        document.removeEventListener('keydown', onKey)
+      }
+    },
+    [open],
+  )
+
+  function toggle() {
+    if (window.matchMedia('(hover: hover)').matches) {
+      return
+    }
+    setOpen(!open)
+  }
+
+  let className = 'update-services'
+  if (open) {
+    className = 'update-services open'
+  }
+
   return (
-    <div className="update-services">
-      <button type="button" className="update-services-button" aria-label="Affected services at this update">
+    <div className={className} ref={wrapRef}>
+      <button type="button" className="update-services-button" aria-label="Affected services at this update" aria-expanded={open} onClick={toggle}>
         <Info />
       </button>
       <div className="update-services-popover" role="tooltip">

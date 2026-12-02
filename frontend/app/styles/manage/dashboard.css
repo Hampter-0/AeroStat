@@ -81,6 +81,17 @@
     font-size: 14px;
 }
 
+.dashboard-warning > .check-details {
+    margin: 0 0 14px;
+}
+
+.dashboard-warning > .link-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    text-decoration: none;
+}
+
 .manage-list-row div em {
     overflow: hidden;
     color: var(--text-soft);

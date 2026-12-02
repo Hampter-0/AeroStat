@@ -94,7 +94,13 @@ pub static PERMISSION_GROUPS: &[PermissionGroup] = &[
             perm("settings.monitoring", "Monitoring", "Check history, when a service is down and slow warnings.", None),
             perm("settings.docker", "Docker hosts", "The Docker servers that container checks use.", None),
             perm("settings.time", "Time & region", "The time zone the status page uses.", None),
-            perm("settings.notifications", "Notifications", "The Discord webhook and which events it gets.", None),
+            perm(
+                "settings.code",
+                "Custom code",
+                "Your own CSS, HTML and JavaScript on the public status page. JavaScript runs for every visitor, so only give this to people you trust completely.",
+                None,
+            ),
+            perm("settings.notifications", "Notifications", "Discord, Slack, the webhook, which events they get and the message templates.", None),
         ],
     },
     PermissionGroup {

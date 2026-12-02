@@ -1,5 +1,8 @@
 export interface EmailInfo {
   configured: boolean
+  source: string
+  disabled: boolean
+  env_configured: boolean
   host: string | null
   port: number | null
   encryption: string | null
@@ -17,8 +20,3 @@ export interface MyNotifications {
   available_events: string[]
 }
 
-export const ENCRYPTION_LABELS: Record<string, string> = {
-  tls: 'TLS',
-  starttls: 'STARTTLS',
-  none: 'None',
-}

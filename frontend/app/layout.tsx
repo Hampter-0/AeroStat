@@ -5,6 +5,7 @@ import './globals.css'
 import ThemeSync from '@/components/layout/ThemeSync'
 import { getSiteConfig } from '@/lib/branding'
 import { themeInitScript } from '@/lib/theme'
+import { overridesFor, themeCss } from '@/lib/theme-colors'
 
 async function publicBaseUrl(): Promise<URL> {
   const headerStore = await headers()
@@ -46,14 +47,15 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const config = await getSiteConfig()
-  const bodyStyle = { '--blue': config.accentColor } as React.CSSProperties
+  const colorCss = themeCss(config.theme, overridesFor(config.themeColors, config.theme), config.customAccent)
 
   return (
     <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning>
       <head>
         <script id="theme-init" dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        {colorCss && <style id="theme-colors" dangerouslySetInnerHTML={{ __html: colorCss }} />}
       </head>
-      <body style={bodyStyle}>
+      <body>
         <ThemeSync />
         {children}
       </body>

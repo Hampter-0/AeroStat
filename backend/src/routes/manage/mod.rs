@@ -1,5 +1,6 @@
 mod activity;
 mod backups;
+pub mod code_themes;
 mod dashboard;
 mod deliveries;
 mod docker;
@@ -17,6 +18,7 @@ mod session;
 mod sessions;
 mod settings;
 mod system;
+mod templates;
 mod two_factor;
 mod users;
 mod version;
@@ -151,9 +153,33 @@ pub fn router() -> Router<AppState> {
             get(notifications::get).put(notifications::update),
         )
         .route("/notifications/test", post(notifications::test))
+        .route(
+            "/notifications/channels/{channel}",
+            put(notifications::set_channel),
+        )
         .route("/notifications/test-slow", post(notifications::test_slow))
+        .route(
+            "/notifications/templates",
+            get(templates::list).put(templates::save),
+        )
+        .route("/notifications/templates/preview", post(templates::preview))
+        .route("/notifications/templates/test", post(templates::test))
+        .route(
+            "/code-themes",
+            get(code_themes::list).post(code_themes::create),
+        )
+        .route("/code-themes/import", post(code_themes::import))
+        .route(
+            "/code-themes/{id}",
+            put(code_themes::update).delete(code_themes::delete),
+        )
+        .route("/code-themes/{id}/enabled", put(code_themes::set_enabled))
+        .route("/code-themes/{id}/export", get(code_themes::export))
         .route("/email", get(email::get))
         .route("/email/test", post(email::test))
+        .route("/email/settings", put(email::save_settings))
+        .route("/email/layout", get(email::layout).put(email::save_layout))
+        .route("/email/layout/preview", post(email::preview_layout))
         .route(
             "/brand/{name}",
             put(settings::upload_asset).delete(settings::delete_asset),

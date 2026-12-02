@@ -39,6 +39,63 @@ pub const BACKUP_BEFORE_UPDATE: &str = "backup_before_update";
 /// Notices the status page leaves out, comma separated. Empty shows them all,
 /// so a new kind of notice shows up until someone hides it.
 pub const HIDDEN_NOTICES: &str = "hidden_notices";
+/// Colours that replace those of a theme, per theme, as JSON:
+/// {"nord": {"light": {"text": "#18181b", ...}, "dark": {...}}}. Missing ones
+/// keep the theme's own. Older saves without the theme level count for the
+/// theme in use.
+pub const THEME_COLORS: &str = "theme_colors";
+/// The theme the status page and panel use, one of THEMES. The colours in
+/// THEME_COLORS go on top of it.
+pub const THEME: &str = "theme";
+/// "true" hides "Powered by AeroStat" in the footer of the status page.
+pub const HIDE_POWERED_BY: &str = "hide_powered_by";
+pub const THEMES: [&str; 6] = [
+    "default",
+    "midnight",
+    "nord",
+    "dracula",
+    "solarized",
+    "gruvbox",
+];
+pub const COLOR_TOKENS: [&str; 16] = [
+    "background",
+    "surface",
+    "highlight",
+    "field",
+    "border",
+    "text",
+    "text_soft",
+    "muted",
+    "accent",
+    "operational",
+    "degraded",
+    "down",
+    "maintenance",
+    "minor",
+    "major",
+    "critical",
+];
+/// The light accent colour of each theme, for emails.
+pub fn theme_accent(theme: &str) -> &'static str {
+    match theme {
+        "midnight" => "#2563eb",
+        "nord" => "#5e81ac",
+        "dracula" => "#644ac9",
+        "solarized" => "#268bd2",
+        "gruvbox" => "#076678",
+        _ => "#1678c2",
+    }
+}
+
+/// The changed colours of `theme` from the saved value, also in the older
+/// format without the theme level.
+pub fn theme_overrides(saved: &serde_json::Value, theme: &str) -> serde_json::Value {
+    if saved.get("light").is_some() || saved.get("dark").is_some() {
+        return saved.clone();
+    }
+    saved.get(theme).cloned().unwrap_or(serde_json::Value::Null)
+}
+
 pub const NOTICE_KINDS: [&str; 5] = [
     "down",
     "slow",
@@ -47,7 +104,7 @@ pub const NOTICE_KINDS: [&str; 5] = [
     "maintenance_planned",
 ];
 
-pub const KEYS: [&str; 17] = [
+pub const KEYS: [&str; 20] = [
     SITE_NAME,
     SITE_DESCRIPTION,
     CONTACT_URL,
@@ -65,12 +122,17 @@ pub const KEYS: [&str; 17] = [
     BACKUP_KEEP,
     BACKUP_BEFORE_UPDATE,
     HIDDEN_NOTICES,
+    THEME,
+    THEME_COLORS,
+    HIDE_POWERED_BY,
 ];
 
 /// The settings permission needed to change a key, one per tab in the panel.
 pub fn permission_for(key: &str) -> &'static str {
     match key {
-        PRIMARY_COLOR | HIDDEN_NOTICES => "settings.appearance",
+        PRIMARY_COLOR | HIDDEN_NOTICES | THEME | THEME_COLORS | HIDE_POWERED_BY => {
+            "settings.appearance"
+        }
         TIMEZONE => "settings.time",
         METRICS_RETENTION_DAYS
         | DOWN_AFTER_CHECKS
@@ -83,13 +145,34 @@ pub fn permission_for(key: &str) -> &'static str {
 }
 
 /// Every permission that opens a part of the settings page except notifications.
-pub const PAGE_PERMISSIONS: [&str; 5] = [
+pub const PAGE_PERMISSIONS: [&str; 7] = [
+    "system.email",
     "settings.general",
+    "settings.code",
     "settings.appearance",
     "settings.monitoring",
     "settings.docker",
     "settings.time",
 ];
+
+/// Saves one setting. An empty value removes it, so the default applies again.
+pub async fn store<'e, E: sqlx::PgExecutor<'e>>(db: E, key: &str, value: &str) -> sqlx::Result<()> {
+    if value.is_empty() {
+        sqlx::query("DELETE FROM settings WHERE key = $1")
+            .bind(key)
+            .execute(db)
+            .await?;
+    } else {
+        sqlx::query(
+            "INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()",
+        )
+        .bind(key)
+        .bind(value)
+        .execute(db)
+        .await?;
+    }
+    Ok(())
+}
 
 pub async fn all(db: &PgPool) -> anyhow::Result<HashMap<String, String>> {
     let rows: Vec<(String, String)> = sqlx::query_as("SELECT key, value FROM settings")

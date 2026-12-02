@@ -1,11 +1,11 @@
-import Link from 'next/link'
+import ArrowLink from '@/components/ArrowLink'
 import RetryButton from '@/components/status/RetryButton'
 import LastChecked from '@/components/status/LastChecked'
 import Notice from '@/components/status/Notice'
 import PastIncidents, { PAST_DAYS } from '@/components/status/PastIncidents'
 import ResponseChart from '@/components/status/ResponseChart'
 import ServiceSection from '@/components/status/ServiceSection'
-import { AlertSmall, Arrow, Check, Server, Tool, X } from '@/components/icons'
+import { AlertSmall, Check, Server, Tool, X } from '@/components/icons'
 import { getIncidents, getIncidentsBetween, getResponseTimes, getStatus, getAllMaintenance, getUptime } from '@/lib/api'
 import { getSiteConfig } from '@/lib/branding'
 import { getDisplayTime } from '@/lib/visitor-time'
@@ -217,7 +217,7 @@ export default async function Home() {
         </span>
         <h1>{heroText}</h1>
         {lastCheckedAt && <LastChecked checkedAt={lastCheckedAt} renderedAt={renderedAt} />}
-        <Link href="/incidents">Incident history <Arrow /></Link>
+        <ArrowLink href="/incidents">Incident history</ArrowLink>
       </section>
 
       {showNotice('down') && downNoticeText && <Notice tone="red" kind="x" title="Service disruption" text={downNoticeText} />}
@@ -265,7 +265,7 @@ export default async function Home() {
           <h2>Live Status</h2>
           {services.length > 0 && (
             <p>
-              Uptime over the past 60 days. <Link href="/uptime">View historical uptime <Arrow /></Link>
+              Uptime over the past 60 days. <ArrowLink href="/uptime">View historical uptime</ArrowLink>
             </p>
           )}
         </div>

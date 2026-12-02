@@ -706,13 +706,7 @@ fn backup_failed(db: &sqlx::PgPool, description: String, error: &anyhow::Error) 
         let Ok(value) = serde_json::to_string(&failure) else {
             return;
         };
-        let saved = sqlx::query(
-            "INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()",
-        )
-        .bind(FAILURE_KEY)
-        .bind(value)
-        .execute(&pool)
-        .await;
+        let saved = crate::site_settings::store(&pool, FAILURE_KEY, &value).await;
         if let Err(e) = saved {
             tracing::warn!("Could not save the backup failure: {e}");
         }
