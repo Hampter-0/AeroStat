@@ -1,3 +1,4 @@
+import Script from 'next/script'
 import type { ReactNode } from 'react'
 import SiteHeader from '@/components/layout/SiteHeader'
 import PoweredBy from '@/components/layout/PoweredBy'
@@ -20,12 +21,20 @@ export default async function PublicLayout({ children }: { children: ReactNode }
 
   return (
     <>
+      {config.customCss && <style id="custom-css" dangerouslySetInnerHTML={{ __html: config.customCss }} />}
       <SiteHeader siteName={config.siteName} contactUrl={config.contactUrl} />
+      {config.customHeader && <div id="custom-header" dangerouslySetInnerHTML={{ __html: config.customHeader }} />}
       <main>{children}</main>
       <footer className="public-footer">
+        {config.customFooter && <div id="custom-footer" dangerouslySetInnerHTML={{ __html: config.customFooter }} />}
         <TimezonePicker label={label} siteTimezone={display.siteTimezone} choice={display.choice} zones={zones} />
-        <PoweredBy />
+        {!config.hidePoweredBy && <PoweredBy />}
       </footer>
+      {config.customJs && (
+        <Script id="custom-js" strategy="afterInteractive">
+          {config.customJs}
+        </Script>
+      )}
     </>
   )
 }

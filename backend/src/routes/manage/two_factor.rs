@@ -186,20 +186,35 @@ fn email_hint(email: &str) -> String {
 
 async fn send_code(db: &PgPool, to: &str, code: &str, purpose: &str) -> Result<(), ApiError> {
     let site = site_name(db).await;
+    let mut vars = std::collections::BTreeMap::new();
+    vars.insert("code".to_string(), code.to_string());
+    let username: Option<String> =
+        sqlx::query_scalar("SELECT username FROM users WHERE lower(email) = lower($1)")
+            .bind(to)
+            .fetch_optional(db)
+            .await
+            .ok()
+            .flatten();
+    vars.insert("username".to_string(), username.unwrap_or_default());
+    vars.insert("purpose".to_string(), purpose.to_string());
+    let mail = crate::notification_templates::account_email(db, "sign_in_code", vars, &site).await;
     let text = format!(
-        "Your {site} code is {code}.\n\nUse it to {purpose}. It works for 5 minutes. If you didn't ask for it, change your password."
+        "{}\n\n{code}\n\nIt works for 5 minutes. If you didn't ask for it, change your password.",
+        mail.text
     );
-    let html = format!(
-        r#"<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0;padding:32px 16px;background:#f4f6f8;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a">
-<div style="max-width:480px;margin:0 auto;padding:28px 32px;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px">
-<p style="margin:0 0 12px;font-size:15px;color:#334155">Your code to {purpose}:</p>
-<p style="margin:0 0 16px;font-size:32px;font-weight:700;letter-spacing:6px">{code}</p>
-<p style="margin:0;font-size:13px;line-height:1.5;color:#64748b">It works for 5 minutes. If you didn't ask for it, change your password.</p>
-</div></body></html>"#
-    );
+    let brand = crate::email_layout::brand(db).await;
+    let mut body = brand.content(&mail.html);
+    body.push_str(&format!(
+        r#"<p style="margin:0 0 16px;font-size:32px;font-weight:700;letter-spacing:6px;color:#0f172a">{}</p>"#,
+        crate::email_layout::escape(code)
+    ));
+    body.push_str(&crate::email_layout::note(
+        "It works for 5 minutes. If you didn't ask for it, change your password.",
+    ));
+    let html = brand.page(&body);
     mailer::send(mailer::Email {
         to: to.to_string(),
-        subject: format!("[{site}] Your code is {code}"),
+        subject: format!("[{site}] {}", mail.subject),
         html,
         text,
         site_name: site,

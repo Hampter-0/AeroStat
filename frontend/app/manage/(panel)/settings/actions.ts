@@ -4,8 +4,9 @@ import { revalidatePath } from 'next/cache'
 import type { FormState } from '@/app/manage/actions'
 import { errorMessage, manageFetch } from '@/lib/manage'
 import { hiddenFromForm } from '@/lib/notices'
+import type { CodeTheme } from '@/lib/code-themes'
 
-const KEYS = ['site_name', 'site_description', 'contact_url', 'company_name', 'company_url', 'public_url', 'primary_color', 'timezone', 'metrics_retention_days', 'down_after_checks', 'slow_alert_percent', 'slow_checks', 'slow_window', 'backup_schedule', 'backup_keep', 'backup_before_update', 'hidden_notices']
+const KEYS = ['site_name', 'site_description', 'contact_url', 'company_name', 'company_url', 'public_url', 'primary_color', 'timezone', 'metrics_retention_days', 'down_after_checks', 'slow_alert_percent', 'slow_checks', 'slow_window', 'backup_schedule', 'backup_keep', 'backup_before_update', 'hidden_notices', 'theme', 'theme_colors', 'hide_powered_by']
 const ASSETS = ['logo', 'favicon']
 
 function refreshEverything() {
@@ -26,6 +27,9 @@ export async function saveSettings(_state: FormState, formData: FormData): Promi
   }
   if (formData.has('notices_form')) {
     body.hidden_notices = hiddenFromForm(formData)
+  }
+  if (formData.has('footer_form') && !formData.has('hide_powered_by')) {
+    body.hide_powered_by = null
   }
 
   try {
@@ -173,4 +177,146 @@ export async function sendTestNotification(): Promise<FormState> {
     return { error: errorMessage(error), success: null }
   }
   return { error: null, success: 'Sent to ' + sent.join(', ') + '.' }
+}
+
+interface TemplateResult {
+  error: string | null
+  title: string
+  body: string
+  emailSubject: string
+  emailHtml: string
+}
+
+interface PreviewResponse {
+  title: string
+  body: string
+  email_subject: string | null
+  email_html: string | null
+}
+
+export async function previewTemplate(id: string, title: string, body: string, emailSubject: string, emailBody: string): Promise<TemplateResult> {
+  try {
+    const result = await manageFetch<PreviewResponse>('/notifications/templates/preview', {
+      method: 'POST',
+      body: JSON.stringify({ id: id, title: title, body: body, email_subject: emailSubject, email_body: emailBody }),
+    })
+    return { error: null, title: result.title, body: result.body, emailSubject: result.email_subject || '', emailHtml: result.email_html || '' }
+  } catch (error) {
+    return { error: errorMessage(error), title: '', body: '', emailSubject: '', emailHtml: '' }
+  }
+}
+
+export async function saveTemplate(
+  id: string,
+  title: string,
+  body: string,
+  emailSubject: string,
+  emailBody: string,
+  enabled: boolean,
+): Promise<FormState> {
+  try {
+    await manageFetch('/notifications/templates', {
+      method: 'PUT',
+      body: JSON.stringify({ id: id, title: title, body: body, email_subject: emailSubject, email_body: emailBody, enabled: enabled }),
+    })
+  } catch (error) {
+    return { error: errorMessage(error), success: null }
+  }
+  revalidatePath('/manage/settings')
+  return { error: null, success: 'Saved' }
+}
+
+export async function testTemplate(id: string, title: string, body: string, emailSubject: string, emailBody: string): Promise<FormState> {
+  let sent: string[] = []
+  try {
+    const result = await manageFetch<{ sent: string[] }>('/notifications/templates/test', {
+      method: 'POST',
+      body: JSON.stringify({ id: id, title: title, body: body, email_subject: emailSubject, email_body: emailBody }),
+    })
+    sent = result.sent
+  } catch (error) {
+    return { error: errorMessage(error), success: null }
+  }
+  return { error: null, success: 'Test sent to ' + sent.join(', ') + '.' }
+}
+
+interface CodeThemeResult {
+  error: string | null
+  theme: CodeTheme | null
+}
+
+export async function saveCodeTheme(theme: CodeTheme): Promise<CodeThemeResult> {
+  const body = JSON.stringify({
+    name: theme.name,
+    target: theme.target,
+    css: theme.css,
+    header_html: theme.header_html,
+    footer_html: theme.footer_html,
+    js: theme.js,
+  })
+  let saved: CodeTheme
+  try {
+    if (theme.id) {
+      saved = await manageFetch<CodeTheme>('/code-themes/' + theme.id, { method: 'PUT', body: body })
+    } else {
+      saved = await manageFetch<CodeTheme>('/code-themes', { method: 'POST', body: body })
+    }
+  } catch (error) {
+    return { error: errorMessage(error), theme: null }
+  }
+  refreshEverything()
+  return { error: null, theme: saved }
+}
+
+export async function toggleCodeTheme(id: number, enabled: boolean): Promise<FormState> {
+  try {
+    await manageFetch('/code-themes/' + id + '/enabled', { method: 'PUT', body: JSON.stringify({ enabled: enabled }) })
+  } catch (error) {
+    return { error: errorMessage(error), success: null }
+  }
+  refreshEverything()
+  return { error: null, success: null }
+}
+
+export async function deleteCodeTheme(id: number): Promise<FormState> {
+  try {
+    await manageFetch('/code-themes/' + id, { method: 'DELETE' })
+  } catch (error) {
+    return { error: errorMessage(error), success: null }
+  }
+  refreshEverything()
+  return { error: null, success: null }
+}
+
+export async function importCodeTheme(formData: FormData): Promise<CodeThemeResult> {
+  const file = formData.get('file')
+  if (!(file instanceof File) || file.size === 0) {
+    return { error: 'Choose a zip file first', theme: null }
+  }
+  let theme: CodeTheme
+  try {
+    theme = await manageFetch<CodeTheme>('/code-themes/import', {
+      method: 'POST',
+      headers: { 'content-type': 'application/zip' },
+      body: Buffer.from(await file.arrayBuffer()),
+    })
+  } catch (error) {
+    return { error: errorMessage(error), theme: null }
+  }
+  refreshEverything()
+  return { error: null, theme: theme }
+}
+
+export async function toggleChannel(channel: string, enabled: boolean): Promise<FormState> {
+  try {
+    await manageFetch('/notifications/channels/' + channel, { method: 'PUT', body: JSON.stringify({ enabled: enabled }) })
+  } catch (error) {
+    return { error: errorMessage(error), success: null }
+  }
+  revalidatePath('/manage/settings')
+  let success = 'Turned off'
+  if (enabled) {
+    success = 'Turned on'
+  }
+  return { error: null, success: success }
 }

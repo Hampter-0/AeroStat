@@ -7,10 +7,12 @@ mod console;
 mod db;
 mod deliveries;
 mod docker;
+mod email_layout;
 mod error;
 mod login_guard;
 mod mailer;
 mod models;
+mod notification_templates;
 mod notifications;
 mod passkeys;
 mod routes;
@@ -91,8 +93,10 @@ async fn main() -> anyhow::Result<()> {
         None => tracing::info!("Email is off, set SMTP_HOST to turn it on"),
     }
     mailer::init(settings.smtp.clone());
+    mailer::reload(&pool).await;
     backups::before_update(&pool, services::update_checker::CURRENT_VERSION).await;
     db::migrate(&pool).await?;
+    mailer::reload(&pool).await;
     tracing::info!("Connected to Postgres and ran migrations");
 
     // Remembers when this install first ran each version, for the System page.

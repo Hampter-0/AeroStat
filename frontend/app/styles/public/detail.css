@@ -222,8 +222,9 @@
     cursor: pointer;
 }
 
-.update-services:hover .update-services-button,
-.update-services:focus-within .update-services-button {
+.update-services-button:hover,
+.update-services-button:focus-visible,
+.update-services.open .update-services-button {
     color: var(--text);
     background: var(--panel-soft, var(--border-soft));
 }
@@ -243,18 +244,10 @@
     box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
 }
 
-.update-services:hover .update-services-popover,
-.update-services:focus-within .update-services-popover {
+.update-services-button:hover + .update-services-popover,
+.update-services-button:focus-visible + .update-services-popover,
+.update-services.open .update-services-popover {
     display: block;
-}
-
-.update-services-popover::before {
-    content: "";
-    position: absolute;
-    top: -8px;
-    right: 0;
-    left: 0;
-    height: 8px;
 }
 
 .update-services-title {

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 
-const ASSETS = ['logo', 'favicon']
+const ASSETS = ['logo', 'favicon', 'email-logo']
 
 export async function GET(_request: Request, { params }: { params: Promise<{ name: string }> }) {
   const { name } = await params

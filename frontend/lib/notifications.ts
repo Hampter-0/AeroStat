@@ -9,6 +9,35 @@ export interface NotificationSettings {
   public_url: string | null
   events: string[]
   available_events: string[]
+  disabled_channels?: string[]
+  email_configured?: boolean
+}
+
+export interface TemplateVar {
+  name: string
+  hint: string
+}
+
+export interface NotificationTemplate {
+  id: string
+  label: string
+  account: boolean
+  enabled: boolean
+  can_disable: boolean
+  custom: boolean
+  default_title: string
+  default_body: string
+  default_email_subject: string
+  default_email_body: string
+  vars: TemplateVar[]
+  title: string
+  body: string
+  email_subject: string
+  email_body: string
+}
+
+export interface TemplatesView {
+  templates: NotificationTemplate[]
 }
 
 export const EVENT_GROUPS: { title: string; events: { id: string; label: string; hint: string }[] }[] = [

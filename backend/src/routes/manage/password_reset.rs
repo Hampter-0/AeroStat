@@ -116,33 +116,26 @@ async fn site_name(db: &PgPool) -> String {
         .unwrap_or_else(|| "AeroStat".to_string())
 }
 
-fn escape(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-}
-
 async fn send_link(db: &PgPool, to: &str, username: &str, link: &str) -> anyhow::Result<()> {
     let site = site_name(db).await;
+    let mut vars = std::collections::BTreeMap::new();
+    vars.insert("username".to_string(), username.to_string());
+    let mail =
+        crate::notification_templates::account_email(db, "password_reset", vars, &site).await;
     let text = format!(
-        "Hi {username},\n\nSomeone asked to reset the password of your {site} account. Choose a new one here:\n\n{link}\n\nThe link works once, for {LINK_MINUTES} minutes. If you didn't ask for this, you can ignore this email; your password stays the same."
+        "{}\n\nChoose a new password here:\n\n{link}\n\nThe link works once, for {LINK_MINUTES} minutes. If you didn't ask for this, you can ignore this email; your password stays the same.",
+        mail.text
     );
-    let html = format!(
-        r#"<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0;padding:32px 16px;background:#f4f6f8;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a">
-<div style="max-width:480px;margin:0 auto;padding:28px 32px;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px">
-<p style="margin:0 0 12px;font-size:15px;color:#334155">Hi {name},</p>
-<p style="margin:0 0 20px;font-size:15px;line-height:1.5;color:#334155">Someone asked to reset the password of your {site_html} account.</p>
-<p style="margin:0 0 20px"><a href="{link_html}" style="display:inline-block;padding:11px 18px;border-radius:8px;background:#0f172a;color:#ffffff;font-size:14px;font-weight:600;text-decoration:none">Choose a new password</a></p>
-<p style="margin:0;font-size:13px;line-height:1.5;color:#64748b">The link works once, for {LINK_MINUTES} minutes. If you didn't ask for this, you can ignore this email; your password stays the same.</p>
-</div></body></html>"#,
-        name = escape(username),
-        site_html = escape(&site),
-        link_html = escape(link),
-    );
+    let brand = crate::email_layout::brand(db).await;
+    let mut body = brand.content(&mail.html);
+    body.push_str(&brand.button(link, "Choose a new password"));
+    body.push_str(&crate::email_layout::note(&format!(
+        "The link works once, for {LINK_MINUTES} minutes. If you didn't ask for this, you can ignore this email; your password stays the same."
+    )));
+    let html = brand.page(&body);
     mailer::send(mailer::Email {
         to: to.to_string(),
-        subject: format!("[{site}] Reset your password"),
+        subject: format!("[{site}] {}", mail.subject),
         html,
         text,
         site_name: site,

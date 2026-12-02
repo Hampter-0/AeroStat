@@ -229,7 +229,7 @@ export default async function HelpPage() {
         <Guide title="Email">
           <p>Add your mail server to .env next to docker-compose.yml, then restart with docker compose up -d:</p>
           <Code>{SMTP}</Code>
-          <p>Send a test email under System → Email. Each user picks their notifications on their profile.</p>
+          <p>Send a test email under Settings → Email. Each user picks their notifications on their profile.</p>
         </Guide>
         <Guide title="Two-factor with an authenticator app (SECRET_KEY)">
           <p>The app needs a key that encrypts its secrets. Make one and add it to .env as SECRET_KEY:</p>

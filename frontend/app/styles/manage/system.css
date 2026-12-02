@@ -244,6 +244,21 @@
     font-weight: 600;
 }
 
+.channel-group {
+    padding: 14px 16px 16px;
+    border: 1px solid var(--border-soft);
+    border-radius: 10px;
+    gap: 12px;
+}
+
+.channel-group legend {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 0;
+    padding: 0 6px;
+}
+
 .notification-test {
     margin-top: 18px;
     padding-top: 16px;
@@ -389,6 +404,25 @@
 .delivery-filter.active {
     color: var(--text);
     background: color-mix(in srgb, var(--muted) 16%, transparent);
+}
+
+.delivery-failed-filter {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid var(--border);
+}
+
+.delivery-count {
+    margin: 0;
+    padding: 0 16px 14px;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.delivery-actions .info-button + .link-button {
+    margin-left: 10px;
 }
 
 .delivery-status {

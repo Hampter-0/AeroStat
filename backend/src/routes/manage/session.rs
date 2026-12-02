@@ -199,6 +199,34 @@ pub(super) async fn start_session(
     .await?;
 
     let user = auth::load_user(&state.db, user_id).await?;
+    // A new place: signed in before, but not from this IP address in the last
+    // 90 days. The very first sign-in of an account sends nothing.
+    let (signed_in_before, known_place): (bool, bool) = sqlx::query_as(
+        r#"
+        SELECT
+            EXISTS (SELECT 1 FROM activity_log WHERE user_id = $1 AND action = 'signed in'),
+            EXISTS (SELECT 1 FROM activity_log WHERE user_id = $1 AND action = 'signed in'
+                    AND ip = $2 AND created_at > now() - interval '90 days')
+        "#,
+    )
+    .bind(user_id)
+    .bind(ip)
+    .fetch_one(&state.db)
+    .await?;
+    // Without an IP address there is no way to tell a new place.
+    if signed_in_before && !known_place && auth::known_ip(ip).is_some() {
+        crate::security_mail::notify(
+            &state.db,
+            user_id,
+            crate::security_mail::Change::NewSignIn {
+                device: crate::security_mail::device_text(
+                    &auth::user_agent(headers).unwrap_or_default(),
+                ),
+            },
+            Some(ip.to_string()),
+            None,
+        );
+    }
     activity::record_account(
         &state.db,
         Some(user.id),

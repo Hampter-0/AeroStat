@@ -33,6 +33,7 @@ pub fn build(state: AppState) -> Router {
         .route("/api/uptime/{service_id}/history", get(uptime::history))
         .route("/api/response-times", get(response_times::get))
         .route("/api/settings", get(settings::get))
+        .route("/api/brand/email-logo", get(settings::email_logo))
         .route("/api/brand/{name}", get(settings::brand_asset))
         .nest("/api/manage", manage::router())
         .with_state(state)

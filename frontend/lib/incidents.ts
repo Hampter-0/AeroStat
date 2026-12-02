@@ -14,9 +14,12 @@ export function incidentTone(status: string, severity: string): string {
     return 'green'
   }
   if (severity === 'critical') {
-    return 'red'
+    return 'critical'
   }
-  return 'amber'
+  if (severity === 'major') {
+    return 'major'
+  }
+  return 'minor'
 }
 
 export function updateTone(status: string): string {

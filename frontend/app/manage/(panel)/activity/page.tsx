@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import Table from '@/components/manage/Table'
 import { redirect } from 'next/navigation'
 import { Search } from '@/components/icons'
 import Avatar from '@/components/manage/Avatar'
@@ -156,23 +157,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
         {bar}
         {data.entries.length === 0 && <p className="manage-empty activity-empty">No activity found.</p>}
         {data.entries.length > 0 && (
-          <div className="activity-table-wrap">
-            <table className="activity-table">
-              <thead>
-                <tr>
-                  <th className="activity-avatar-cell">
-                    <span className="sr-only">Avatar</span>
-                  </th>
-                  <th>Actor</th>
-                  <th>Event</th>
-                  <th className="activity-ip-cell">IP</th>
-                  <th>When</th>
-                  <th>
-                    <span className="sr-only">Details</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
+          <Table columns={[{ label: 'Avatar', hidden: true, className: 'activity-avatar-cell' }, { label: 'Actor' }, { label: 'Event' }, { label: 'IP', className: 'activity-ip-cell' }, { label: 'When' }, { label: 'Details', hidden: true }]}>
                 {data.entries.map(function (entry) {
                   const href = activityLink(entry)
                   let target = null
@@ -206,9 +191,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
                     </tr>
                   )
                 })}
-              </tbody>
-            </table>
-          </div>
+          </Table>
         )}
         {data.entries.length > 0 && bar}
       </section>

@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import Table from '@/components/manage/Table'
 import { useState } from 'react'
 import { Crown, Lock, LockOpen, Search } from '@/components/icons'
 import Avatar from '@/components/manage/Avatar'
@@ -123,19 +124,7 @@ export default function UsersTable({
         <span className="table-count">{countText}</span>
         {pager}
       </div>
-      <div className="activity-table-wrap">
-        <table className="activity-table users-table">
-          <thead>
-            <tr>
-              <th>User</th>
-              <th>Roles</th>
-              <th>Last sign-in</th>
-              <th>
-                <span className="sr-only">Edit</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
+      <Table columns={[{ label: 'User' }, { label: 'Roles' }, { label: 'Last sign-in' }, { label: 'Edit', hidden: true }]} className="users-table">
             {shown.length === 0 && (
               <tr>
                 <td colSpan={4} className="manage-empty">
@@ -257,9 +246,7 @@ export default function UsersTable({
                 </tr>
               )
             })}
-          </tbody>
-        </table>
-      </div>
+      </Table>
       {shown.length > 0 && (
         <div className="activity-bar">
           <p>{countText}</p>

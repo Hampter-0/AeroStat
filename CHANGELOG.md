@@ -4,6 +4,39 @@ What changed in each release. The GitHub release for a version shows its section
 
 Add a section per release, newest first, with the version as the heading (`## 1.2.3`). Use `###` headings inside it, for example New, Fixes and Changes.
 
+## 0.34.0
+
+### New
+
+- **Message templates** under **Settings → Notifications**: a list of every message with its subject and whether it is on. **Edit** opens a page per message:
+  - the title and text for Discord, Slack and your webhook;
+  - its own email, with a subject and a body in Markdown or HTML;
+  - a live preview of the whole email, with your logo, filled in with sample values;
+  - **Send test** and **Reset to default**. The fields start with the built-in code, so you change what is there.
+  Write values like {{ service }} to fill in the details. Turn a message off to stop sending it.
+- **Account emails have templates too**: password reset links, sign-in codes, the new sign-in email and the emails about account changes. Reset links and sign-in codes can't be turned off, because people need them to get in.
+- **Themes** under **Settings → Appearance → Theme**: Default, Midnight, Nord, Dracula, Solarized and Gruvbox, each with a light and a dark version, for the status page and the panel. **Customize colours** changes single colours on top of the theme, with a live preview. Every theme keeps its own changes. This includes the accent colour for buttons and links, and the colour of hovered and selected items.
+- **Code themes** under the new **Settings → Themes** tab: your own CSS, header HTML, footer HTML and JavaScript, saved as themes you turn on and off. A theme applies to the status page, the panel or both. If a theme breaks the panel, **/manage/safe** turns code themes off in the panel for your browser, so you can always fix it. **Upload zip** adds a theme from a zip and **Download** saves one as a zip, to share it or use it on another status page. Admins can use it right away. Give others the new Custom code permission only if you trust them completely.
+- **Mail settings in the panel** under **Settings → Email**, like the SMTP settings in .env: host, port, username, password, encryption, from address and from name, plus **Disable mail** to stop all email. The password is stored encrypted and never shown. Without settings in the panel, the SMTP settings in .env are used as before.
+- **Email layout** under **Settings → Email**: the header, footer and CSS around every email, with a live preview. The default is a clean layout with your logo at the top and a white card, the same for every email.
+- **Integrations** under **Settings → Notifications** as cards with search and categories: Discord, Slack, your own webhook and email. **Configure** opens the settings of a channel, and its switch turns it off without losing them.
+- **Hide “Powered by AeroStat”** under **Settings → Appearance → Footer**.
+- **Code editor with colours** for every code field: the email layout, message templates and themes, with HTML, CSS, JavaScript and Markdown highlighting.
+- **New sign-in email**: you get an email when someone signs in to your account from a place it has not been used from in the last 90 days, with the device and IP address.
+
+### Changes
+
+- **The accent colour moved into the theme** under **Customize colours**. An accent you set before is kept.
+- **Major incidents are orange** instead of yellow, so minor (yellow), major (orange) and critical (red) are easy to tell apart, on the site and in Discord and Slack. Themes can change all three.
+- **Every email looks the same**: notifications, reset links, sign-in codes, security emails and admin emails all use the email layout, with your logo (or the site name) at the top and a clear heading. Security emails list the time, IP address and device, with what to do if it was you and if it wasn't.
+- **Mail settings moved** from System to **Settings → Email**.
+- **System → Deliveries** no longer has the Only failed button. Failed messages still show with their error.
+
+### Fixes
+
+- The list of affected services on an incident or maintenance update opens when you point at the info button on a computer, and when you tap it on a phone. It no longer stays open while you move over the card.
+- The spacing under the error on the dashboard's "The last backup failed" card.
+
 ## 0.33.0
 
 ### New

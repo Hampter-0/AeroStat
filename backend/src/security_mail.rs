@@ -29,6 +29,10 @@ pub enum Change {
     TwoFactorResetBy {
         admin: String,
     },
+    /// A sign-in from an IP address this account hasn't signed in from lately.
+    NewSignIn {
+        device: String,
+    },
     /// Someone else changed this account in the panel.
     ChangedBy {
         admin: String,
@@ -55,6 +59,7 @@ impl Change {
             Change::PasswordLoginOn => "Password sign-in turned on",
             Change::PasswordLoginOff => "Password sign-in turned off",
             Change::TwoFactorResetBy { .. } => "Your two-factor sign-in was reset",
+            Change::NewSignIn { .. } => "New sign-in to your account",
             Change::ChangedBy { .. } => "Your account was changed",
         };
         text.to_string()
@@ -93,10 +98,48 @@ impl Change {
             Change::ChangedBy { admin, what } => {
                 format!("{admin} changed the {what} of your {site} account in the panel.")
             }
+            Change::NewSignIn { device } => {
+                format!("Someone signed in to your {site} account from a new place, with {device}. If this was you, there is no need to do anything.")
+            }
             Change::TwoFactorResetBy { admin } => format!(
                 "{admin} reset the two-factor sign-in of your {site} account. You sign in with just your password until you set it up again."
             ),
         }
+    }
+}
+
+/// "Chrome on Windows" from a user agent, for the new sign-in email.
+pub fn device_text(user_agent: &str) -> String {
+    let browser = if user_agent.contains("Edg/") {
+        "Edge"
+    } else if user_agent.contains("OPR/") {
+        "Opera"
+    } else if user_agent.contains("Firefox/") {
+        "Firefox"
+    } else if user_agent.contains("Chrome/") {
+        "Chrome"
+    } else if user_agent.contains("Safari/") {
+        "Safari"
+    } else {
+        "a browser"
+    };
+    let system = if user_agent.contains("Windows") {
+        "Windows"
+    } else if user_agent.contains("iPhone") || user_agent.contains("iPad") {
+        "iOS"
+    } else if user_agent.contains("Mac OS") {
+        "macOS"
+    } else if user_agent.contains("Android") {
+        "Android"
+    } else if user_agent.contains("Linux") {
+        "Linux"
+    } else {
+        ""
+    };
+    if system.is_empty() {
+        browser.to_string()
+    } else {
+        format!("{browser} on {system}")
     }
 }
 
@@ -109,13 +152,6 @@ fn hint(email: &str) -> String {
         }
         None => "another address".to_string(),
     }
-}
-
-fn escape(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
 }
 
 /// Sends the email in the background. It goes to the user's address, or to
@@ -151,6 +187,14 @@ async fn send(
     let Some(address) = to.or(email) else {
         return Ok(());
     };
+    let id = if matches!(change, Change::NewSignIn { .. }) {
+        "new_sign_in"
+    } else {
+        "account_changed"
+    };
+    if !crate::notification_templates::account_enabled(db, id).await {
+        return Ok(());
+    }
 
     let settings = site_settings::all(db).await.unwrap_or_default();
     let site = settings
@@ -167,51 +211,46 @@ async fn send(
         .await
         .map(|url| format!("{}/manage/profile", url.trim_end_matches('/')));
 
-    let sentence = change.sentence(&site);
-    let mut facts = vec![format!("When: {when}")];
-    if let Some(ip) = &ip {
-        facts.push(format!("IP address: {ip}"));
+    let mut vars = std::collections::BTreeMap::new();
+    vars.insert("username".to_string(), username.clone());
+    vars.insert("when".to_string(), when.clone());
+    vars.insert("ip".to_string(), ip.clone().unwrap_or_default());
+    vars.insert("profile".to_string(), profile.clone().unwrap_or_default());
+    if let Change::NewSignIn { device } = &change {
+        vars.insert("device".to_string(), device.clone());
+    } else {
+        vars.insert("change".to_string(), change.subject());
+        vars.insert("details".to_string(), change.sentence(&site));
     }
-    let warning = "If this wasn't you, change your password right away and sign out your other sessions on your profile.";
+    let mail = crate::notification_templates::account_email(db, id, vars, &site).await;
 
-    let mut text = format!(
-        "Hi {username},\n\n{sentence}\n\n{}\n\n{warning}",
-        facts.join("\n")
-    );
-    if let Some(link) = &profile {
-        text.push_str(&format!("\n\n{link}"));
-    }
-
-    let facts_html: String = facts
-        .iter()
-        .map(|fact| format!(r#"<div style="margin:0 0 4px">{}</div>"#, escape(fact)))
-        .collect();
-    let button = match &profile {
-        Some(link) => format!(
-            r#"<p style="margin:0 0 20px"><a href="{}" style="display:inline-block;padding:11px 18px;border-radius:8px;background:#0f172a;color:#ffffff;font-size:14px;font-weight:600;text-decoration:none">Open your profile</a></p>"#,
-            escape(link)
-        ),
-        None => String::new(),
-    };
-    let html = format!(
-        r#"<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0;padding:32px 16px;background:#f4f6f8;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a">
-<div style="max-width:480px;margin:0 auto;padding:28px 32px;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px">
-<p style="margin:0 0 12px;font-size:15px;color:#334155">Hi {name},</p>
-<p style="margin:0 0 16px;font-size:15px;line-height:1.5;color:#334155">{sentence}</p>
-<div style="margin:0 0 20px;padding:12px 14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;font-size:13px;color:#475569;overflow-wrap:anywhere;word-break:break-word">{facts_html}</div>
-{button}
-<p style="margin:0;font-size:13px;line-height:1.5;color:#64748b">{warning}</p>
-</div></body></html>"#,
-        name = escape(&username),
-        sentence = escape(&sentence),
-    );
+    let text = mail.text;
+    let brand = crate::email_layout::brand(db).await;
+    let html = brand.page(&brand.content(&mail.html));
 
     mailer::send(mailer::Email {
         to: address,
-        subject: format!("[{site}] {}", change.subject()),
+        subject: format!("[{site}] {}", mail.subject),
         html,
         text,
         site_name: site,
     })
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::device_text;
+
+    #[test]
+    fn names_browser_and_system() {
+        let chrome = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
+        assert_eq!(device_text(chrome), "Chrome on Windows");
+        let safari = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
+        assert_eq!(device_text(safari), "Safari on iOS");
+        let edge =
+            "Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/131.0 Safari/537.36 Edg/131.0";
+        assert_eq!(device_text(edge), "Edge on Windows");
+        assert_eq!(device_text("curl/8.0"), "a browser");
+    }
 }

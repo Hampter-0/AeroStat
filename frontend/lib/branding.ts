@@ -7,9 +7,21 @@ export interface SiteConfig {
   companyName: string | null
   companyUrl: string | null
   accentColor: string
+  customAccent: string | null
   timezone: string
   faviconUrl: string | null
   hiddenNotices: string[]
+  hidePoweredBy: boolean
+  theme: string
+  themeColors: unknown
+  customCss: string | null
+  customHeader: string | null
+  customFooter: string | null
+  customJs: string | null
+  panelCss: string | null
+  panelHeader: string | null
+  panelFooter: string | null
+  panelJs: string | null
 }
 
 interface PublicSettings {
@@ -21,6 +33,17 @@ interface PublicSettings {
   primary_color: string | null
   timezone: string
   hidden_notices?: string[]
+  hide_powered_by?: boolean
+  theme?: string
+  theme_colors?: unknown
+  custom_css?: string | null
+  custom_header?: string | null
+  custom_footer?: string | null
+  custom_js?: string | null
+  panel_css?: string | null
+  panel_header?: string | null
+  panel_footer?: string | null
+  panel_js?: string | null
   logo_version: number | null
   favicon_version: number | null
 }
@@ -35,8 +58,10 @@ export function envDefaults(): SiteConfig {
     siteName = process.env.SITE_NAME
   }
   let accentColor = '#1678c2'
+  let customAccent: string | null = null
   if (process.env.PRIMARY_COLOR) {
     accentColor = process.env.PRIMARY_COLOR
+    customAccent = process.env.PRIMARY_COLOR
   }
   let contactUrl: string | null = null
   if (process.env.CONTACT_URL) {
@@ -49,9 +74,21 @@ export function envDefaults(): SiteConfig {
     companyName: null,
     companyUrl: null,
     accentColor,
+    customAccent,
     timezone: 'UTC',
     faviconUrl: null,
     hiddenNotices: [],
+    hidePoweredBy: false,
+    theme: 'default',
+    themeColors: {},
+    customCss: null,
+    customHeader: null,
+    customFooter: null,
+    customJs: null,
+    panelCss: null,
+    panelHeader: null,
+    panelFooter: null,
+    panelJs: null,
   }
 }
 
@@ -86,12 +123,46 @@ export const getSiteConfig = cache(async function (): Promise<SiteConfig> {
   }
   if (settings.primary_color) {
     config.accentColor = settings.primary_color
+    config.customAccent = settings.primary_color
   }
   if (settings.timezone) {
     config.timezone = settings.timezone
   }
   if (settings.hidden_notices) {
     config.hiddenNotices = settings.hidden_notices
+  }
+  if (settings.hide_powered_by) {
+    config.hidePoweredBy = true
+  }
+  if (settings.theme) {
+    config.theme = settings.theme
+  }
+  if (settings.theme_colors) {
+    config.themeColors = settings.theme_colors
+  }
+  if (settings.custom_css) {
+    config.customCss = settings.custom_css
+  }
+  if (settings.custom_header) {
+    config.customHeader = settings.custom_header
+  }
+  if (settings.custom_footer) {
+    config.customFooter = settings.custom_footer
+  }
+  if (settings.custom_js) {
+    config.customJs = settings.custom_js
+  }
+  if (settings.panel_css) {
+    config.panelCss = settings.panel_css
+  }
+  if (settings.panel_header) {
+    config.panelHeader = settings.panel_header
+  }
+  if (settings.panel_footer) {
+    config.panelFooter = settings.panel_footer
+  }
+  if (settings.panel_js) {
+    config.panelJs = settings.panel_js
   }
   if (settings.favicon_version) {
     config.faviconUrl = '/branding/favicon?v=' + settings.favicon_version

@@ -1,6 +1,7 @@
 'use client'
 
 import { useActionState, useState } from 'react'
+import Table from '@/components/manage/Table'
 import type { FormState } from '@/app/manage/actions'
 import { endOtherSessions, endSession } from '@/app/manage/(panel)/profile/actions'
 import { LogOut, Search } from '@/components/icons'
@@ -70,20 +71,7 @@ export default function SessionsTable({ sessions }: { sessions: SessionRow[] }) 
           </form>
         )}
       </div>
-      <div className="activity-table-wrap history-scroll">
-        <table className="activity-table sessions-table">
-          <thead>
-            <tr>
-              <th>IP</th>
-              <th>This device?</th>
-              <th>Device</th>
-              <th>Last used</th>
-              <th>
-                <span className="sr-only">Log out</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
+      <Table columns={[{ label: 'IP' }, { label: 'This device?' }, { label: 'Device' }, { label: 'Last used' }, { label: 'Log out', hidden: true }]} className="sessions-table" scroll>
             {shown.length === 0 && (
               <tr>
                 <td colSpan={5} className="manage-empty">
@@ -113,9 +101,7 @@ export default function SessionsTable({ sessions }: { sessions: SessionRow[] }) 
                 </tr>
               )
             })}
-          </tbody>
-        </table>
-      </div>
+      </Table>
     </>
   )
 }
