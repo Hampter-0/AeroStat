@@ -627,6 +627,13 @@
     line-height: 1.5;
 }
 
+.template-preview-note {
+    display: block;
+    margin-top: 10px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
 .template-preview-error {
     margin: 0;
     padding: 10px 12px;

@@ -313,6 +313,7 @@ export default function TemplateEditor({ template }: { template: NotificationTem
                 <div className="template-preview-card">
                   <strong>{preview.title}</strong>
                   <p>{preview.body}</p>
+                  <span className="template-preview-note">The details, like the status and the affected services, are added here.</span>
                 </div>
               )}
             </div>

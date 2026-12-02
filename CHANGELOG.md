@@ -4,6 +4,13 @@ What changed in each release. The GitHub release for a version shows its section
 
 Add a section per release, newest first, with the version as the heading (`## 1.2.3`). Use `###` headings inside it, for example New, Fixes and Changes.
 
+## 0.34.2
+
+### Fixes
+
+- The email button looks right in Gmail's dark mode. It showed a dark block inside a light border. The button is now built so every mail app shows it as one block.
+- The Discord, Slack and webhook preview of a message template says that the details, like the status and the affected services, are added below your text. Use {{ affected }} to put the affected services in your own text.
+
 ## 0.34.1
 
 ### New
