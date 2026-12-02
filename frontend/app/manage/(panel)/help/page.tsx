@@ -8,7 +8,7 @@ export const metadata = {
 }
 
 const GITHUB = 'https://github.com/Hampter-0/AeroStat'
-const DOCS = 'https://docs.aerostatus.nl'
+const DOCS = 'https://aerostatus.nl/docs/'
 
 const LINKS = [
   { href: DOCS, label: 'Docs', note: 'Install, configure and use AeroStat' },

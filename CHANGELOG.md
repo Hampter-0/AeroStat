@@ -10,6 +10,13 @@ Add a section per release, newest first, with the version as the heading (`## 1.
 
 - The email button looks right in Gmail's dark mode. It showed a dark block inside a light border. The button is now built so every mail app shows it as one block.
 - The Discord, Slack and webhook preview of a message template says that the details, like the status and the affected services, are added below your text. Use {{ affected }} to put the affected services in your own text.
+- The text about passkeys on the Profile page had a semicolon. It is two sentences now.
+
+### Changes
+
+- The docs moved to [aerostatus.nl/docs](https://aerostatus.nl/docs/). The Help page and the README link there. Old links on docs.aerostatus.nl keep working.
+- New screenshots in the README and the docs, also of the integrations, message templates and themes. The feature list in the README is up to date again.
+- A [benchmark against Uptime Kuma](https://aerostatus.nl/docs/about/benchmarks).
 
 ## 0.34.1
 
