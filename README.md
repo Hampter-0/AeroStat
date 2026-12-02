@@ -11,7 +11,7 @@
 [![Redis](https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white)](https://redis.io/)
 [![Docker pulls](https://img.shields.io/docker/pulls/hampternom/aerostat-backend?logo=docker&logoColor=white)](https://hub.docker.com/r/hampternom/aerostat-backend)
 [![License](https://img.shields.io/github/license/Hampter-0/AeroStat?color=blue)](https://github.com/Hampter-0/AeroStat/blob/main/LICENSE)
-[![Docs](https://img.shields.io/badge/docs-docs.aerostatus.nl-1678C2?logo=readthedocs&logoColor=white)](https://docs.aerostatus.nl)
+[![Docs](https://img.shields.io/badge/docs-aerostatus.nl%2Fdocs-1678C2?logo=readthedocs&logoColor=white)](https://aerostatus.nl/docs/)
 
 **A self-hosted status page with uptime monitoring, incidents and maintenance.**
 
@@ -20,7 +20,7 @@ and lets you post incidents and planned maintenance from a small admin panel.
 
 Runs with Docker Compose next to Postgres and Redis, and is configured with a single `.env` file.
 
-**[Documentation](https://docs.aerostatus.nl)** · **[Website](https://aerostatus.nl)** · **[Releases](https://github.com/Hampter-0/AeroStat/releases)**
+**[Documentation](https://aerostatus.nl/docs/)** · **[Website](https://aerostatus.nl)** · **[Releases](https://github.com/Hampter-0/AeroStat/releases)**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/status-page.png" />
@@ -34,13 +34,13 @@ Runs with Docker Compose next to Postgres and Redis, and is configured with a si
 
 - Public status page with daily uptime bars, incidents and maintenance
 - Incidents with their real start and end time: fill in Ended at to add one that is already over, date an update back, or move the end afterwards. Updates dated back send no notifications. A critical incident turns its days red and counts as downtime
-- HTTP(S) checks with status codes and keywords, TCP port checks and DNS record checks, plus a warning before an HTTPS certificate runs out
+- HTTP(S) checks with status codes and keywords, TCP ports, DNS records, ping, Docker containers, databases (Postgres, MySQL, Redis), game servers (Minecraft, Source) and mail servers (SMTP, IMAP, POP3), plus a warning before an HTTPS certificate runs out
 - Admin panel at `/manage`: services and groups, incidents, maintenance, branding, users and roles with fine-grained permissions, activity log, live backend logs
 - Sign in with a password or a passkey, see and sign out your sessions
 - Light and dark mode, visitor-chosen timezone
+- Six themes with your own colours, and code themes with your own CSS, HTML and JavaScript
 - Public JSON status API and SVG status badges
-- Discord and email notifications when a service goes down or comes back, and for incidents and maintenance
-- Notifications that pop up in the panel while you work, and catch you up on what happened while you were away
+- Notifications by Discord, Slack, your own webhook and email when a service goes down or comes back, and for incidents and maintenance, with your own wording per message
 - Security emails when someone changes their password, email address, passkeys or two-factor sign-in
 - Link previews for Discord, Slack and social media that show the live status, incident or maintenance
 - Rust backend (Axum, Postgres, Redis) and a Next.js frontend
@@ -63,6 +63,22 @@ Runs with Docker Compose next to Postgres and Redis, and is configured with a si
   <tr>
     <td align="center">Users, roles and sign-in security</td>
     <td align="center">Permissions per role</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/integrations.png" alt="Integrations for Discord, Slack, webhooks and email" /></td>
+    <td><img src="docs/screenshots/template.png" alt="A message template with a live preview" /></td>
+  </tr>
+  <tr>
+    <td align="center">Integrations</td>
+    <td align="center">Message templates</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/themes.png" alt="Themes with a light and a dark version" /></td>
+    <td><img src="docs/screenshots/code-themes.png" alt="Code themes with your own CSS, HTML and JavaScript" /></td>
+  </tr>
+  <tr>
+    <td align="center">Themes</td>
+    <td align="center">Code themes</td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/profile.png" alt="Profile with passkeys and two-factor sign-in" /></td>
@@ -100,7 +116,7 @@ curl -O https://raw.githubusercontent.com/Hampter-0/AeroStat/main/deploy/docker-
 curl -o .env https://raw.githubusercontent.com/Hampter-0/AeroStat/main/deploy/.env.example
 ```
 
-Fill in `.env` (the keys and the database password, see the [installation guide](https://docs.aerostatus.nl/guide/installation)), then start it and create your admin account:
+Fill in `.env` (the keys and the database password, see the [installation guide](https://aerostatus.nl/docs/guide/installation)), then start it and create your admin account:
 
 ```bash
 docker compose up -d
@@ -111,16 +127,16 @@ The status page is on `http://your-server:3000` and the panel on `http://your-se
 
 ## Documentation
 
-Everything else is on **[docs.aerostatus.nl](https://docs.aerostatus.nl)**:
+Everything else is on **[aerostatus.nl/docs](https://aerostatus.nl/docs/)**:
 
-- [Installation](https://docs.aerostatus.nl/guide/installation), with your own Postgres
-- [Reverse proxy and HTTPS](https://docs.aerostatus.nl/guide/reverse-proxy), with nginx, Caddy and Cloudflare
-- [Updating](https://docs.aerostatus.nl/guide/updating) and [configuration](https://docs.aerostatus.nl/guide/configuration)
-- [Monitoring](https://docs.aerostatus.nl/features/monitoring), [incidents and maintenance](https://docs.aerostatus.nl/features/incidents) and [notifications](https://docs.aerostatus.nl/features/notifications)
-- [Users, roles and admins](https://docs.aerostatus.nl/features/users) and [sign-in security](https://docs.aerostatus.nl/features/sign-in)
-- [Backups](https://docs.aerostatus.nl/features/backups) and the [status API and badges](https://docs.aerostatus.nl/features/api)
-- [Command line](https://docs.aerostatus.nl/reference/cli) and [troubleshooting](https://docs.aerostatus.nl/reference/troubleshooting)
-- [Development](https://docs.aerostatus.nl/reference/development): running it from source and releasing images
+- [Installation](https://aerostatus.nl/docs/guide/installation), with your own Postgres
+- [Reverse proxy and HTTPS](https://aerostatus.nl/docs/guide/reverse-proxy), with nginx, Caddy and Cloudflare
+- [Updating](https://aerostatus.nl/docs/guide/updating) and [configuration](https://aerostatus.nl/docs/guide/configuration)
+- [Monitoring](https://aerostatus.nl/docs/features/monitoring), [incidents and maintenance](https://aerostatus.nl/docs/features/incidents) and [notifications](https://aerostatus.nl/docs/features/notifications)
+- [Users, roles and admins](https://aerostatus.nl/docs/features/users) and [sign-in security](https://aerostatus.nl/docs/features/sign-in)
+- [Backups](https://aerostatus.nl/docs/features/backups) and the [status API and badges](https://aerostatus.nl/docs/features/api)
+- [Command line](https://aerostatus.nl/docs/reference/cli) and [troubleshooting](https://aerostatus.nl/docs/reference/troubleshooting)
+- [Development](https://aerostatus.nl/docs/reference/development): running it from source and releasing images
 
 The docs live in [aerostat-docs](https://github.com/Hampter-0/aerostat-docs). Found a mistake? Every page has an edit link.
 

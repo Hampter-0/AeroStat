@@ -114,7 +114,7 @@ export default function SecurityKeys({ passkeys, available }: { passkeys: Passke
 
   return (
     <div className="security-keys">
-      {passkeys.length === 0 && <p className="manage-empty">No passkeys yet. Sign in with Windows Hello, Face ID, Touch ID, your phone or a security key instead of a password. Your device checks it is you; AeroStat never sees your face or fingerprint.</p>}
+      {passkeys.length === 0 && <p className="manage-empty">No passkeys yet. Sign in with Windows Hello, Face ID, Touch ID, your phone or a security key instead of a password. Your device checks it is you. AeroStat never sees your face or fingerprint.</p>}
       {passkeys.length > 0 && (
         <ul className="passkey-list">
           {passkeys.map(function (passkey) {
