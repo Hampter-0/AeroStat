@@ -438,7 +438,7 @@ img {
     .button-blue,
     .button-primary,
     .button-cell,
-    .button-cell .button {
+    .button-cell .button-link {
         background-color: #edf2f7 !important;
         border-color: #edf2f7 !important;
         color: #1a202c !important;
@@ -607,7 +607,7 @@ impl Brand {
 
     pub fn button(&self, href: &str, label: &str) -> String {
         format!(
-            r##"<table class="action" align="center" width="100%" cellpadding="0" cellspacing="0" role="presentation"><tr><td align="center"><table cellpadding="0" cellspacing="0" role="presentation"><tr><td class="button-cell" bgcolor="#2d3748" style="background-color: #2d3748; border-radius: 4px;"><a href="{}" class="button" target="_blank" rel="noopener" style="display: inline-block; padding: 10px 22px; color: #ffffff; background-color: #2d3748; border-radius: 4px; text-decoration: none; text-align: center;">{}</a></td></tr></table></td></tr></table>"##,
+            r##"<table class="action" align="center" width="100%" cellpadding="0" cellspacing="0" role="presentation"><tr><td align="center"><table cellpadding="0" cellspacing="0" role="presentation"><tr><td class="button-cell" align="center" bgcolor="#2d3748" style="background-color: #2d3748; border-radius: 4px;"><a href="{}" class="button-link" target="_blank" rel="noopener" style="display: block; padding: 10px 22px; color: #ffffff; font-size: 15px; line-height: 20px; text-decoration: none; text-align: center;">{}</a></td></tr></table></td></tr></table>"##,
             escape(href),
             escape(label)
         )

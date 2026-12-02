@@ -4,6 +4,12 @@ What changed in each release. The GitHub release for a version shows its section
 
 Add a section per release, newest first, with the version as the heading (`## 1.2.3`). Use `###` headings inside it, for example New, Fixes and Changes.
 
+## 0.34.3
+
+### Fixes
+
+- The email button in Gmail's dark mode on phones had a dark corner at the bottom right. Only the button's cell has a colour now, and the link fills it completely.
+
 ## 0.34.2
 
 ### Fixes
