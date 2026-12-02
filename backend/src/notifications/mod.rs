@@ -242,11 +242,20 @@ pub struct NotificationSettings {
     pub events: Vec<String>,
     /// Own wording per message, see notification_templates.
     pub templates: Value,
-    /// Channels turned off with their switch: "discord", "slack", "webhook".
+    /// Channels turned off with their switch: "discord", "slack", "webhook"
+    /// and "email".
     pub disabled_channels: Vec<String>,
 }
 
-pub const CHANNELS: [&str; 3] = ["discord", "slack", "webhook"];
+pub const CHANNELS: [&str; 4] = ["discord", "slack", "webhook", "email"];
+
+impl NotificationSettings {
+    /// Notification emails are on. Account emails like reset links are
+    /// always sent.
+    pub fn email_on(&self) -> bool {
+        !self.disabled_channels.iter().any(|c| c == "email")
+    }
+}
 
 /// The settings for sending: a channel that is turned off counts as not set
 /// up, so nothing is sent to it.

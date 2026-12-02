@@ -8,6 +8,7 @@ import PasswordInput from '@/components/manage/PasswordInput'
 import EmailTest from '@/components/manage/system/EmailTest'
 import { useToast } from '@/components/manage/toast/Toasts'
 import type { EmailInfo } from '@/lib/email'
+import EmailFrame from '@/components/manage/EmailFrame'
 
 export interface EmailLayoutData {
   header: string
@@ -213,7 +214,7 @@ export default function EmailSettings({ email, layout, defaultTo }: { email: Ema
             {previewError !== '' && <p className="template-preview-error">{previewError}</p>}
             {previewError === '' && html !== '' && (
               <div className="template-email-preview">
-                <iframe sandbox="allow-same-origin" srcDoc={html} title="Email preview" />
+                <EmailFrame html={html} title="Email preview" />
               </div>
             )}
           </div>
