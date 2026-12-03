@@ -4,6 +4,12 @@ What changed in each release. The GitHub release for a version shows its section
 
 Add a section per release, newest first, with the version as the heading (`## 1.2.3`). Use `###` headings inside it, for example New, Fixes and Changes.
 
+## 0.35.0
+
+### Fixes
+
+- The panel showed a new version as soon as it was tagged, a few minutes before its Docker images were ready. The update notice and the update email now wait until both images are on Docker Hub.
+
 ## 0.34.3
 
 ### Fixes
