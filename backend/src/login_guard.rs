@@ -1,3 +1,7 @@
+use std::collections::HashMap;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
 use axum::http::HeaderMap;
 use deadpool_redis::redis::AsyncCommands;
 use deadpool_redis::Pool;
@@ -74,6 +78,52 @@ fn blocked_error(seconds: i64, what: &str) -> ApiError {
     ApiError::TooManyRequests(format!("Too many {what}. Try again in {minutes} {unit}."))
 }
 
+/// Counters kept in memory while Redis can't be reached, so the limits keep
+/// working instead of letting every attempt through. They are per backend
+/// process and start empty after a restart.
+static MEMORY: Mutex<Option<HashMap<String, (i64, Instant)>>> = Mutex::new(None);
+
+fn memory_bump(key: &str, seconds: i64) -> (i64, i64) {
+    let now = Instant::now();
+    let Ok(mut guard) = MEMORY.lock() else {
+        return (0, 0);
+    };
+    let counters = guard.get_or_insert_with(HashMap::new);
+    counters.retain(|_, (_, until)| *until > now);
+    let entry = counters
+        .entry(key.to_string())
+        .or_insert((0, now + Duration::from_secs(seconds.max(1) as u64)));
+    entry.0 += 1;
+    (
+        entry.0,
+        entry.1.saturating_duration_since(now).as_secs() as i64,
+    )
+}
+
+fn memory_get(key: &str) -> (i64, i64) {
+    let now = Instant::now();
+    let Ok(guard) = MEMORY.lock() else {
+        return (0, 0);
+    };
+    match guard.as_ref().and_then(|counters| counters.get(key)) {
+        Some((count, until)) if *until > now => (
+            *count,
+            until.saturating_duration_since(now).as_secs() as i64,
+        ),
+        _ => (0, 0),
+    }
+}
+
+fn memory_give_back(key: &str) {
+    if let Ok(mut guard) = MEMORY.lock() {
+        if let Some((count, _)) = guard.as_mut().and_then(|counters| counters.get_mut(key)) {
+            if *count > 0 {
+                *count -= 1;
+            }
+        }
+    }
+}
+
 /// Adds one to a counter and gives a new counter its lifetime in the same
 /// round trip, so a counter can never be left without an expiry.
 async fn bump(
@@ -108,14 +158,15 @@ async fn give_back(redis: &Pool, key: &str) {
     }
     .await;
     if let Err(e) = result {
-        tracing::warn!("Could not give back a sign-in attempt: {e}");
+        tracing::warn!("Could not give back a sign-in attempt in Redis: {e}");
+        memory_give_back(key);
     }
 }
 
 /// Counts a sign-in attempt before the password is checked, so many attempts
 /// sent at once can't all get past the limit. Returns whether this attempt
 /// reached a limit, so the caller can log the block once. If Redis is
-/// unreachable, sign-in keeps working.
+/// unreachable, the counters in memory take over.
 pub async fn reserve(
     redis: &Pool,
     config: &LoginLimits,
@@ -141,13 +192,27 @@ pub async fn reserve(
         Ok((over, reached))
     }
     .await;
-    match result {
-        Ok((Some(seconds), _)) => Err(blocked_error(seconds, "failed sign-in attempts")),
-        Ok((None, reached)) => Ok(reached),
+    let (over, reached) = match result {
+        Ok(counted) => counted,
         Err(e) => {
-            tracing::warn!("Login guard unavailable, allowing the attempt: {e}");
-            Ok(false)
+            tracing::warn!("Redis unavailable, counting sign-in attempts in memory: {e}");
+            let mut over: Option<i64> = None;
+            let mut reached = false;
+            for (key, max) in limits(config, ip, account) {
+                let (count, ttl) = memory_bump(&key, config.lockout_minutes * 60);
+                if count > max {
+                    over = Some(ttl.max(1));
+                    break;
+                } else if count == max {
+                    reached = true;
+                }
+            }
+            (over, reached)
         }
+    };
+    match over {
+        Some(seconds) => Err(blocked_error(seconds, "failed sign-in attempts")),
+        None => Ok(reached),
     }
 }
 
@@ -176,13 +241,21 @@ pub async fn hit_user_limit(
         Ok(None)
     }
     .await;
-    match result {
-        Ok(Some(seconds)) => Err(blocked_error(seconds, what)),
-        Ok(None) => Ok(()),
+    let blocked = match result {
+        Ok(blocked) => blocked,
         Err(e) => {
-            tracing::warn!("Login guard unavailable, allowing the attempt: {e}");
-            Ok(())
+            tracing::warn!("Redis unavailable, counting attempts in memory: {e}");
+            let (count, ttl) = memory_bump(key, seconds);
+            if count > max {
+                Some(ttl.max(1))
+            } else {
+                None
+            }
         }
+    };
+    match blocked {
+        Some(seconds) => Err(blocked_error(seconds, what)),
+        None => Ok(()),
     }
 }
 
@@ -222,7 +295,7 @@ pub async fn verify_current_password(
 }
 
 /// Refuses the attempt while this IP or account has too many recent failures.
-/// If Redis is unreachable, sign-in keeps working.
+/// If Redis is unreachable, the counters in memory are used.
 pub async fn check(
     redis: &Pool,
     config: &LoginLimits,
@@ -232,8 +305,15 @@ pub async fn check(
     let blocked = match blocked_seconds(redis, config, ip, account).await {
         Ok(seconds) => seconds,
         Err(e) => {
-            tracing::warn!("Login guard unavailable, allowing the attempt: {e}");
-            None
+            tracing::warn!("Redis unavailable, checking sign-in limits in memory: {e}");
+            let mut longest: Option<i64> = None;
+            for (key, max) in limits(config, ip, account) {
+                let (count, ttl) = memory_get(&key);
+                if count >= max {
+                    longest = Some(longest.unwrap_or(0).max(ttl.max(1)));
+                }
+            }
+            longest
         }
     };
     if let Some(seconds) = blocked {
@@ -330,7 +410,17 @@ pub async fn unblock(db: &PgPool, redis: &Pool, input: &str) -> anyhow::Result<u
 
 #[cfg(test)]
 mod tests {
-    use super::limit_address;
+    use super::{limit_address, memory_bump, memory_get, memory_give_back};
+
+    #[test]
+    fn counts_in_memory_without_redis() {
+        let key = "test:memory:counter";
+        assert_eq!(memory_bump(key, 60).0, 1);
+        assert_eq!(memory_bump(key, 60).0, 2);
+        memory_give_back(key);
+        assert_eq!(memory_get(key).0, 1);
+        assert!(memory_get(key).1 > 0);
+    }
 
     #[test]
     fn ipv6_counts_per_64_block() {

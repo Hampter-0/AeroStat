@@ -6,9 +6,48 @@ Add a section per release, newest first, with the version as the heading (`## 1.
 
 ## 0.35.0
 
+### New
+
+- **Slow warnings with your own limit.** Every service has one field, **Slow above (ms)**. Above it, you get a warning and the service shows as slow on the status page. Leave it empty for no slow warnings. Messages say "API responds slowly: 2400 ms, limit 2000 ms".
+- **Live colour preview.** Picking a theme or changing a colour under **Settings → Appearance** changes the panel right away. A bar at the bottom offers **Undo changes** and **Save**. Nothing is saved until you click Save.
+- **Hampternom theme**, with a light and a dark version, next to Default and Nord. It uses the League Spartan font and lavender buttons.
+- **Leave without saving?** When you have unsaved theme changes and click a link in the panel, AeroStat asks first. Closing or reloading the tab asks too.
+- **Preview before upload.** Picking a logo or favicon under Settings shows it right away, marked as not saved yet, with Cancel next to Upload.
+- **Dismiss** on the dashboard card about a failed backup. It comes back when a backup fails again.
+- **Ready-made roles** for common jobs: Viewer, Editor, Incident manager, Maintenance planner, On call, Service manager, Support, Designer, System manager, User manager and Auditor. Roles you already have with the same name stay as they are.
+- **Deliveries like Activity**: search, pages and 10, 25, 50 or 100 per page, with the message as coloured JSON.
+- **Block private addresses** under **Settings → Monitoring**. Checks then can't reach your own network, like 192.168.x.x and localhost. Turn it on when people you don't fully trust can add services.
+- **PostgreSQL version** under **System → Health**, with a warning below version 16.
+
+### Changes
+
+- **Three themes**: Default, Nord and Hampternom. Midnight, Dracula, Solarized and Gruvbox are gone. A status page that used one of them goes back to Default, and the colours changed for those themes go with them.
+- **Slow warnings no longer compare with the usual response time.** The setting "Warn when a service answers X% slower than usual" is gone. Services that used it get a limit once, about twice their usual response time, so their warnings keep working. Change it per service whenever you like. Services with slow warnings turned off have no limit.
+- The logo in emails goes along inside the email, so it shows right away, also when a mail app blocks images from the web.
+- The logo on the status page and in emails links to the **Company URL** under Settings → General, when it is set.
+- Owners and admins get the email about a new version by default. Turn it off on your Profile.
+- Searching in **Activity** works while you type, like everywhere else.
+- A code theme that adds CSS gets a notice under Appearance, since its colours win over the theme you pick.
+- The texts at the two mail switches say what each one stops.
+- During maintenance, the big circle at the top of the status page turns blue with the maintenance icon.
+- The logo on the status page opens the Company URL in a new tab.
+- **Reset layout to default** under Email asks first and confirms with a message.
+- **Customize colours** opens on the mode you are using, light or dark.
+- Checks sleep until the next service is due, so a quiet status page asks the database much less.
+- Every check opens a new connection, so the response time includes connecting, like for a real visitor.
+- Postgres and Redis get a health check every 30 seconds instead of every 5, and every second while they start. That saves CPU on a quiet server. This needs Docker Compose 2.20 or newer, check it with `docker compose version`. Download the new `docker-compose.yml` to get it.
+
+### Security
+
+- Checks never reach cloud metadata addresses like 169.254.169.254, also not through a host name or a redirect. Those addresses hand out secret keys on most cloud servers.
+- When Redis can't be reached, sign-in limits keep working, counted in memory, instead of letting every attempt through. Health says so.
+
 ### Fixes
 
 - The panel showed a new version as soon as it was tagged, a few minutes before its Docker images were ready. The update notice and the update email now wait until both images are on Docker Hub.
+- Restoring a backup failed on your own Postgres when it is older than version 17, with an empty error. The backup tools in AeroStat write a setting that only Postgres 17 knows. That setting is left out now, so backups go back into Postgres 12 to 16 too.
+- When a restore fails, the message now shows the real reason from the database, instead of an empty message.
+- Deleting a service also removes it from the updates of incidents and maintenance, and from the cached uptime days.
 
 ## 0.34.3
 

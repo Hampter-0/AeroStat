@@ -340,8 +340,8 @@ pub async fn create(
     let mut tx = state.db.begin().await?;
     let created: Result<(i64,), sqlx::Error> = sqlx::query_as(
         r#"
-        INSERT INTO users (username, password_hash, email, permissions, super_user, two_factor_required)
-        VALUES ($1, $2, $3, $4, $5, $6)
+        INSERT INTO users (username, password_hash, email, permissions, super_user, two_factor_required, email_events)
+        VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $5 THEN ARRAY['admin_update_available'] ELSE '{}'::text[] END)
         RETURNING id
         "#,
     )
@@ -752,8 +752,8 @@ pub async fn create_admin_from_cli(
     let password_hash = auth::hash_password(password).await?;
     sqlx::query(
         r#"
-        INSERT INTO users (username, password_hash, owner, super_user)
-        VALUES ($1, $2, true, true)
+        INSERT INTO users (username, password_hash, owner, super_user, email_events)
+        VALUES ($1, $2, true, true, ARRAY['admin_update_available'])
         ON CONFLICT (username) DO UPDATE
             SET password_hash = EXCLUDED.password_hash, owner = true, super_user = true, suspended = false
         "#,

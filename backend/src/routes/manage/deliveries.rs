@@ -13,13 +13,16 @@ use crate::mailer;
 use crate::notifications;
 use crate::state::AppState;
 
-const PER_PAGE: i64 = 50;
+const DEFAULT_PER_PAGE: i64 = 25;
+const MAX_PER_PAGE: i64 = 100;
 
 #[derive(Deserialize)]
 pub struct ListQuery {
     channel: Option<String>,
     failed: Option<bool>,
+    q: Option<String>,
     page: Option<i64>,
+    per_page: Option<i64>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -54,32 +57,44 @@ pub async fn list(
         .channel
         .filter(|channel| CHANNELS.contains(&channel.as_str()));
     let failed = query.failed.unwrap_or(false);
+    let search = query
+        .q
+        .map(|q| q.trim().chars().take(100).collect::<String>())
+        .filter(|q| !q.is_empty())
+        .map(|q| super::activity::like_pattern(&q));
+    let per_page = query
+        .per_page
+        .unwrap_or(DEFAULT_PER_PAGE)
+        .clamp(1, MAX_PER_PAGE);
     let page = query.page.unwrap_or(1).max(1);
-    let (total,): (i64,) = sqlx::query_as(
-        "SELECT COUNT(*) FROM deliveries WHERE ($1::text IS NULL OR channel = $1) AND (NOT $2 OR NOT ok)",
-    )
+    let filter = r#"
+        ($1::text IS NULL OR channel = $1) AND (NOT $2 OR NOT ok)
+        AND ($3::text IS NULL OR title ILIKE $3 OR target ILIKE $3 OR kind ILIKE $3 OR error ILIKE $3)
+    "#;
+    let (total,): (i64,) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT COUNT(*) FROM deliveries WHERE {filter}"
+    )))
     .bind(&channel)
     .bind(failed)
+    .bind(&search)
     .fetch_one(&state.db)
     .await?;
-    let rows: Vec<DeliveryRow> = sqlx::query_as(
-        r#"
-        SELECT id, channel, kind, title, target, ok, error, retry_of, created_at FROM deliveries
-        WHERE ($1::text IS NULL OR channel = $1) AND (NOT $2 OR NOT ok)
-        ORDER BY id DESC LIMIT $3 OFFSET $4
-        "#,
-    )
+    let rows: Vec<DeliveryRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT id, channel, kind, title, target, ok, error, retry_of, created_at FROM deliveries \
+         WHERE {filter} ORDER BY id DESC LIMIT $4 OFFSET $5"
+    )))
     .bind(&channel)
     .bind(failed)
-    .bind(PER_PAGE)
-    .bind((page - 1) * PER_PAGE)
+    .bind(&search)
+    .bind(per_page)
+    .bind((page - 1) * per_page)
     .fetch_all(&state.db)
     .await?;
     Ok(Json(DeliveryList {
         deliveries: rows,
         total,
         page,
-        per_page: PER_PAGE,
+        per_page,
         keep_days: deliveries::KEEP_DAYS,
     }))
 }

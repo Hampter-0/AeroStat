@@ -40,7 +40,7 @@ export default function ServiceCard({
   } else if (typeof service.slow_ms === 'number') {
     checkClassName = 'live-check slow'
     labelClassName = 'slow'
-    statusText = 'Slower than usual'
+    statusText = 'Slow'
     kind = 'gauge'
   }
 

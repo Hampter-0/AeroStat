@@ -60,7 +60,7 @@ pub struct ActivityResponse {
 }
 
 /// Escapes LIKE wildcards so a search for "50%" means the literal text.
-fn like_pattern(text: &str) -> String {
+pub fn like_pattern(text: &str) -> String {
     let escaped = text
         .replace('\\', "\\\\")
         .replace('%', "\\%")

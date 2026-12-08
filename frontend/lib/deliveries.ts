@@ -25,8 +25,13 @@ export interface DeliveryDetail extends DeliveryRow {
 export interface DeliveryQuery {
   channel: string
   failed: boolean
+  q: string
   page: number
+  perPage: number
 }
+
+export const DELIVERY_PER_PAGE_OPTIONS = [10, 25, 50, 100]
+export const DELIVERY_DEFAULT_PER_PAGE = 25
 
 export const DELIVERY_CHANNELS = [
   { id: '', label: 'All' },
@@ -54,6 +59,12 @@ export function deliveriesHref(query: DeliveryQuery): string {
   if (query.failed) {
     params.set('failed', '1')
   }
+  if (query.q) {
+    params.set('q', query.q)
+  }
+  if (query.perPage !== DELIVERY_DEFAULT_PER_PAGE) {
+    params.set('per_page', String(query.perPage))
+  }
   if (query.page > 1) {
     params.set('page', String(query.page))
   }
@@ -68,6 +79,10 @@ export function deliveriesApiPath(query: DeliveryQuery): string {
   if (query.failed) {
     params.set('failed', 'true')
   }
+  if (query.q) {
+    params.set('q', query.q)
+  }
   params.set('page', String(query.page))
+  params.set('per_page', String(query.perPage))
   return '/deliveries?' + params.toString()
 }

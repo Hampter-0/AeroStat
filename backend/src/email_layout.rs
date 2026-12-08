@@ -476,8 +476,8 @@ impl Default for Layout {
 
 pub struct Brand {
     pub site: String,
-    /// Absolute URL of the logo as PNG. None without a status page address,
-    /// since mail apps need a full address.
+    /// The logo's src: the logo inside the email, or a path on this site for
+    /// previews in the panel.
     logo: Option<String>,
     accent: String,
     url: String,
@@ -526,12 +526,20 @@ pub async fn brand(db: &PgPool) -> Brand {
     .flatten();
     let public_url = site_settings::public_url(db).await;
     let version = logo_version.map(|(version,)| version).unwrap_or(0);
-    let logo = public_url.as_ref().map(|base| {
-        format!(
-            "{}/branding/email-logo?v={version}",
-            base.trim_end_matches('/')
-        )
-    });
+    if crate::mailer::inline_logo_version() != Some(version) {
+        match crate::routes::settings::email_logo_bytes(db).await {
+            Ok((content_type, bytes)) => {
+                crate::mailer::set_inline_logo(version, content_type, bytes)
+            }
+            Err(e) => tracing::warn!("Could not make the email logo: {e:#}"),
+        }
+    }
+    let logo = crate::mailer::inline_logo_version().map(|_| crate::mailer::LOGO_SRC.to_string());
+    // The logo links to the company's own site when there is one.
+    let company_url = settings
+        .get(site_settings::COMPANY_URL)
+        .cloned()
+        .filter(|url| url.starts_with("http://") || url.starts_with("https://"));
     let own = |key: &str, default: &str| {
         settings
             .get(key)
@@ -548,7 +556,7 @@ pub async fn brand(db: &PgPool) -> Brand {
         site,
         logo,
         accent,
-        url: public_url.unwrap_or_default(),
+        url: company_url.or(public_url).unwrap_or_default(),
         logo_version: version,
         layout,
     }
@@ -613,12 +621,10 @@ impl Brand {
         )
     }
 
-    /// For previews in the panel: the logo by its path on this site when no
-    /// status page address is set, so it still shows.
+    /// For previews in the panel: the logo by its path on this site, since a
+    /// browser can't show the logo that goes inside an email.
     pub fn for_preview(mut self) -> Brand {
-        if self.logo.is_none() {
-            self.logo = Some(format!("/branding/email-logo?v={}", self.logo_version));
-        }
+        self.logo = Some(format!("/branding/email-logo?v={}", self.logo_version));
         self
     }
 

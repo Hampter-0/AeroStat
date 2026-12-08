@@ -175,9 +175,8 @@ pub(super) async fn content(
             let mut lines: Vec<String> = Vec::new();
             for (service, name) in services.iter().zip(names.iter()).take(10) {
                 lines.push(format!(
-                    "{name}: {} ms, {}.",
-                    service.ms,
-                    service.compared()
+                    "{name}: {} ms, limit {} ms.",
+                    service.ms, service.limit_ms
                 ));
             }
             if services.len() > 10 {
@@ -194,7 +193,7 @@ pub(super) async fn content(
         }
         Event::ResponseNormal { services } => (
             "Response times are back to normal".to_string(),
-            "They answer about as fast as usual again.".to_string(),
+            "They answer within their limit again.".to_string(),
             GREEN,
             link(settings, "/"),
             services.clone(),

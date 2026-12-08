@@ -8,7 +8,7 @@ use std::sync::OnceLock;
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
 use tokio::process::Command;
 use tokio::sync::Mutex;
 
@@ -597,9 +597,22 @@ pub async fn restore(id: &str) -> anyhow::Result<()> {
     };
     let pipe = async move {
         psql_in
-            .write_all(b"DROP SCHEMA IF EXISTS public CASCADE;\nCREATE SCHEMA public;\n")
+            .write_all(
+                b"SET client_min_messages = warning;\nDROP SCHEMA IF EXISTS public CASCADE;\nCREATE SCHEMA public;\n",
+            )
             .await?;
-        tokio::io::copy(&mut sql_out, &mut psql_in).await?;
+        let mut reader = tokio::io::BufReader::new(&mut sql_out);
+        let mut line = Vec::new();
+        loop {
+            line.clear();
+            if reader.read_until(b'\n', &mut line).await? == 0 {
+                break;
+            }
+            if newer_server_setting(&line) {
+                continue;
+            }
+            psql_in.write_all(&line).await?;
+        }
         psql_in.shutdown().await?;
         drop(psql_in);
         anyhow::Ok(())
@@ -608,19 +621,40 @@ pub async fn restore(id: &str) -> anyhow::Result<()> {
 
     let converted = to_sql.wait_with_output().await?;
     let applied = psql.wait_with_output().await?;
-    if !converted.status.success() {
-        let message = String::from_utf8_lossy(&converted.stderr)
-            .trim()
-            .to_string();
-        anyhow::bail!("pg_restore could not read the backup, nothing was changed: {message}");
-    }
+    // psql first: when it stops, pg_restore loses its pipe and fails too,
+    // often without a message, so psql holds the real reason.
     if !applied.status.success() {
-        let message = String::from_utf8_lossy(&applied.stderr).trim().to_string();
+        let message = error_lines(&applied.stderr);
         anyhow::bail!("The restore failed, nothing was changed: {message}");
+    }
+    if !converted.status.success() {
+        let message = error_lines(&converted.stderr);
+        anyhow::bail!("pg_restore could not read the backup, nothing was changed: {message}");
     }
     fed?;
     piped?;
     Ok(())
+}
+
+/// Settings that pg_dump 17 writes but older Postgres servers don't know, like
+/// `SET transaction_timeout = 0;`. They are left out, so a backup made with
+/// a newer pg_dump can still go back into an older server.
+fn newer_server_setting(line: &[u8]) -> bool {
+    line.trim_ascii().starts_with(b"SET transaction_timeout ")
+}
+
+/// The ERROR lines of a tool's output, or all of it when there are none.
+fn error_lines(stderr: &[u8]) -> String {
+    let text = String::from_utf8_lossy(stderr);
+    let errors: Vec<&str> = text
+        .lines()
+        .filter(|line| line.contains("ERROR") || line.contains("error:") || line.contains("FATAL"))
+        .collect();
+    if errors.is_empty() {
+        text.trim().chars().take(500).collect()
+    } else {
+        errors.join(" ").chars().take(500).collect()
+    }
 }
 
 /// Kept "before update" backups.
@@ -799,4 +833,29 @@ pub fn spawn_schedule(db: sqlx::PgPool, version: &'static str) {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod restore_tests {
+    use super::{error_lines, newer_server_setting};
+
+    #[test]
+    fn skips_settings_older_servers_lack() {
+        assert!(newer_server_setting(b"SET transaction_timeout = 0;\n"));
+        assert!(!newer_server_setting(b"SET statement_timeout = 0;\n"));
+        assert!(!newer_server_setting(
+            b"1\tSET transaction_timeout in a row\n"
+        ));
+    }
+
+    #[test]
+    fn keeps_only_error_lines() {
+        let stderr =
+            b"NOTICE:  drop cascades to table roles\nERROR:  unrecognized configuration parameter\n";
+        assert_eq!(
+            error_lines(stderr),
+            "ERROR:  unrecognized configuration parameter"
+        );
+        assert_eq!(error_lines(b"something odd\n"), "something odd");
+    }
 }

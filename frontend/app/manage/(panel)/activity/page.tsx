@@ -1,11 +1,11 @@
 import Link from 'next/link'
 import Table from '@/components/manage/Table'
 import { redirect } from 'next/navigation'
-import { Search } from '@/components/icons'
 import Avatar from '@/components/manage/Avatar'
 import ActivityDetails from '@/components/manage/activity/ActivityDetails'
-import Pagination from '@/components/manage/activity/Pagination'
-import PerPageSelect from '@/components/manage/activity/PerPageSelect'
+import Pagination from '@/components/manage/Pagination'
+import PerPageSelect from '@/components/manage/PerPageSelect'
+import SearchField from '@/components/manage/SearchField'
 import {
   ACTIVITY_CATEGORIES,
   DEFAULT_PER_PAGE,
@@ -87,15 +87,32 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
     summaryText = 'Showing ' + first + ' to ' + last + ' of ' + data.total + ' results.'
   }
 
+  const perPageHrefs: Record<number, string> = {}
+  for (const option of PER_PAGE_OPTIONS) {
+    perPageHrefs[option] = activityHref({ ...query, perPage: option, page: 1 })
+  }
+
+  function pageHref(page: number): string {
+    return activityHref({ ...query, page: page })
+  }
+
   const bar = (
     <div className="activity-bar">
       <p>{summaryText}</p>
       <div className="activity-bar-controls">
-        <PerPageSelect query={query} />
-        <Pagination query={query} lastPage={lastPage} />
+        <PerPageSelect value={query.perPage} hrefs={perPageHrefs} />
+        <Pagination page={query.page} lastPage={lastPage} hrefFor={pageHref} />
       </div>
     </div>
   )
+
+  const searchParamsKept: Record<string, string> = {}
+  if (query.category) {
+    searchParamsKept.category = query.category
+  }
+  if (query.perPage !== DEFAULT_PER_PAGE) {
+    searchParamsKept.per_page = String(query.perPage)
+  }
 
   const categories = ACTIVITY_CATEGORIES.filter(function (item) {
     for (const permission of item.anyOf) {
@@ -119,14 +136,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
         title="Activity"
         description="Who changed what in the panel, kept for a year."
         variant="activity-header"
-        action={
-          <form className="activity-search" action="/manage/activity" role="search">
-            {query.category && <input type="hidden" name="category" value={query.category} />}
-            {query.perPage !== DEFAULT_PER_PAGE && <input type="hidden" name="per_page" value={query.perPage} />}
-            <Search />
-            <input type="search" name="q" defaultValue={query.q} key={query.q} placeholder="Search…" aria-label="Search activity" maxLength={100} />
-          </form>
-        }
+        action={<SearchField value={query.q} params={searchParamsKept} label="Search activity" />}
       />
 
       <nav className="activity-filters" aria-label="Filter activity">

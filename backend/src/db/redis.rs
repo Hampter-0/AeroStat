@@ -48,3 +48,27 @@ pub async fn get_daily_statuses(
         .await?;
     Ok(values)
 }
+
+/// Removes every cached day of a service, after the service is deleted.
+pub async fn delete_daily_statuses(pool: &Pool, service_id: &str) -> anyhow::Result<()> {
+    let mut conn = pool.get().await?;
+    let pattern = format!("uptime:{service_id}:*");
+    let mut cursor: u64 = 0;
+    loop {
+        let (next, keys): (u64, Vec<String>) = deadpool_redis::redis::cmd("SCAN")
+            .arg(cursor)
+            .arg("MATCH")
+            .arg(&pattern)
+            .arg("COUNT")
+            .arg(500)
+            .query_async(&mut conn)
+            .await?;
+        if !keys.is_empty() {
+            conn.del::<_, ()>(keys).await?;
+        }
+        if next == 0 {
+            return Ok(());
+        }
+        cursor = next;
+    }
+}

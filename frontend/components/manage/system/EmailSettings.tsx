@@ -6,6 +6,7 @@ import { X } from '@/components/icons'
 import CodeEditor from '@/components/manage/CodeEditor'
 import PasswordInput from '@/components/manage/PasswordInput'
 import EmailTest from '@/components/manage/system/EmailTest'
+import { useConfirm } from '@/components/manage/confirm/Confirm'
 import { useToast } from '@/components/manage/toast/Toasts'
 import type { EmailInfo } from '@/lib/email'
 import EmailFrame from '@/components/manage/EmailFrame'
@@ -29,6 +30,7 @@ function text(value: string | number | null): string {
 
 export default function EmailSettings({ email, layout, defaultTo }: { email: EmailInfo; layout: EmailLayoutData; defaultTo: string }) {
   const show = useToast()
+  const confirm = useConfirm()
   const [header, setHeader] = useState(layout.header)
   const [footer, setFooter] = useState(layout.footer)
   const [css, setCss] = useState(layout.css)
@@ -73,9 +75,19 @@ export default function EmailSettings({ email, layout, defaultTo }: { email: Ema
   }
 
   function resetLayout() {
-    setHeader(layout.default_header)
-    setFooter(layout.default_footer)
-    setCss(layout.default_css)
+    confirm({
+      title: 'Reset the email layout?',
+      message: 'The header, footer and CSS go back to the default. Nothing is saved until you click Save.',
+      confirmText: 'Reset layout',
+      danger: true,
+    }).then(function (ok) {
+      if (ok) {
+        setHeader(layout.default_header)
+        setFooter(layout.default_footer)
+        setCss(layout.default_css)
+        show('Layout reset to the default. Click Save to keep it.', 'success')
+      }
+    })
   }
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -133,10 +145,14 @@ export default function EmailSettings({ email, layout, defaultTo }: { email: Ema
       <form className="manage-form email-settings" onSubmit={submit}>
         {sourceText !== '' && <p className="field-hint email-source">{sourceText}</p>}
 
-        <label className="check-row">
+        <label className="check-row hint-row">
           <input type="checkbox" name="disabled" defaultChecked={email.disabled} />
           <span>
             <strong>Disable mail</strong>
+            <small>
+              Stops all email, also sign-in codes and password resets. To only stop notification emails, use the switch on the Email
+              card under Notifications.
+            </small>
           </span>
         </label>
 

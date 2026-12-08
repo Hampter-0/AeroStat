@@ -107,6 +107,7 @@ async fn main() -> anyhow::Result<()> {
     .execute(&pool)
     .await?;
 
+    site_settings::apply_block_private(&pool).await;
     services::spawn_all(pool.clone());
     tracing::info!("Service checker started");
 

@@ -8,7 +8,7 @@ use std::fmt;
 use std::sync::{OnceLock, RwLock};
 use std::time::Duration;
 
-use lettre::message::{header::ContentType, Mailbox, MultiPart, SinglePart};
+use lettre::message::{header::ContentType, Attachment, Mailbox, MultiPart, SinglePart};
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::{Address, AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 
@@ -302,6 +302,44 @@ pub fn is_valid_address(text: &str) -> bool {
     text.parse::<Address>().is_ok()
 }
 
+/// The src the email layout uses for the logo. The logo goes along inside the
+/// email, so it shows right away, also when a mail app blocks images from
+/// the web.
+pub const LOGO_SRC: &str = "cid:logo";
+
+struct InlineLogo {
+    version: i64,
+    content_type: String,
+    bytes: Vec<u8>,
+}
+
+static INLINE_LOGO: RwLock<Option<InlineLogo>> = RwLock::new(None);
+
+/// The logo version that is ready to go along with emails.
+pub fn inline_logo_version() -> Option<i64> {
+    INLINE_LOGO
+        .read()
+        .ok()
+        .and_then(|logo| logo.as_ref().map(|logo| logo.version))
+}
+
+pub fn set_inline_logo(version: i64, content_type: String, bytes: Vec<u8>) {
+    if let Ok(mut logo) = INLINE_LOGO.write() {
+        *logo = Some(InlineLogo {
+            version,
+            content_type,
+            bytes,
+        });
+    }
+}
+
+fn inline_logo() -> Option<(String, Vec<u8>)> {
+    INLINE_LOGO.read().ok().and_then(|logo| {
+        logo.as_ref()
+            .map(|logo| (logo.content_type.clone(), logo.bytes.clone()))
+    })
+}
+
 #[derive(serde::Deserialize)]
 pub struct Email {
     pub to: String,
@@ -324,23 +362,30 @@ pub async fn send(email: Email) -> anyhow::Result<()> {
         .to
         .parse()
         .map_err(|_| anyhow::anyhow!("'{}' is not a valid email address", email.to))?;
+    let uses_logo = email.html.contains(LOGO_SRC);
+    let text = SinglePart::builder()
+        .header(ContentType::TEXT_PLAIN)
+        .body(email.text);
+    let html = SinglePart::builder()
+        .header(ContentType::TEXT_HTML)
+        .body(email.html);
+    let body = match inline_logo().filter(|_| uses_logo) {
+        Some((content_type, bytes)) => {
+            let content_type =
+                ContentType::parse(&content_type).unwrap_or(ContentType::parse("image/png")?);
+            MultiPart::alternative().singlepart(text).multipart(
+                MultiPart::related().singlepart(html).singlepart(
+                    Attachment::new_inline("logo".to_string()).body(bytes, content_type),
+                ),
+            )
+        }
+        None => MultiPart::alternative().singlepart(text).singlepart(html),
+    };
     let message = Message::builder()
         .from(Mailbox::new(Some(from_name), config.from_address.clone()))
         .to(to)
         .subject(email.subject)
-        .multipart(
-            MultiPart::alternative()
-                .singlepart(
-                    SinglePart::builder()
-                        .header(ContentType::TEXT_PLAIN)
-                        .body(email.text),
-                )
-                .singlepart(
-                    SinglePart::builder()
-                        .header(ContentType::TEXT_HTML)
-                        .body(email.html),
-                ),
-        )?;
+        .multipart(body)?;
 
     let builder = match config.encryption {
         Encryption::Tls => AsyncSmtpTransport::<Tokio1Executor>::relay(&config.host)?,

@@ -17,6 +17,16 @@ export async function createBackup(): Promise<FormState> {
   return { error: null, success: 'Backup made (' + formatBytes(backup.size_bytes) + ')' }
 }
 
+export async function dismissBackupFailure(): Promise<FormState> {
+  try {
+    await manageFetch('/backups/failure', { method: 'DELETE' })
+  } catch (error) {
+    return { error: errorMessage(error), success: null }
+  }
+  revalidatePath('/manage')
+  return { error: null, success: 'Warning dismissed' }
+}
+
 export async function deleteBackup(_state: FormState, formData: FormData): Promise<FormState> {
   const id = String(formData.get('id') || '')
   try {

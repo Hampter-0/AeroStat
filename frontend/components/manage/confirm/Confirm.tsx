@@ -6,6 +6,7 @@ export interface ConfirmOptions {
   title: string
   message?: string
   confirmText: string
+  cancelText?: string
   danger?: boolean
 }
 
@@ -100,6 +101,10 @@ export default function ConfirmProvider({ children }: { children: ReactNode }) {
   if (pending && pending.options.danger) {
     confirmClass = 'button-danger'
   }
+  let cancelText = 'Cancel'
+  if (pending && pending.options.cancelText) {
+    cancelText = pending.options.cancelText
+  }
 
   return (
     <ConfirmContext.Provider value={ask}>
@@ -111,7 +116,7 @@ export default function ConfirmProvider({ children }: { children: ReactNode }) {
             {pending.options.message && <p>{pending.options.message}</p>}
             <div className="form-actions">
               <button type="button" className="button-secondary" onClick={cancel}>
-                Cancel
+                {cancelText}
               </button>
               <button type="button" className={confirmClass} onClick={accept} autoFocus>
                 {pending.options.confirmText}

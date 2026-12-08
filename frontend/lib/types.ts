@@ -7,7 +7,7 @@ export interface ServiceStatus {
   response_time_ms: number | null
   checked_at: string | null
   slow_ms: number | null
-  slow_usual_ms: number | null
+  slow_limit_ms: number | null
 }
 
 export interface MaintenanceWindow {

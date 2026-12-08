@@ -216,35 +216,31 @@ pub struct TestSent {
     pub sent: Vec<&'static str>,
 }
 
-/// A sample "slower than usual" message for the first service, so you see
-/// how it looks on Discord, by email and in the panel.
+/// A sample "responds slowly" message for the first service, so you see how
+/// it looks on Discord, by email and in the panel.
 pub async fn test_slow(
     State(state): State<AppState>,
     user: CurrentUser,
 ) -> Result<Json<TestSent>, ApiError> {
     user.require("settings.notifications")?;
-    let service: Option<(String, Option<f64>)> = sqlx::query_as(
+    let service: Option<(String, Option<i32>)> = sqlx::query_as(
         r#"
-        SELECT s.id, (
-            SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY response_time)::float8 FROM metrics
-            WHERE service_id = s.id AND status = 'online' AND checked_at >= now() - interval '7 days'
-        )
+        SELECT s.id, s.slow_above_ms
         FROM services s LEFT JOIN groups g ON g.id = s.group_id
-        ORDER BY g.sort_order, s.sort_order LIMIT 1
+        ORDER BY s.slow_above_ms IS NULL, g.sort_order, s.sort_order LIMIT 1
         "#,
     )
     .fetch_optional(&state.db)
     .await?;
-    let Some((id, usual)) = service else {
+    let Some((id, limit)) = service else {
         return Err(ApiError::BadRequest("Add a service first".into()));
     };
-    let usual = usual.map(|ms| ms.round() as i32).unwrap_or(120).max(1);
+    let limit = limit.unwrap_or(2000).max(1);
     let event = notifications::Event::ResponseSlow {
         services: vec![notifications::SlowService {
             id,
-            ms: usual * 3 + 100,
-            usual_ms: Some(usual),
-            limit_ms: None,
+            ms: limit + limit / 5,
+            limit_ms: limit,
         }],
     };
     let sent = notifications::send_test_event(&state.db, user.email.clone(), &event)

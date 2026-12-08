@@ -22,7 +22,7 @@ export default async function PublicLayout({ children }: { children: ReactNode }
   return (
     <>
       {config.customCss && <style id="custom-css" dangerouslySetInnerHTML={{ __html: config.customCss }} />}
-      <SiteHeader siteName={config.siteName} contactUrl={config.contactUrl} />
+      <SiteHeader siteName={config.siteName} contactUrl={config.contactUrl} companyUrl={config.companyUrl} />
       {config.customHeader && <div id="custom-header" dangerouslySetInnerHTML={{ __html: config.customHeader }} />}
       <main>{children}</main>
       <footer className="public-footer">

@@ -59,7 +59,6 @@ export default function ServiceForm({
   let dnsExpected = ''
   let certDays = '14'
   let slowAbove = ''
-  let slowAlerts = true
   if (service) {
     name = service.name
     url = service.url
@@ -86,7 +85,6 @@ export default function ServiceForm({
     if (service.slow_above_ms !== null) {
       slowAbove = String(service.slow_above_ms)
     }
-    slowAlerts = service.slow_alerts
     if (service.cert_warn_days) {
       certDays = String(service.cert_warn_days)
     }
@@ -286,22 +284,14 @@ export default function ServiceForm({
           {intervalField}
         </div>
       )}
-      <div className="form-row">
-        <label>
-          <span>Slow above (ms)</span>
-          <input name="slow_above_ms" type="number" min={10} max={60000} step={1} defaultValue={slowAbove} placeholder="Off" />
-          <small className="field-hint">
-            Optional. Counts as slow above this time, on top of slower than usual. Empty uses only the usual time.
-          </small>
-        </label>
-        <label className="check-row hint-row slow-alerts-row">
-          <input type="checkbox" name="slow_alerts" defaultChecked={slowAlerts} />
-          <span>
-            <strong>Warn when it answers slowly</strong>
-            <small>Turn off for a service whose speed always varies.</small>
-          </span>
-        </label>
-      </div>
+      <label>
+        <span>Slow above (ms)</span>
+        <input name="slow_above_ms" type="number" min={10} max={60000} step={1} defaultValue={slowAbove} placeholder="Off" />
+        <small className="field-hint">
+          Optional. You get a warning and the service shows as slow when its checks take longer than this. Leave it empty
+          for no slow warnings.
+        </small>
+      </label>
       <div className="form-actions">
         <button type="submit" className="button-primary" disabled={pending}>
           {buttonText}
