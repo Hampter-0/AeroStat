@@ -117,8 +117,7 @@ function merged(themeId: string, mode: ThemeMode, colors: ThemeColors, accent: s
   let base: Record<string, string> = {}
   if (themeId !== DEFAULT_THEME) {
     base = { ...findTheme(themeId)[mode] }
-  }
-  if (accent && HEX.test(accent.toLowerCase())) {
+  } else if (accent && HEX.test(accent.toLowerCase())) {
     base.accent = accent.toLowerCase()
   }
   return { ...base, ...(colors[mode] || {}) }

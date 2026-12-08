@@ -4,6 +4,17 @@ What changed in each release. The GitHub release for a version shows its section
 
 Add a section per release, newest first, with the version as the heading (`## 1.2.3`). Use `###` headings inside it, for example New, Fixes and Changes.
 
+## 0.35.1
+
+### Fixes
+
+- **Saving a theme works again.** Clicking **Save** in the bar under **Settings → Appearance** saved the theme, but the bar stayed and the normal Save button didn't come back. The bar now goes away after saving, also when you switch between themes a few times.
+- **The colour from `PRIMARY_COLOR` only changes the Default theme.** Before, it replaced the button colour of every theme, so Nord and Hampternom got blue buttons after saving and it looked like nothing was saved.
+
+### Changes
+
+- **Leave without saving? on every form in the panel.** Change a field in a service, incident, user, role, your profile or any settings tab, then click another page or tab, and AeroStat asks first. Reloading or closing the tab asks too, with the browser's own message.
+
 ## 0.35.0
 
 ### New

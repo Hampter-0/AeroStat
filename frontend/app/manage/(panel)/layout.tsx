@@ -3,6 +3,7 @@ import { cookies } from 'next/headers'
 import type { ReactNode } from 'react'
 import ManageSidebar from '@/components/manage/ManageSidebar'
 import ConfirmProvider from '@/components/manage/confirm/Confirm'
+import UnsavedFormsGuard from '@/components/manage/UnsavedFormsGuard'
 import ToastProvider from '@/components/manage/toast/Toasts'
 import { getSiteConfig } from '@/lib/branding'
 import { requireUser } from '@/lib/manage'
@@ -27,6 +28,7 @@ export default async function PanelLayout({ children }: { children: ReactNode })
   return (
     <ToastProvider>
       <ConfirmProvider>
+        <UnsavedFormsGuard />
         {code && code.panelCss && <style id="panel-css" dangerouslySetInnerHTML={{ __html: code.panelCss }} />}
         <div className="manage-shell">
           <ManageSidebar siteName={config.siteName} user={user} version={version} />
