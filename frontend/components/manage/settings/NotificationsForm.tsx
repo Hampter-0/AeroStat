@@ -136,7 +136,7 @@ export default function NotificationsForm({ settings }: { settings: Notification
     const found = needle === '' || (name + ' ' + description).toLowerCase().includes(needle)
     return inCategory && found
   }
-  const emailDescription = 'Everyone picks their own email notifications on their Profile. Set up the mail server under Settings → Email.'
+  const emailDescription = 'Everyone picks their own email notifications on their Profile. The switch only turns off these notification emails. Sign-in codes and password resets are always sent. Set up the mail server under Settings → Email.'
   const showEmail = matches('Email', emailDescription, 'email')
   const shownCards = cards.filter(function (card) {
     return matches(card.name, card.description, card.category)

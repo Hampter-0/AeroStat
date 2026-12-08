@@ -18,12 +18,8 @@ pub const PUBLIC_URL: &str = "public_url";
 /// Failed checks in a row before a service counts as down and people get a message.
 pub const DOWN_AFTER_CHECKS: &str = "down_after_checks";
 pub const DEFAULT_DOWN_AFTER_CHECKS: i64 = 2;
-/// How much slower than usual a service must answer before people are warned,
-/// in percent, or "off".
-pub const SLOW_ALERT_PERCENT: &str = "slow_alert_percent";
-pub const DEFAULT_SLOW_ALERT_PERCENT: i64 = 100;
 /// A service counts as slow when this many of the last SLOW_WINDOW checks
-/// were slow. The default of 3 of 5 keeps one hiccup quiet.
+/// were above its own limit. The default of 3 of 5 keeps one hiccup quiet.
 pub const SLOW_CHECKS: &str = "slow_checks";
 pub const DEFAULT_SLOW_CHECKS: i64 = 3;
 pub const SLOW_WINDOW: &str = "slow_window";
@@ -49,14 +45,10 @@ pub const THEME_COLORS: &str = "theme_colors";
 pub const THEME: &str = "theme";
 /// "true" hides "Powered by AeroStat" in the footer of the status page.
 pub const HIDE_POWERED_BY: &str = "hide_powered_by";
-pub const THEMES: [&str; 6] = [
-    "default",
-    "midnight",
-    "nord",
-    "dracula",
-    "solarized",
-    "gruvbox",
-];
+/// "true" keeps checks away from private addresses like 192.168.x.x and
+/// localhost. Cloud metadata addresses are always blocked.
+pub const BLOCK_PRIVATE_CHECKS: &str = "block_private_checks";
+pub const THEMES: [&str; 3] = ["default", "nord", "hampternom"];
 pub const COLOR_TOKENS: [&str; 16] = [
     "background",
     "surface",
@@ -78,11 +70,8 @@ pub const COLOR_TOKENS: [&str; 16] = [
 /// The light accent colour of each theme, for emails.
 pub fn theme_accent(theme: &str) -> &'static str {
     match theme {
-        "midnight" => "#2563eb",
         "nord" => "#5e81ac",
-        "dracula" => "#644ac9",
-        "solarized" => "#268bd2",
-        "gruvbox" => "#076678",
+        "hampternom" => "#7c3aed",
         _ => "#1678c2",
     }
 }
@@ -115,7 +104,6 @@ pub const KEYS: [&str; 20] = [
     TIMEZONE,
     METRICS_RETENTION_DAYS,
     DOWN_AFTER_CHECKS,
-    SLOW_ALERT_PERCENT,
     SLOW_CHECKS,
     SLOW_WINDOW,
     BACKUP_SCHEDULE,
@@ -125,6 +113,7 @@ pub const KEYS: [&str; 20] = [
     THEME,
     THEME_COLORS,
     HIDE_POWERED_BY,
+    BLOCK_PRIVATE_CHECKS,
 ];
 
 /// The settings permission needed to change a key, one per tab in the panel.
@@ -136,7 +125,7 @@ pub fn permission_for(key: &str) -> &'static str {
         TIMEZONE => "settings.time",
         METRICS_RETENTION_DAYS
         | DOWN_AFTER_CHECKS
-        | SLOW_ALERT_PERCENT
+        | BLOCK_PRIVATE_CHECKS
         | SLOW_CHECKS
         | SLOW_WINDOW => "settings.monitoring",
         BACKUP_SCHEDULE | BACKUP_KEEP | BACKUP_BEFORE_UPDATE => "system.backups",
@@ -217,15 +206,6 @@ pub async fn down_after_checks(db: &PgPool) -> i64 {
     }
 }
 
-/// The slow-response threshold in percent, or None when the warning is off.
-pub async fn slow_alert_percent(db: &PgPool) -> Option<i64> {
-    match get(db, SLOW_ALERT_PERCENT).await {
-        Ok(Some(value)) if value == "off" => None,
-        Ok(Some(value)) => Some(value.parse().unwrap_or(DEFAULT_SLOW_ALERT_PERCENT)),
-        _ => Some(DEFAULT_SLOW_ALERT_PERCENT),
-    }
-}
-
 /// (slow checks, out of the last checks), with the slow count never above the window.
 pub async fn slow_rule(db: &PgPool) -> (i64, i64) {
     let window = match get(db, SLOW_WINDOW).await {
@@ -281,4 +261,10 @@ pub fn day_bounds(date: NaiveDate, tz: Tz) -> (DateTime<Utc>, DateTime<Utc>) {
         start_of_day(date, tz),
         start_of_day(date + Duration::days(1), tz),
     )
+}
+
+/// Reads "Block private addresses" and hands it to the check guard.
+pub async fn apply_block_private(db: &PgPool) {
+    let block = matches!(get(db, BLOCK_PRIVATE_CHECKS).await, Ok(Some(value)) if value == "true");
+    crate::services::address_guard::set_block_private(block);
 }

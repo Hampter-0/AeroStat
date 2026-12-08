@@ -108,7 +108,7 @@ pub enum Event {
         group: String,
         down_since: DateTime<Utc>,
     },
-    /// Services that started answering much slower than usual. One event for
+    /// Services that started answering slower than their limit. One event for
     /// all of them, so a slow network sends one message instead of many.
     ResponseSlow {
         services: Vec<SlowService>,
@@ -160,23 +160,10 @@ pub enum Event {
 
 pub struct SlowService {
     pub id: String,
+    /// The median of the checks that were above the limit.
     pub ms: i32,
-    /// The median of the week before, when there is enough history.
-    pub usual_ms: Option<i32>,
-    /// The service's own limit, when it has one.
-    pub limit_ms: Option<i32>,
-}
-
-impl SlowService {
-    /// "usually 120 ms", "limit 500 ms" or both.
-    fn compared(&self) -> String {
-        match (self.usual_ms, self.limit_ms) {
-            (Some(usual), Some(limit)) => format!("usually {usual} ms, limit {limit} ms"),
-            (Some(usual), None) => format!("usually {usual} ms"),
-            (None, Some(limit)) => format!("limit {limit} ms"),
-            (None, None) => "slower than usual".to_string(),
-        }
-    }
+    /// The service's own limit.
+    pub limit_ms: i32,
 }
 
 impl Event {
@@ -460,15 +447,15 @@ fn duration_text(seconds: i64) -> String {
     format!("{} d {} h", hours / 24, hours % 24)
 }
 
-/// "API responds slower than usual", "Websites respond …" for a whole group,
-/// "API and Websites respond …".
+/// "API responds slowly", "Websites respond slowly" for a whole group,
+/// "API and Websites respond slowly".
 fn slow_headline(labels: &[String], services: usize) -> String {
     match labels {
-        [] => "Response times are higher than usual".to_string(),
-        [one] if one == "All" => "All services respond slower than usual".to_string(),
-        [one] if services > 1 => format!("{one} respond slower than usual"),
-        [one] => format!("{one} responds slower than usual"),
-        [rest @ .., last] => format!("{} and {last} respond slower than usual", rest.join(", ")),
+        [] => "Response times are above their limit".to_string(),
+        [one] if one == "All" => "All services respond slowly".to_string(),
+        [one] if services > 1 => format!("{one} respond slowly"),
+        [one] => format!("{one} responds slowly"),
+        [rest @ .., last] => format!("{} and {last} respond slowly", rest.join(", ")),
     }
 }
 

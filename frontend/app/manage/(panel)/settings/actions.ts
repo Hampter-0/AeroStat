@@ -6,7 +6,7 @@ import { errorMessage, manageFetch } from '@/lib/manage'
 import { hiddenFromForm } from '@/lib/notices'
 import type { CodeTheme } from '@/lib/code-themes'
 
-const KEYS = ['site_name', 'site_description', 'contact_url', 'company_name', 'company_url', 'public_url', 'primary_color', 'timezone', 'metrics_retention_days', 'down_after_checks', 'slow_alert_percent', 'slow_checks', 'slow_window', 'backup_schedule', 'backup_keep', 'backup_before_update', 'hidden_notices', 'theme', 'theme_colors', 'hide_powered_by']
+const KEYS = ['site_name', 'site_description', 'contact_url', 'company_name', 'company_url', 'public_url', 'primary_color', 'timezone', 'metrics_retention_days', 'down_after_checks', 'slow_checks', 'slow_window', 'backup_schedule', 'backup_keep', 'backup_before_update', 'hidden_notices', 'theme', 'theme_colors', 'hide_powered_by', 'block_private_checks']
 const ASSETS = ['logo', 'favicon']
 
 function refreshEverything() {
@@ -27,6 +27,9 @@ export async function saveSettings(_state: FormState, formData: FormData): Promi
   }
   if (formData.has('notices_form')) {
     body.hidden_notices = hiddenFromForm(formData)
+  }
+  if (formData.has('monitoring_form') && !formData.has('block_private_checks')) {
+    body.block_private_checks = null
   }
   if (formData.has('footer_form') && !formData.has('hide_powered_by')) {
     body.hide_powered_by = null

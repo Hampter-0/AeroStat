@@ -1,23 +1,62 @@
+import Link from 'next/link'
+import Panel from '@/components/manage/Panel'
 import AssetUploader from '@/components/manage/settings/AssetUploader'
 import SettingsForm from '@/components/manage/settings/SettingsForm'
 import ThemeForm from '@/components/manage/settings/ThemeForm'
 import type { SiteConfig } from '@/lib/branding'
+import type { CodeTheme } from '@/lib/code-themes'
 import { NOTICE_KINDS } from '@/lib/notices'
 import { savedThemeColors, value, type ManageSettings } from '@/lib/settings'
 
-export default function AppearanceTab({ settings, defaults, logoPreview, faviconPreview }: { settings: ManageSettings; defaults: SiteConfig; logoPreview: string | null; faviconPreview: string | null }) {
+function CodeThemeNotice({ themes }: { themes: CodeTheme[] }) {
+  const styled = themes.filter(function (theme) {
+    return theme.enabled && theme.css.trim() !== ''
+  })
+  if (styled.length === 0) {
+    return null
+  }
+  let names = styled[0].name
+  let verb = 'is'
+  if (styled.length > 1) {
+    names = styled
+      .map(function (theme) {
+        return theme.name
+      })
+      .join(', ')
+    verb = 'are'
+  }
+  return (
+    <p className="code-warning theme-notice">
+      The code theme {names} {verb} on and {verb} adding CSS. Colours set there win over the theme you pick here, so a theme can
+      look like it does nothing. Turn the code theme off under <Link href="/manage/settings?tab=code">Themes</Link> to see the theme as
+      it is.
+    </p>
+  )
+}
+
+export default function AppearanceTab({
+  settings,
+  defaults,
+  logoPreview,
+  faviconPreview,
+  codeThemes,
+}: {
+  settings: ManageSettings
+  defaults: SiteConfig
+  logoPreview: string | null
+  faviconPreview: string | null
+  codeThemes: CodeTheme[]
+}) {
   return (
       <>
-        <section className="manage-panel">
-          <h2>Theme</h2>
-          <p className="panel-intro">
-            The colours of the status page and the panel. Every theme has a light and a dark version. Visitors still pick light, dark or
-            their system setting.
-          </p>
+        <Panel
+          title="Theme"
+          intro="The colours of the status page and the panel. Every theme has a light and a dark version. Visitors still pick light, dark or their system setting."
+        >
+          <CodeThemeNotice themes={codeThemes} />
           <ThemeForm savedTheme={value(settings, 'theme')} savedColors={savedThemeColors(settings)} savedAccent={value(settings, 'primary_color') || defaults.customAccent || ''} />
-        </section>
-        <section className="manage-panel">
-          <h2>Footer</h2>
+        </Panel>
+        <Panel title="Footer">
           <SettingsForm>
             <input type="hidden" name="footer_form" value="1" />
             <label className="check-row hint-row">
@@ -28,13 +67,11 @@ export default function AppearanceTab({ settings, defaults, logoPreview, favicon
               </span>
             </label>
           </SettingsForm>
-        </section>
-        <section className="manage-panel">
-          <h2>Notices on the status page</h2>
-          <p className="panel-intro">
-            The cards at the top of the status page. A hidden notice only leaves out the card: services still show their own status
-            below.
-          </p>
+        </Panel>
+        <Panel
+          title="Notices on the status page"
+          intro="The cards at the top of the status page. A hidden notice only leaves out the card: services still show their own status below."
+        >
           <SettingsForm>
             <input type="hidden" name="notices_form" value="1" />
             <div className="permission-grid">
@@ -52,9 +89,8 @@ export default function AppearanceTab({ settings, defaults, logoPreview, favicon
               })}
             </div>
           </SettingsForm>
-        </section>
-        <section className="manage-panel">
-          <h2>Logo & favicon</h2>
+        </Panel>
+        <Panel title="Logo & favicon">
           <div className="asset-list">
             <AssetUploader
               name="logo"
@@ -71,7 +107,7 @@ export default function AppearanceTab({ settings, defaults, logoPreview, favicon
               isCustom={settings.favicon_version !== null}
             />
           </div>
-        </section>
+        </Panel>
       </>
   )
 }

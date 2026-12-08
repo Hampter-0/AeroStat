@@ -5,9 +5,11 @@ use chrono::{DateTime, Utc};
 use tokio::sync::RwLock;
 
 const INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
-/// The releases feed is a normal page, not GitHub's API, so it has no
-/// 60-requests-an-hour limit and every click can really check.
+
 const FEED_URL: &str = "https://github.com/Hampter-0/AeroStat/releases.atom";
+
+const IMAGE_TAG_URL: &str = "https://hub.docker.com/v2/repositories/hampternom";
+const IMAGES: [&str; 2] = ["aerostat-backend", "aerostat-frontend"];
 const USER_AGENT: &str = concat!(
     "AeroStat/",
     env!("CARGO_PKG_VERSION"),
@@ -110,7 +112,10 @@ pub async fn check_now(cache: &UpdateCache) {
 }
 
 async fn check(cache: &UpdateCache) {
-    let result = fetch_releases().await;
+    let result = match fetch_releases().await {
+        Ok(releases) => Ok(without_unbuilt(releases).await),
+        Err(e) => Err(e),
+    };
     let mut state = cache.write().await;
     state.checked_at = Some(Utc::now());
     match result {
@@ -139,11 +144,46 @@ async fn check(cache: &UpdateCache) {
     }
 }
 
-async fn fetch_releases() -> anyhow::Result<Vec<ReleaseInfo>> {
-    let client = reqwest::Client::builder()
+fn client() -> anyhow::Result<reqwest::Client> {
+    Ok(reqwest::Client::builder()
         .user_agent(USER_AGENT)
         .timeout(Duration::from_secs(15))
-        .build()?;
+        .build()?)
+}
+
+/// Leaves out versions newer than this one whose images aren't on Docker Hub
+/// yet, so nobody is told to pull an image that doesn't exist. When Docker
+/// Hub can't be reached, the version is kept, like before this check.
+async fn without_unbuilt(releases: Vec<ReleaseInfo>) -> Vec<ReleaseInfo> {
+    let Ok(client) = client() else {
+        return releases;
+    };
+    let mut kept = Vec::with_capacity(releases.len());
+    for release in releases {
+        if is_newer(&release.version, CURRENT_VERSION)
+            && !images_built(&client, &release.version).await
+        {
+            continue;
+        }
+        kept.push(release);
+    }
+    kept
+}
+
+async fn images_built(client: &reqwest::Client, version: &str) -> bool {
+    for image in IMAGES {
+        let url = format!("{IMAGE_TAG_URL}/{image}/tags/{version}");
+        match client.get(&url).send().await {
+            Ok(response) if response.status() == reqwest::StatusCode::NOT_FOUND => return false,
+            Ok(_) => {}
+            Err(e) => tracing::debug!("Could not ask Docker Hub about {image}:{version}: {e}"),
+        }
+    }
+    true
+}
+
+async fn fetch_releases() -> anyhow::Result<Vec<ReleaseInfo>> {
+    let client = client()?;
     let feed = client
         .get(FEED_URL)
         .header("accept", "application/atom+xml")

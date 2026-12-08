@@ -111,10 +111,17 @@ export default async function Home() {
     }
   }
 
+  const ongoingMaintenanceWindows: MaintenanceWindow[] = []
+  for (const maintenanceWindow of maintenanceWindows) {
+    if (maintenanceWindow.status === 'in_progress') {
+      ongoingMaintenanceWindows.push(maintenanceWindow)
+    }
+  }
+
   let heroCheckClassName = 'operational-check'
   let heroText = 'Operational'
   let heroIcon = <Check size={34} />
-  if (downInMaintenance) {
+  if (downInMaintenance || ongoingMaintenanceWindows.length > 0) {
     heroCheckClassName = 'operational-check maintenance'
     heroText = 'Maintenance'
     heroIcon = <Tool size={30} />
@@ -133,13 +140,6 @@ export default async function Home() {
     heroCheckClassName = 'operational-check empty'
     heroText = 'No services yet'
     heroIcon = <Server size={30} />
-  }
-
-  const ongoingMaintenanceWindows: MaintenanceWindow[] = []
-  for (const maintenanceWindow of maintenanceWindows) {
-    if (maintenanceWindow.status === 'in_progress') {
-      ongoingMaintenanceWindows.push(maintenanceWindow)
-    }
   }
 
   const explainedServiceIds = new Set<string>()
@@ -173,7 +173,10 @@ export default async function Home() {
   })
   let slowNoticeText = ''
   if (slowServices.length === 1) {
-    slowNoticeText = slowServices[0].name + ' responds slower than usual, ' + slowServices[0].slow_ms + ' ms instead of about ' + slowServices[0].slow_usual_ms + ' ms'
+    slowNoticeText = slowServices[0].name + ' responds slowly, ' + slowServices[0].slow_ms + ' ms'
+    if (typeof slowServices[0].slow_limit_ms === 'number') {
+      slowNoticeText = slowNoticeText + ' (limit ' + slowServices[0].slow_limit_ms + ' ms)'
+    }
   } else if (slowServices.length > 1) {
     const labels = affectedLabels(
       slowServices.map(function (service) {
@@ -182,13 +185,13 @@ export default async function Home() {
       services
     )
     if (labels.length === 1 && labels[0] === 'All') {
-      slowNoticeText = 'All services respond slower than usual'
+      slowNoticeText = 'All services respond slowly'
     } else {
       let names = labels.join(', ')
       if (labels.length > 1) {
         names = labels.slice(0, -1).join(', ') + ' and ' + labels[labels.length - 1]
       }
-      slowNoticeText = names + ' respond slower than usual'
+      slowNoticeText = names + ' respond slowly'
     }
   }
 
@@ -222,7 +225,7 @@ export default async function Home() {
 
       {showNotice('down') && downNoticeText && <Notice tone="red" kind="x" title="Service disruption" text={downNoticeText} />}
 
-      {showNotice('slow') && slowNoticeText && <Notice tone="amber" kind="gauge" title="Slower than usual" text={slowNoticeText} />}
+      {showNotice('slow') && slowNoticeText && <Notice tone="amber" kind="gauge" title="Slow responses" text={slowNoticeText} />}
 
       {showNotice('incidents') && ongoingIncidents.map(function (incident) {
         return (

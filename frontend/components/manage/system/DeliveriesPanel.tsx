@@ -4,11 +4,17 @@ import Link from 'next/link'
 import Table from '@/components/manage/Table'
 import { useRef, useState, useTransition } from 'react'
 import { getDelivery, retryDelivery } from '@/app/manage/(panel)/system/delivery-actions'
-import { ChevronLeft, ChevronRight, X } from '@/components/icons'
+import { X } from '@/components/icons'
 import StatusGlyph from '@/components/StatusGlyph'
+import JsonBlock from '@/components/manage/JsonBlock'
+import Pagination from '@/components/manage/Pagination'
+import PerPageSelect from '@/components/manage/PerPageSelect'
+import SearchField from '@/components/manage/SearchField'
 import { useToast } from '@/components/manage/toast/Toasts'
 import {
   DELIVERY_CHANNELS,
+  DELIVERY_DEFAULT_PER_PAGE,
+  DELIVERY_PER_PAGE_OPTIONS,
   channelLabel,
   deliveriesHref,
   type DeliveryDetail,
@@ -36,11 +42,11 @@ function DeliveryView({ delivery }: { delivery: DeliveryDetail }) {
           <dt>Subject</dt>
           <dd>{payloadText(delivery.payload.subject)}</dd>
         </dl>
-        <EmailFrame className="delivery-frame" title="The email as it was sent" html={payloadText(delivery.payload.html)} />
+        <EmailFrame className="delivery-frame" title="The email as it was sent" html={payloadText(delivery.payload.html).replaceAll('src="cid:logo"', 'src="/branding/email-logo"')} />
       </div>
     )
   }
-  return <pre className="json-view">{JSON.stringify(delivery.payload, null, 2)}</pre>
+  return <JsonBlock value={delivery.payload} />
 }
 
 function Row({
@@ -98,9 +104,10 @@ function Row({
         </span>
       </td>
       <td>{channelLabel(row.channel)}</td>
-      <td>
-        <span className="delivery-title">{row.title}</span>
-        {row.error && <small className="delivery-error">{row.error}</small>}
+      <td className="delivery-message">
+        <span className="delivery-title" title={row.error || row.title}>
+          {row.title}
+        </span>
         {row.retry_of !== null && <small className="delivery-note">Sent again</small>}
       </td>
       <td className="delivery-target" title={row.target}>
@@ -163,12 +170,42 @@ export default function DeliveriesPanel({
 
   const lastPage = Math.max(1, Math.ceil(data.total / data.per_page))
 
-  let countText = 'Nothing sent yet.'
-  if (data.total === 1) {
-    countText = '1 message.'
-  } else if (data.total > 1) {
-    countText = data.total + ' messages.'
+  let summaryText = 'No results.'
+  if (data.total > 0) {
+    const first = (query.page - 1) * query.perPage + 1
+    const last = first + data.deliveries.length - 1
+    summaryText = 'Showing ' + first + ' to ' + last + ' of ' + data.total + ' results.'
   }
+
+  const perPageHrefs: Record<number, string> = {}
+  for (const option of DELIVERY_PER_PAGE_OPTIONS) {
+    perPageHrefs[option] = deliveriesHref({ ...query, perPage: option, page: 1 })
+  }
+
+  function pageHref(page: number): string {
+    return deliveriesHref({ ...query, page: page })
+  }
+
+  const kept: Record<string, string> = { tab: 'deliveries' }
+  if (query.channel) {
+    kept.channel = query.channel
+  }
+  if (query.failed) {
+    kept.failed = '1'
+  }
+  if (query.perPage !== DELIVERY_DEFAULT_PER_PAGE) {
+    kept.per_page = String(query.perPage)
+  }
+
+  const bar = (
+    <div className="activity-bar">
+      <p>{summaryText}</p>
+      <div className="activity-bar-controls">
+        <PerPageSelect value={query.perPage} hrefs={perPageHrefs} />
+        <Pagination page={query.page} lastPage={lastPage} hrefFor={pageHref} />
+      </div>
+    </div>
+  )
 
   return (
     <section className="manage-panel activity-panel">
@@ -180,17 +217,20 @@ export default function DeliveriesPanel({
               className = className + ' active'
             }
             return (
-              <Link href={deliveriesHref({ channel: option.id, failed: query.failed, page: 1 })} className={className} key={option.id}>
+              <Link href={deliveriesHref({ ...query, channel: option.id, page: 1 })} className={className} key={option.id}>
                 {option.label}
               </Link>
             )
           })}
         </nav>
+        <SearchField value={query.q} params={kept} label="Search messages" className="delivery-search" />
       </div>
       <p className="logs-count delivery-count">
-        {countText} Every message to Discord, Slack, your webhook and by email, kept for {data.keep_days} days. Security emails
-        are never stored.
+        Every message to Discord, Slack, your webhook and by email, kept for {data.keep_days} days. Security emails are never
+        stored.
       </p>
+      {bar}
+      {data.deliveries.length === 0 && <p className="manage-empty activity-empty">No messages found.</p>}
       {data.deliveries.length > 0 && (
         <Table columns={[{ label: 'Status' }, { label: 'Channel' }, { label: 'Message' }, { label: 'To' }, { label: 'When' }, { label: 'Actions', hidden: true }]} className="delivery-table">
               {data.deliveries.map(function (row) {
@@ -198,23 +238,7 @@ export default function DeliveriesPanel({
               })}
         </Table>
       )}
-      {lastPage > 1 && (
-        <nav className="pagination delivery-pagination" aria-label="Pages">
-          {query.page > 1 && (
-            <Link href={deliveriesHref({ ...query, page: query.page - 1 })} className="page-button" aria-label="Previous page">
-              <ChevronLeft />
-            </Link>
-          )}
-          <span className="page-button current">
-            {query.page} / {lastPage}
-          </span>
-          {query.page < lastPage && (
-            <Link href={deliveriesHref({ ...query, page: query.page + 1 })} className="page-button" aria-label="Next page">
-              <ChevronRight />
-            </Link>
-          )}
-        </nav>
-      )}
+      {data.deliveries.length > 0 && bar}
       <dialog ref={dialogRef} className="activity-dialog" onClick={closeOnBackdrop} aria-label="Message">
         {open && (
           <>

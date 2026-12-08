@@ -239,10 +239,6 @@
     background: var(--danger-bg);
 }
 
-.manage-form .slow-alerts-row {
-    align-self: center;
-}
-
 .check-lines {
     margin: 0;
     padding: 0;

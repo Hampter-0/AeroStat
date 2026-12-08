@@ -23,7 +23,6 @@ export interface ManageService {
   sort_order: number
   docker_host_id: number | null
   slow_above_ms: number | null
-  slow_alerts: boolean
 }
 
 export interface CheckEntry {

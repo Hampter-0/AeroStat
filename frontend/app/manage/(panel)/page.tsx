@@ -4,6 +4,7 @@ import { AlertTriangle, Arrow, Check, ExternalLink, Server, Tool, X } from '@/co
 import StatusGlyph, { type GlyphKind } from '@/components/StatusGlyph'
 import ActivityList from '@/components/manage/ActivityList'
 import CopyButton from '@/components/manage/CopyButton'
+import DismissBackupWarning from '@/components/manage/dashboard/DismissBackupWarning'
 import ResponseSparkline, { type HourPoint } from '@/components/manage/dashboard/ResponseSparkline'
 import type { ActivityResponse } from '@/lib/activity'
 import type { ManageService, ManageServicesResponse } from '@/lib/services'
@@ -245,7 +246,10 @@ export default async function ManageOverviewPage() {
             {dashboard.backup_failure.description} {formatDateTimeShort(dashboard.backup_failure.at, timezone)}.
           </p>
           <pre className="check-details">{dashboard.backup_failure.error}</pre>
-          <ArrowLink href="/manage/system?tab=backups">Open backups</ArrowLink>
+          <div className="dashboard-warning-actions">
+            <ArrowLink href="/manage/system?tab=backups">Open backups</ArrowLink>
+            <DismissBackupWarning />
+          </div>
         </section>
       )}
 

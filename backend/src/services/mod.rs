@@ -1,3 +1,4 @@
+pub mod address_guard;
 pub mod checker;
 mod cleanup_scheduler;
 pub mod probes;

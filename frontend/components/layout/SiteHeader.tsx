@@ -13,7 +13,7 @@ const links = [
   { href: '/maintenance', label: 'Maintenance' },
 ]
 
-export default function SiteHeader({ siteName, contactUrl }: { siteName: string; contactUrl: string | null }) {
+export default function SiteHeader({ siteName, contactUrl, companyUrl }: { siteName: string; contactUrl: string | null; companyUrl: string | null }) {
   const pathname = usePathname()
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -74,13 +74,25 @@ export default function SiteHeader({ siteName, contactUrl }: { siteName: string;
     menuLabel = 'Close menu'
   }
 
+  let brand = (
+    <Link href="/" className="status-nav-brand">
+      <Logo />
+      <span>{siteName}</span>
+    </Link>
+  )
+  if (companyUrl) {
+    brand = (
+      <a href={companyUrl} className="status-nav-brand" target="_blank" rel="noopener noreferrer">
+        <Logo />
+        <span>{siteName}</span>
+      </a>
+    )
+  }
+
   return (
     <header className="status-nav">
       <div className="status-nav-inner">
-        <Link href="/" className="status-nav-brand">
-          <Logo />
-          <span>{siteName}</span>
-        </Link>
+        {brand}
         <div className="status-nav-actions">
           <nav className="status-nav-right" aria-label="Status navigation">
             {links.map(function (link) {

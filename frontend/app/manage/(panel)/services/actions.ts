@@ -78,7 +78,6 @@ function serviceBody(formData: FormData) {
     cert_warn_days: certDays,
     docker_host_id: dockerHostId,
     slow_above_ms: slowAbove,
-    slow_alerts: formData.get('slow_alerts') === 'on',
     check_interval_seconds: intervalSeconds(formData),
   }
 }

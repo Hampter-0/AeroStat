@@ -157,24 +157,26 @@ fn svg_to_png(data: &[u8]) -> anyhow::Result<Vec<u8>> {
     Ok(pixmap.encode_png()?)
 }
 
+/// The email logo with its content type: the uploaded one, as PNG when it is
+/// an SVG, or the AeroStat logo when none is uploaded.
+pub async fn email_logo_bytes(db: &sqlx::PgPool) -> anyhow::Result<(String, Vec<u8>)> {
+    let row: Option<(String, Vec<u8>)> =
+        sqlx::query_as("SELECT content_type, data FROM brand_assets WHERE name = 'logo'")
+            .fetch_optional(db)
+            .await?;
+    Ok(match row {
+        Some((content_type, data)) if content_type != "image/svg+xml" => (content_type, data),
+        Some((_, data)) => ("image/png".to_string(), svg_to_png(&data)?),
+        None => ("image/png".to_string(), svg_to_png(DEFAULT_LOGO)?),
+    })
+}
+
 /// The logo for emails: the uploaded one, as PNG when it is an SVG, or the
 /// AeroStat logo when none is uploaded.
 pub async fn email_logo(State(state): State<AppState>) -> Result<Response, ApiError> {
-    let row: Option<(String, Vec<u8>)> =
-        sqlx::query_as("SELECT content_type, data FROM brand_assets WHERE name = 'logo'")
-            .fetch_optional(&state.db)
-            .await?;
-    let (content_type, bytes) = match row {
-        Some((content_type, data)) if content_type != "image/svg+xml" => (content_type, data),
-        Some((_, data)) => (
-            "image/png".to_string(),
-            svg_to_png(&data).map_err(|e| ApiError::BadRequest(format!("{e:#}")))?,
-        ),
-        None => (
-            "image/png".to_string(),
-            svg_to_png(DEFAULT_LOGO).map_err(|e| ApiError::BadRequest(format!("{e:#}")))?,
-        ),
-    };
+    let (content_type, bytes) = email_logo_bytes(&state.db)
+        .await
+        .map_err(|e| ApiError::BadRequest(format!("{e:#}")))?;
     Ok((
         [
             (header::CONTENT_TYPE, content_type),

@@ -38,7 +38,7 @@ Runs with Docker Compose next to Postgres and Redis, and is configured with a si
 - Admin panel at `/manage`: services and groups, incidents, maintenance, branding, users and roles with fine-grained permissions, activity log, live backend logs
 - Sign in with a password or a passkey, see and sign out your sessions
 - Light and dark mode, visitor-chosen timezone
-- Six themes with your own colours, and code themes with your own CSS, HTML and JavaScript
+- Three themes with your own colours and a live preview, and code themes with your own CSS, HTML and JavaScript
 - Public JSON status API and SVG status badges
 - Notifications by Discord, Slack, your own webhook and email when a service goes down or comes back, and for incidents and maintenance, with your own wording per message
 - Security emails when someone changes their password, email address, passkeys or two-factor sign-in

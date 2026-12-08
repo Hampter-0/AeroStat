@@ -88,6 +88,30 @@ pub async fn create(
     Ok(Json(backup))
 }
 
+/// Hides the "last backup failed" card on the dashboard until a backup fails
+/// again.
+pub async fn dismiss_failure(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<StatusCode, ApiError> {
+    user.require(PERMISSION)?;
+    sqlx::query("DELETE FROM settings WHERE key = $1")
+        .bind(backups::FAILURE_KEY)
+        .execute(&state.db)
+        .await?;
+    activity::record(
+        &state.db,
+        &user,
+        "system",
+        "dismissed the failed backup warning",
+        None,
+        "",
+        None,
+    )
+    .await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 pub async fn delete(
     State(state): State<AppState>,
     user: CurrentUser,

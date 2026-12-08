@@ -52,6 +52,7 @@ pub fn router() -> Router<AppState> {
                 crate::backups::MAX_UPLOAD_BYTES as usize,
             )),
         )
+        .route("/backups/failure", delete(backups::dismiss_failure))
         .route("/backups/{id}", delete(backups::delete))
         .route("/backups/{id}/download", get(backups::download))
         .route("/backups/{id}/restore", post(backups::restore))

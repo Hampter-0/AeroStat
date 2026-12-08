@@ -102,7 +102,7 @@ pub(super) async fn event_card(db: &PgPool, event: &Event) -> Card {
             let ids: Vec<String> = services.iter().map(|service| service.id.clone()).collect();
             let labels = affected_labels(db, &ids).await;
             let subline = match services.as_slice() {
-                [only] => format!("{} ms, {}", only.ms, only.compared()),
+                [only] => format!("{} ms, limit {} ms", only.ms, only.limit_ms),
                 _ => format!(
                     "{} services, up to {} ms",
                     services.len(),

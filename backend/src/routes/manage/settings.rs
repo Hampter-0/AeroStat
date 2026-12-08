@@ -14,7 +14,7 @@ use crate::routes::settings::{asset_versions, BRAND_ASSETS};
 use crate::site_settings::{
     self, BACKUP_BEFORE_UPDATE, BACKUP_KEEP, BACKUP_SCHEDULE, COMPANY_NAME, COMPANY_URL,
     CONTACT_URL, DOWN_AFTER_CHECKS, METRICS_RETENTION_DAYS, PRIMARY_COLOR, PUBLIC_URL,
-    SITE_DESCRIPTION, SITE_NAME, SLOW_ALERT_PERCENT, SLOW_CHECKS, SLOW_WINDOW, TIMEZONE,
+    SITE_DESCRIPTION, SITE_NAME, SLOW_CHECKS, SLOW_WINDOW, TIMEZONE,
 };
 use crate::state::AppState;
 
@@ -34,7 +34,6 @@ pub struct Defaults {
     timezone: &'static str,
     metrics_retention_days: i32,
     down_after_checks: i64,
-    slow_alert_percent: i64,
     slow_checks: i64,
     slow_window: i64,
 }
@@ -169,19 +168,6 @@ fn validate(key: &str, value: &str) -> Result<String, ApiError> {
                 ));
             }
         }
-        SLOW_ALERT_PERCENT => {
-            if value == "off" {
-                return Ok(value.to_string());
-            }
-            let percent: i64 = value.parse().map_err(|_| {
-                ApiError::BadRequest("The slow warning must be a whole percentage or off".into())
-            })?;
-            if !(25..=1000).contains(&percent) {
-                return Err(ApiError::BadRequest(
-                    "Warn between 25% and 1000% slower than usual".into(),
-                ));
-            }
-        }
         SLOW_CHECKS => {
             let checks: i64 = value
                 .parse()
@@ -225,6 +211,14 @@ fn validate(key: &str, value: &str) -> Result<String, ApiError> {
             if value != "true" {
                 return Err(ApiError::BadRequest(
                     "Hide powered by is either on or off".into(),
+                ));
+            }
+            return Ok(value.to_string());
+        }
+        site_settings::BLOCK_PRIVATE_CHECKS => {
+            if value != "true" {
+                return Err(ApiError::BadRequest(
+                    "Block private addresses is either on or off".into(),
                 ));
             }
             return Ok(value.to_string());
@@ -304,7 +298,6 @@ pub async fn get(
             timezone: "UTC",
             metrics_retention_days: state.default_retention_days,
             down_after_checks: site_settings::DEFAULT_DOWN_AFTER_CHECKS,
-            slow_alert_percent: site_settings::DEFAULT_SLOW_ALERT_PERCENT,
             slow_checks: site_settings::DEFAULT_SLOW_CHECKS,
             slow_window: site_settings::DEFAULT_SLOW_WINDOW,
         },
@@ -360,6 +353,7 @@ pub async fn update(
         site_settings::store(&mut *tx, key, value.as_deref().unwrap_or("")).await?;
     }
     tx.commit().await?;
+    site_settings::apply_block_private(&state.db).await;
 
     if !changed.is_empty() {
         let details = Some(serde_json::json!({ "changes": details }));

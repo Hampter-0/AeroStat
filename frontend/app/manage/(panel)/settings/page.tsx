@@ -111,7 +111,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     emailLayout = await manageFetch<EmailLayoutData>('/email/layout')
   }
   let codeThemes: CodeTheme[] = []
-  if (activeTab === 'code') {
+  if (activeTab === 'code' || activeTab === 'appearance') {
     codeThemes = await manageFetch<CodeTheme[]>('/code-themes')
   }
   if (activeTab === 'notifications') {
@@ -159,7 +159,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
 
       {activeTab === 'general' && <GeneralTab settings={settings} defaults={defaults} isAdmin={user.is_admin} />}
 
-      {activeTab === 'appearance' && <AppearanceTab settings={settings} defaults={defaults} logoPreview={logoPreview} faviconPreview={faviconPreview} />}
+      {activeTab === 'appearance' && <AppearanceTab settings={settings} defaults={defaults} logoPreview={logoPreview} faviconPreview={faviconPreview} codeThemes={codeThemes} />}
 
       {activeTab === 'docker' && dockerHosts && (
         <DockerHosts data={dockerHosts} canEdit={can(user, 'settings.docker')} />

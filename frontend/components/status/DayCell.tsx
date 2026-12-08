@@ -97,7 +97,7 @@ export default function DayCell({
 
   let slowText = ''
   if (typeof day.slow_minutes === 'number' && day.slow_minutes > 0) {
-    slowText = 'Slower than usual for ' + formatMinutes(day.slow_minutes)
+    slowText = 'Slow for ' + formatMinutes(day.slow_minutes)
   }
 
   let uptimeText = ''

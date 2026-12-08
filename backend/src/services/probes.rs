@@ -53,16 +53,16 @@ async fn probe(check_type: &str, target: &str) -> Result<(), String> {
 }
 
 async fn resolve(target: &str) -> Result<SocketAddr, String> {
-    let mut addresses = tokio::net::lookup_host(target)
-        .await
-        .map_err(|_| "The host name could not be found.".to_string())?;
-    addresses
+    crate::services::address_guard::resolve_target(target)
+        .await?
+        .into_iter()
         .next()
         .ok_or_else(|| "The host name could not be found.".to_string())
 }
 
 async fn connect(target: &str) -> Result<TcpStream, String> {
-    match TcpStream::connect(target).await {
+    let addresses = crate::services::address_guard::resolve_target(target).await?;
+    match TcpStream::connect(addresses.as_slice()).await {
         Ok(stream) => Ok(stream),
         Err(e) if e.kind() == std::io::ErrorKind::ConnectionRefused => {
             Err("The connection was refused.".to_string())
@@ -78,6 +78,9 @@ async fn ping(host: &str) -> Result<(), String> {
         Ok(ip) => ip,
         Err(_) => resolve(&format!("{host}:0")).await?.ip(),
     };
+    if !crate::services::address_guard::allowed(ip) {
+        return Err(crate::services::address_guard::BLOCKED_MESSAGE.to_string());
+    }
     let config = match ip {
         IpAddr::V4(_) => surge_ping::Config::default(),
         IpAddr::V6(_) => surge_ping::Config::builder()

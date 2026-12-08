@@ -4,7 +4,6 @@ export interface ManageSettings {
     timezone: string
     metrics_retention_days: number
     down_after_checks: number
-    slow_alert_percent: number
     slow_checks: number
     slow_window: number
   }

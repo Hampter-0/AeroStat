@@ -164,6 +164,13 @@ async fn check_http(
     client: &reqwest::Client,
     service: &CheckableService,
 ) -> Result<Option<i32>, Failure> {
+    if let Err(message) = crate::services::address_guard::check_url(&service.url) {
+        return Err(Failure {
+            status_code: None,
+            reason: message,
+            details: None,
+        });
+    }
     let response = client
         .get(&service.url)
         .timeout(TIMEOUT)
@@ -216,6 +223,9 @@ fn http_error(error: &reqwest::Error) -> String {
     if error.is_timeout() {
         return "It did not answer within 10 seconds.".into();
     }
+    if error_chain(error).contains(crate::services::address_guard::BLOCKED_MESSAGE) {
+        return crate::services::address_guard::BLOCKED_MESSAGE.into();
+    }
     let mut text = error.to_string();
     let mut source = std::error::Error::source(error);
     while let Some(inner) = source {
@@ -249,7 +259,10 @@ async fn read_body(mut response: reqwest::Response) -> anyhow::Result<String> {
 
 /// Up when a connection to host:port opens.
 async fn check_tcp(target: &str) -> Result<Option<i32>, Failure> {
-    match tokio::time::timeout(TIMEOUT, TcpStream::connect(target)).await {
+    let addresses = crate::services::address_guard::resolve_target(target)
+        .await
+        .map_err(failed)?;
+    match tokio::time::timeout(TIMEOUT, TcpStream::connect(addresses.as_slice())).await {
         Ok(Ok(_)) => Ok(None),
         Ok(Err(e)) if e.kind() == std::io::ErrorKind::ConnectionRefused => {
             Err(failed("The connection was refused."))
@@ -356,7 +369,10 @@ pub async fn certificate_expiry(url: &str) -> anyhow::Result<DateTime<Utc>> {
             .to_string(),
     )?;
 
-    let stream = tokio::time::timeout(TIMEOUT, TcpStream::connect((host.as_str(), port))).await??;
+    let addresses = crate::services::address_guard::resolve(&host, port)
+        .await
+        .map_err(|message| anyhow::anyhow!(message))?;
+    let stream = tokio::time::timeout(TIMEOUT, TcpStream::connect(addresses.as_slice())).await??;
     let tls = tokio::time::timeout(TIMEOUT, connector.connect(name, stream)).await??;
     let (_, connection) = tls.get_ref();
     let certificate = connection

@@ -1,28 +1,12 @@
 import SettingsForm from '@/components/manage/settings/SettingsForm'
 import { value, type ManageSettings } from '@/lib/settings'
 
-function slowOptions(current: string): { value: string; label: string }[] {
-  const options = [
-    { value: 'off', label: 'Off' },
-    { value: '50', label: '50% slower' },
-    { value: '200', label: '200% slower' },
-    { value: '300', label: '300% slower' },
-    { value: '500', label: '500% slower' },
-  ]
-  const known = options.some(function (option) {
-    return option.value === current
-  })
-  if (current && !known) {
-    options.push({ value: current, label: current + '% slower' })
-  }
-  return options
-}
-
 export default function MonitoringTab({ settings }: { settings: ManageSettings }) {
   return (
       <section className="manage-panel">
         <h2>Monitoring</h2>
         <SettingsForm>
+          <input type="hidden" name="monitoring_form" value="1" />
           <label>
             <span>Keep check history for (days)</span>
             <input
@@ -54,24 +38,6 @@ export default function MonitoringTab({ settings }: { settings: ManageSettings }
               single hiccup quiet.
             </small>
           </label>
-          <label>
-            <span>Warn when a service answers slower than usual</span>
-            <select key={'slow_alert_percent-' + value(settings, 'slow_alert_percent')} name="slow_alert_percent" defaultValue={value(settings, 'slow_alert_percent')}>
-              <option value="">{settings.defaults.slow_alert_percent}% slower (default)</option>
-              {slowOptions(value(settings, 'slow_alert_percent')).map(function (option) {
-                return (
-                  <option value={option.value} key={option.value}>
-                    {option.label}
-                  </option>
-                )
-              })}
-            </select>
-            <small className="field-hint">
-              Compares each check with the usual response time of the past week, and only counts at least 100 ms extra.
-              Goes to Discord, email, the panel and a notice on the status page, with one message for everything that turns
-              slow at the same time.
-            </small>
-          </label>
           <div className="form-row">
             <label>
               <span>Slow checks</span>
@@ -99,9 +65,20 @@ export default function MonitoringTab({ settings }: { settings: ManageSettings }
             </label>
           </div>
           <small className="field-hint">
-            A service counts as slow when this many of its last checks were slow, and is back to normal when fewer are.
-            The default of 3 of the last 5 keeps a single hiccup quiet; 1 of the last 1 warns about every slow check.
+            A service counts as slow when this many of its last checks were above its own limit, and is back to normal
+            when fewer are. Set the limit per service with Slow above (ms). The default of 3 of the last 5 keeps a single
+            hiccup quiet. 1 of the last 1 warns about every slow check.
           </small>
+          <label className="check-row hint-row">
+            <input type="checkbox" name="block_private_checks" value="true" defaultChecked={value(settings, 'block_private_checks') === 'true'} />
+            <span>
+              <strong>Block private addresses</strong>
+              <small>
+                Checks can’t reach addresses on your own network, like 192.168.x.x, 10.x.x.x and localhost. Turn this on when people
+                you don’t fully trust can add services. Cloud metadata addresses are always blocked.
+              </small>
+            </span>
+          </label>
         </SettingsForm>
       </section>
   )

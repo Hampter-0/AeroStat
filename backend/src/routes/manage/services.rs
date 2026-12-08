@@ -42,7 +42,6 @@ pub struct ServiceRow {
     sort_order: i32,
     docker_host_id: Option<i64>,
     slow_above_ms: Option<i32>,
-    slow_alerts: bool,
 }
 
 #[derive(Serialize)]
@@ -74,13 +73,7 @@ pub struct ServiceBody {
     docker_host_id: Option<i64>,
     #[serde(default)]
     slow_above_ms: Option<i32>,
-    #[serde(default = "default_true")]
-    slow_alerts: bool,
     check_interval_seconds: i32,
-}
-
-fn default_true() -> bool {
-    true
 }
 
 fn default_check_type() -> String {
@@ -100,7 +93,6 @@ struct CleanService {
     cert_warn_days: Option<i32>,
     docker_host_id: Option<i64>,
     slow_above_ms: Option<i32>,
-    slow_alerts: bool,
 }
 
 #[derive(Deserialize)]
@@ -280,7 +272,6 @@ fn clean_service(body: ServiceBody) -> Result<CleanService, ApiError> {
         cert_warn_days: None,
         docker_host_id: None,
         slow_above_ms: None,
-        slow_alerts: body.slow_alerts,
     };
     if let Some(limit) = body.slow_above_ms {
         if !(10..=60_000).contains(&limit) {
@@ -455,7 +446,7 @@ pub async fn list(
         r#"
         SELECT id, name, check_type, url, group_id, expected_status, keyword, keyword_absent, dns_record_type,
                dns_expected, cert_warn_days, cert_expires_at, check_interval_seconds, sort_order, docker_host_id,
-               slow_above_ms, slow_alerts
+               slow_above_ms
         FROM services ORDER BY sort_order, name
         "#,
     )
@@ -482,8 +473,8 @@ pub async fn create(
         r#"
         INSERT INTO services (id, name, check_type, url, group_id, expected_status, keyword, keyword_absent,
             dns_record_type, dns_expected, cert_warn_days, check_interval_seconds, docker_host_id,
-            slow_above_ms, slow_alerts, sort_order)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
+            slow_above_ms, sort_order)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
             (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM services WHERE group_id IS NOT DISTINCT FROM $5))
         "#,
     )
@@ -501,9 +492,9 @@ pub async fn create(
     .bind(interval)
     .bind(service.docker_host_id)
     .bind(service.slow_above_ms)
-    .bind(service.slow_alerts)
     .execute(&state.db)
     .await?;
+    crate::services::scheduler::wake();
 
     let details = activity::created(activity::snapshot(&state.db, "services", &id).await);
     activity::record(
@@ -541,7 +532,10 @@ pub async fn update(
         UPDATE services
         SET name = $1, check_type = $2, url = $3, group_id = $4, expected_status = $5, keyword = $6,
             keyword_absent = $7, dns_record_type = $8, dns_expected = $9, cert_warn_days = $10,
-            check_interval_seconds = $11, docker_host_id = $13, slow_above_ms = $14, slow_alerts = $15,
+            check_interval_seconds = $11, docker_host_id = $13, slow_above_ms = $14,
+            slow_since = CASE WHEN slow_above_ms IS NOT DISTINCT FROM $14 THEN slow_since END,
+            slow_ms = CASE WHEN slow_above_ms IS NOT DISTINCT FROM $14 THEN slow_ms END,
+            slow_limit_ms = CASE WHEN slow_above_ms IS NOT DISTINCT FROM $14 THEN slow_limit_ms END,
             next_check_at = now(),
             cert_checked_at = CASE WHEN url = $3 AND check_type = $2 THEN cert_checked_at END,
             cert_expires_at = CASE WHEN url = $3 AND check_type = $2 THEN cert_expires_at END,
@@ -563,10 +557,10 @@ pub async fn update(
     .bind(&id)
     .bind(service.docker_host_id)
     .bind(service.slow_above_ms)
-    .bind(service.slow_alerts)
     .execute(&state.db)
     .await?
     .rows_affected();
+    crate::services::scheduler::wake();
 
     if updated == 0 {
         return Err(ApiError::NotFound);
@@ -608,7 +602,18 @@ pub async fn delete(
         .bind(&id)
         .execute(&mut *tx)
         .await?;
+    sqlx::query("UPDATE incident_updates SET affected_services = array_remove(affected_services, $1) WHERE $1 = ANY(affected_services)")
+        .bind(&id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("UPDATE maintenance_updates SET affected_services = array_remove(affected_services, $1) WHERE $1 = ANY(affected_services)")
+        .bind(&id)
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
+    if let Err(e) = crate::db::delete_daily_statuses(&state.redis, &id).await {
+        tracing::warn!("Could not clear the cached days of {id}: {e}");
+    }
 
     activity::record(
         &state.db,
@@ -720,10 +725,9 @@ pub async fn test_now(
             "This service was just tested. Try again in {wait} seconds."
         )));
     }
-    let client = reqwest::Client::builder()
-        .user_agent(crate::services::scheduler::USER_AGENT)
-        .build()
-        .map_err(|e| ApiError::Internal(e.into()))?;
+    let client =
+        crate::services::address_guard::http_client(crate::services::scheduler::USER_AGENT)
+            .map_err(|e| ApiError::Internal(e.into()))?;
     let Some(result) = check_service(&client, &service).await else {
         return Ok(Json(TestResult {
             status: "starting".into(),
@@ -802,6 +806,7 @@ pub async fn check_now(
     let result = sqlx::query("UPDATE services SET next_check_at = now()")
         .execute(&state.db)
         .await?;
+    crate::services::scheduler::wake();
     let details = serde_json::json!({ "services": result.rows_affected() });
     activity::record(
         &state.db,

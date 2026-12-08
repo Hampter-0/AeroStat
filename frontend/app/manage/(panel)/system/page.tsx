@@ -7,7 +7,7 @@ import BackupsPanel from '@/components/manage/system/BackupsPanel'
 import DeliveriesPanel from '@/components/manage/system/DeliveriesPanel'
 import UpdateCheck from '@/components/manage/system/UpdateCheck'
 import type { BackupsView } from '@/lib/backups'
-import { deliveriesApiPath, type DeliveryList, type DeliveryQuery } from '@/lib/deliveries'
+import { DELIVERY_DEFAULT_PER_PAGE, DELIVERY_PER_PAGE_OPTIONS, deliveriesApiPath, type DeliveryList, type DeliveryQuery } from '@/lib/deliveries'
 import { getSiteConfig } from '@/lib/branding'
 import { can, manageFetch, requireUser } from '@/lib/manage'
 import { formatBytes, formatCount, formatMs, type SystemInfo } from '@/lib/system'
@@ -61,12 +61,12 @@ function HealthTile({ ok, label, value, note }: { ok: boolean; label: string; va
   )
 }
 
-export default async function SystemPage({ searchParams }: { searchParams: Promise<{ tab?: string; channel?: string; failed?: string; page?: string }> }) {
+export default async function SystemPage({ searchParams }: { searchParams: Promise<{ tab?: string; channel?: string; failed?: string; page?: string; q?: string; per_page?: string }> }) {
   const user = await requireUser()
   if (!can(user, 'system.view')) {
     redirect('/manage')
   }
-  const { tab, channel, failed, page } = await searchParams
+  const { tab, channel, failed, page, q, per_page } = await searchParams
   const tabs = []
   for (const option of TABS) {
     if (option.id === 'backups' && !can(user, 'system.backups')) {
@@ -89,10 +89,20 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
   if (activeTab === 'backups') {
     backups = await manageFetch<BackupsView>('/backups')
   }
+  let deliveryPerPage = DELIVERY_DEFAULT_PER_PAGE
+  if (DELIVERY_PER_PAGE_OPTIONS.includes(Number(per_page))) {
+    deliveryPerPage = Number(per_page)
+  }
+  let deliverySearch = ''
+  if (q) {
+    deliverySearch = q.trim().slice(0, 100)
+  }
   const deliveryQuery: DeliveryQuery = {
     channel: channel || '',
     failed: failed === '1',
+    q: deliverySearch,
     page: Math.max(1, Number(page) || 1),
+    perPage: deliveryPerPage,
   }
   let deliveries: DeliveryList | null = null
   if (activeTab === 'deliveries') {
@@ -135,6 +145,21 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
   }
 
   const health = system.health
+  let redisNote = 'Time for one request to Redis'
+  if (health.redis_ms === null) {
+    redisNote = 'Redis can’t be reached. Sign-in limits are counted in memory until it is back'
+  }
+  const postgresMajor = parseInt(overview.postgres_version || '', 10)
+  let postgresOk = true
+  let postgresTileValue = 'Unknown'
+  let postgresNote = 'AeroStat supports PostgreSQL 16 and newer'
+  if (!Number.isNaN(postgresMajor)) {
+    postgresTileValue = String(postgresMajor)
+    if (postgresMajor < 16) {
+      postgresOk = false
+      postgresNote = 'AeroStat supports PostgreSQL 16 and newer. Update your database to keep getting new features and fixes'
+    }
+  }
   const migrationsOk = health.migrations_applied === health.migrations_total
   let migrationsNote = 'Some migrations did not run. Check the backend logs'
   if (migrationsOk) {
@@ -309,8 +334,9 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
               ok={health.redis_ms !== null}
               label="Cache response"
               value={formatMs(health.redis_ms)}
-              note="Time for one request to Redis"
+              note={redisNote}
             />
+            <HealthTile ok={postgresOk} label="PostgreSQL version" value={postgresTileValue} note={postgresNote} />
             <HealthTile ok={lastCheckOk} label="Last service check" value={lastCheckValue} note={lastCheckNote} />
           </div>
         </section>

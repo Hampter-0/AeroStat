@@ -1,10 +1,12 @@
 'use client'
 
-import { useState } from 'react'
-import { Arrow, Check } from '@/components/icons'
+import { useEffect, useState } from 'react'
+import { Check } from '@/components/icons'
 import ColorPicker from '@/components/manage/settings/ColorPicker'
 import SettingsForm from '@/components/manage/settings/SettingsForm'
-import { COLOR_TOKENS, THEMES, allOverrides, findTheme, type Theme, type ThemeMode } from '@/lib/theme-colors'
+import { applyTheme, readChoice } from '@/lib/theme-client'
+import { useUnsavedGuard } from '@/lib/use-unsaved-guard'
+import { COLOR_TOKENS, THEMES, allOverrides, findTheme, previewCss, type Theme, type ThemeMode } from '@/lib/theme-colors'
 
 const HEX = /^#[0-9a-fA-F]{6}$/
 
@@ -42,6 +44,20 @@ function cleanColors(colors: Colors): Colors {
 
 function countChanges(colors: Record<ThemeMode, Record<string, string>>): number {
   return Object.keys(colors.light).length + Object.keys(colors.dark).length
+}
+
+function savedJson(all: AllColors): string {
+  const saved: AllColors = {}
+  for (const [id, themeColors] of Object.entries(all)) {
+    const clean = cleanColors(themeColors)
+    if (countChanges(clean) > 0) {
+      saved[id] = clean
+    }
+  }
+  if (Object.keys(saved).length === 0) {
+    return ''
+  }
+  return JSON.stringify(saved)
 }
 
 function MiniPage({ colors }: { colors: Record<string, string> }) {
@@ -89,12 +105,39 @@ function ThemeCard({ theme, active, onPick }: { theme: Theme; active: boolean; o
 }
 
 export default function ThemeForm({ savedTheme, savedColors, savedAccent }: { savedTheme: string; savedColors: unknown; savedAccent: string }) {
-  const [themeId, setThemeId] = useState(findTheme(savedTheme).id)
+  const startTheme = findTheme(savedTheme).id
+  const [themeId, setThemeId] = useState(startTheme)
   const [mode, setMode] = useState<ThemeMode>('light')
-  const [all, setAll] = useState(startValues(savedColors, findTheme(savedTheme).id, savedAccent))
+  const [all, setAll] = useState(startValues(savedColors, startTheme, savedAccent))
   const [open, setOpen] = useState(false)
   const theme = findTheme(themeId)
   const colors: Colors = all[themeId] || { light: {}, dark: {} }
+
+  const hidden = savedJson(all)
+  const dirty = themeId !== startTheme || hidden !== savedJson(startValues(savedColors, startTheme, savedAccent))
+
+  useUnsavedGuard(dirty)
+
+  useEffect(function () {
+    return function () {
+      applyTheme(readChoice())
+    }
+  }, [])
+
+  useEffect(
+    function () {
+      const saved = document.getElementById('theme-colors')
+      if (saved instanceof HTMLStyleElement) {
+        saved.disabled = dirty
+      }
+      return function () {
+        if (saved instanceof HTMLStyleElement) {
+          saved.disabled = false
+        }
+      }
+    },
+    [dirty],
+  )
 
   function setColor(id: string, value: string) {
     const next = { light: { ...colors.light }, dark: { ...colors.dark } }
@@ -110,37 +153,35 @@ export default function ThemeForm({ savedTheme, savedColors, savedAccent }: { sa
     setAll({ ...all, [themeId]: { light: {}, dark: {} } })
   }
 
+  function undoChanges() {
+    setThemeId(startTheme)
+    setAll(startValues(savedColors, startTheme, savedAccent))
+  }
+
+  function showMode(next: ThemeMode) {
+    setMode(next)
+    document.documentElement.dataset.theme = next
+  }
+
   function showLight() {
-    setMode('light')
+    showMode('light')
   }
 
   function showDark() {
-    setMode('dark')
+    showMode('dark')
   }
 
   function toggle() {
+    if (!open) {
+      let current: ThemeMode = 'light'
+      if (document.documentElement.dataset.theme === 'dark') {
+        current = 'dark'
+      }
+      showMode(current)
+    }
     setOpen(!open)
   }
 
-  function shown(id: string): string {
-    const value = colors[mode][id]
-    if (value && HEX.test(value)) {
-      return value
-    }
-    return theme[mode][id]
-  }
-
-  const saved: AllColors = {}
-  for (const [id, themeColors] of Object.entries(all)) {
-    const clean = cleanColors(themeColors)
-    if (countChanges(clean) > 0) {
-      saved[id] = clean
-    }
-  }
-  let hidden = ''
-  if (Object.keys(saved).length > 0) {
-    hidden = JSON.stringify(saved)
-  }
   const clean = cleanColors(colors)
 
   let lightClass = ''
@@ -159,23 +200,9 @@ export default function ThemeForm({ savedTheme, savedColors, savedAccent }: { sa
     toggleText = 'Customize colours (' + changes + ' changes)'
   }
 
-  function toneStyle(id: string): React.CSSProperties {
-    return { '--tone': shown(id), '--tone-text': 'color-mix(in srgb,' + shown(id) + ' 72%,' + shown('text') + ')' } as React.CSSProperties
-  }
-  const accentStyle = { '--preview': shown('accent') } as React.CSSProperties
-
-  const previewStyle = {
-    background: shown('background'),
-    borderColor: shown('border'),
-    color: shown('text'),
-  }
-  const cardStyle = {
-    background: shown('surface'),
-    borderColor: shown('border'),
-  }
-
   return (
-    <SettingsForm>
+    <SettingsForm hideSave={dirty}>
+      {dirty && <style>{previewCss(themeId, colors)}</style>}
       <input type="hidden" name="theme_colors" value={hidden} />
       <input type="hidden" name="primary_color" value="" />
       <div className="theme-gallery" role="radiogroup" aria-label="Theme">
@@ -190,7 +217,10 @@ export default function ThemeForm({ savedTheme, savedColors, savedAccent }: { sa
 
       {open && (
         <div className="theme-customize">
-          <p className="field-hint">Change single colours of the {theme.name} theme. Every theme keeps its own changes. Empty colours use the theme.</p>
+          <p className="field-hint">
+            Change single colours of the {theme.name} theme. The panel shows your changes right away, in the mode you pick
+            below. Every theme keeps its own changes. Empty colours use the theme.
+          </p>
           <div className="theme-mode-tabs" role="tablist" aria-label="Mode">
             <button type="button" role="tab" aria-selected={mode === 'light'} className={lightClass} onClick={showLight}>
               Light
@@ -199,80 +229,56 @@ export default function ThemeForm({ savedTheme, savedColors, savedAccent }: { sa
               Dark
             </button>
           </div>
-          <div className="theme-colors">
-            <div className="theme-color-list">
-              {COLOR_TOKENS.map(function (token) {
-                const value = colors[mode][token.id] || ''
-                function onPick(hex: string) {
-                  setColor(token.id, hex)
-                }
-                function onType(event: React.ChangeEvent<HTMLInputElement>) {
-                  setColor(token.id, event.target.value)
-                }
-                function reset() {
-                  setColor(token.id, '')
-                }
-                return (
-                  <div className="theme-color-row" key={mode + '-' + token.id}>
-                    <span className="theme-color-text">
-                      <strong>{token.label}</strong>
-                      <small>{token.hint}</small>
-                    </span>
-                    <span className="theme-color-inputs">
-                      <ColorPicker value={value} fallback={theme[mode][token.id]} onChange={onPick} label={'Pick ' + token.label.toLowerCase()} />
-                      <input value={value} onChange={onType} placeholder={theme[mode][token.id]} maxLength={7} aria-label={token.label + ' hex code'} />
-                      {value !== '' && (
-                        <button type="button" className="link-button" onClick={reset}>
-                          Reset
-                        </button>
-                      )}
-                    </span>
-                  </div>
-                )
-              })}
-            </div>
-            <div className="theme-preview" style={previewStyle} aria-hidden="true">
-              <div className="theme-preview-card" style={cardStyle}>
-                <strong>Live Status</strong>
-                <span style={{ color: shown('muted') }}>Uptime over the past 60 days</span>
-                <div className="theme-preview-rows">
-                  <span style={{ color: shown('operational') }}>● Operational</span>
-                  <span style={{ color: shown('degraded') }}>● Slower than usual</span>
-                  <span style={{ color: shown('down') }}>● Down</span>
-                  <span style={{ color: shown('maintenance') }}>● Maintenance</span>
-                </div>
-                <div className="theme-preview-badges">
-                  <span className="state-badge" style={toneStyle('minor')}>
-                    Minor
+          <div className="theme-color-list">
+            {COLOR_TOKENS.map(function (token) {
+              const value = colors[mode][token.id] || ''
+              function onPick(hex: string) {
+                setColor(token.id, hex)
+              }
+              function onType(event: React.ChangeEvent<HTMLInputElement>) {
+                setColor(token.id, event.target.value)
+              }
+              function reset() {
+                setColor(token.id, '')
+              }
+              return (
+                <div className="theme-color-row" key={mode + '-' + token.id}>
+                  <span className="theme-color-text">
+                    <strong>{token.label}</strong>
+                    <small>{token.hint}</small>
                   </span>
-                  <span className="state-badge" style={toneStyle('major')}>
-                    Major
-                  </span>
-                  <span className="state-badge" style={toneStyle('critical')}>
-                    Critical
+                  <span className="theme-color-inputs">
+                    <ColorPicker value={value} fallback={theme[mode][token.id]} onChange={onPick} label={'Pick ' + token.label.toLowerCase()} />
+                    <input value={value} onChange={onType} placeholder={theme[mode][token.id]} maxLength={7} aria-label={token.label + ' hex code'} />
+                    {value !== '' && (
+                      <button type="button" className="link-button" onClick={reset}>
+                        Reset
+                      </button>
+                    )}
                   </span>
                 </div>
-                <div className="theme-preview-actions" style={accentStyle}>
-                  <span className="link-button" style={{ color: shown('muted') }}>
-                    View details <Arrow />
-                  </span>
-                  <span className="color-preview-button">Button</span>
-                  <span className="color-preview-chip">Active</span>
-                  <span className="theme-preview-selected" style={{ background: shown('highlight'), color: shown('text') }}>
-                    Selected
-                  </span>
-                </div>
-                <span className="theme-preview-field" style={{ background: shown('field'), borderColor: shown('border'), color: shown('text_soft') }}>
-                  A field
-                </span>
-              </div>
-            </div>
+              )
+            })}
           </div>
           {changes > 0 && (
             <button type="button" className="link-button theme-reset-all" onClick={resetAll}>
-              Reset all changes
+              Reset all colours of {theme.name}
             </button>
           )}
+        </div>
+      )}
+
+      {dirty && (
+        <div className="unsaved-bar" role="status">
+          <span>You have unsaved changes. The panel shows them, but nothing is saved yet.</span>
+          <span className="unsaved-actions">
+            <button type="button" className="button-secondary" onClick={undoChanges}>
+              Undo changes
+            </button>
+            <button type="submit" className="button-primary">
+              Save
+            </button>
+          </span>
         </div>
       )}
     </SettingsForm>

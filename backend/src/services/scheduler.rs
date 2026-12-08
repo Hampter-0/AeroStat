@@ -6,7 +6,20 @@ use crate::db;
 use crate::notifications;
 use crate::services::checker::{certificate_expiry, check_service, CheckableService};
 
-const TICK: Duration = Duration::from_secs(5);
+/// The shortest wait between two rounds, so many services don't mean many
+/// queries a second.
+const MIN_WAIT: Duration = Duration::from_secs(5);
+/// The longest wait when nothing is due soon, so a quiet install barely asks
+/// the database anything.
+const MAX_WAIT: Duration = Duration::from_secs(60);
+
+/// Wakes the loop right away, after a service is added, changed or checked by
+/// hand.
+static WAKE: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
+pub fn wake() {
+    WAKE.notify_one();
+}
 /// Certificates change rarely, so their expiry date is read at most this often.
 const CERTIFICATE_HOURS: i64 = 6;
 
@@ -18,12 +31,12 @@ pub const USER_AGENT: &str = concat!(
     " (+https://github.com/Hampter-0/AeroStat)"
 );
 
-/// One loop for all services: every tick it claims the services whose
-/// `next_check_at` has passed and checks them. Services added, edited or
-/// deleted in the panel are picked up on the next tick, no restart needed.
+/// One loop for all services: it claims the services whose `next_check_at`
+/// has passed, checks them, and sleeps until the next one is due. Services
+/// added or edited in the panel wake it, no restart needed.
 pub fn spawn_all(pool: PgPool) {
     tokio::spawn(async move {
-        let client = match reqwest::Client::builder().user_agent(USER_AGENT).build() {
+        let client = match crate::services::address_guard::http_client(USER_AGENT) {
             Ok(client) => client,
             Err(e) => {
                 tracing::error!("Could not set up the HTTP client, checks are not running: {e}");
@@ -39,9 +52,28 @@ pub fn spawn_all(pool: PgPool) {
                 }
                 Err(e) => tracing::error!("Could not load services to check: {e}"),
             }
-            tokio::time::sleep(TICK).await;
+            let wait = until_next_due(&pool).await;
+            tokio::select! {
+                _ = tokio::time::sleep(wait) => {}
+                _ = WAKE.notified() => {}
+            }
         }
     });
+}
+
+/// How long to sleep: until the next service is due, between MIN_WAIT and
+/// MAX_WAIT.
+async fn until_next_due(pool: &PgPool) -> Duration {
+    let next: Result<Option<f64>, sqlx::Error> = sqlx::query_scalar(
+        "SELECT EXTRACT(EPOCH FROM MIN(next_check_at) - now())::float8 FROM services",
+    )
+    .fetch_one(pool)
+    .await;
+    match next {
+        Ok(Some(seconds)) => Duration::from_secs_f64(seconds.max(0.0)).clamp(MIN_WAIT, MAX_WAIT),
+        Ok(None) => MAX_WAIT,
+        Err(_) => MIN_WAIT,
+    }
 }
 
 /// Moves `next_check_at` forward in the same statement that selects the
