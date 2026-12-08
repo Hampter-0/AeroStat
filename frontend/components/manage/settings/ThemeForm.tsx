@@ -6,7 +6,7 @@ import ColorPicker from '@/components/manage/settings/ColorPicker'
 import SettingsForm from '@/components/manage/settings/SettingsForm'
 import { applyTheme, readChoice } from '@/lib/theme-client'
 import { useUnsavedGuard } from '@/lib/use-unsaved-guard'
-import { COLOR_TOKENS, THEMES, allOverrides, findTheme, previewCss, type Theme, type ThemeMode } from '@/lib/theme-colors'
+import { COLOR_TOKENS, DEFAULT_THEME, THEMES, allOverrides, findTheme, previewCss, type Theme, type ThemeMode } from '@/lib/theme-colors'
 
 const HEX = /^#[0-9a-fA-F]{6}$/
 
@@ -19,13 +19,13 @@ function startValues(saved: unknown, themeId: string, accent: string): AllColors
     values[id] = { light: { ...(colors.light || {}) }, dark: { ...(colors.dark || {}) } }
   }
   if (HEX.test(accent)) {
-    const current = values[themeId] || { light: {}, dark: {} }
+    const current = values[DEFAULT_THEME] || { light: {}, dark: {} }
     for (const mode of ['light', 'dark'] as ThemeMode[]) {
       if (!current[mode].accent) {
         current[mode].accent = accent.toLowerCase()
       }
     }
-    values[themeId] = current
+    values[DEFAULT_THEME] = current
   }
   return values
 }
@@ -91,7 +91,7 @@ function ThemeCard({ theme, active, onPick }: { theme: Theme; active: boolean; o
 
   return (
     <label className={className}>
-      <input type="radio" name="theme" value={theme.id} checked={active} onChange={pick} />
+      <input type="radio" name="theme-choice" value={theme.id} checked={active} onChange={pick} />
       <span className="theme-card-preview">
         <MiniPage colors={theme.light} />
         <MiniPage colors={theme.dark} />
@@ -108,13 +108,18 @@ export default function ThemeForm({ savedTheme, savedColors, savedAccent }: { sa
   const startTheme = findTheme(savedTheme).id
   const [themeId, setThemeId] = useState(startTheme)
   const [mode, setMode] = useState<ThemeMode>('light')
-  const [all, setAll] = useState(startValues(savedColors, startTheme, savedAccent))
+  const [all, setAll] = useState(function () {
+    return startValues(savedColors, startTheme, savedAccent)
+  })
+  const [saved, setSaved] = useState(function () {
+    return { themeId: startTheme, all: startValues(savedColors, startTheme, savedAccent) }
+  })
   const [open, setOpen] = useState(false)
   const theme = findTheme(themeId)
   const colors: Colors = all[themeId] || { light: {}, dark: {} }
 
   const hidden = savedJson(all)
-  const dirty = themeId !== startTheme || hidden !== savedJson(startValues(savedColors, startTheme, savedAccent))
+  const dirty = themeId !== saved.themeId || hidden !== savedJson(saved.all)
 
   useUnsavedGuard(dirty)
 
@@ -154,8 +159,18 @@ export default function ThemeForm({ savedTheme, savedColors, savedAccent }: { sa
   }
 
   function undoChanges() {
-    setThemeId(startTheme)
-    setAll(startValues(savedColors, startTheme, savedAccent))
+    setThemeId(saved.themeId)
+    setAll(saved.all)
+  }
+
+  function onSaved(sent: FormData) {
+    const sentTheme = findTheme(String(sent.get('theme') || '')).id
+    let sentAll: AllColors = {}
+    const sentColors = String(sent.get('theme_colors') || '')
+    if (sentColors !== '') {
+      sentAll = JSON.parse(sentColors)
+    }
+    setSaved({ themeId: sentTheme, all: sentAll })
   }
 
   function showMode(next: ThemeMode) {
@@ -201,8 +216,9 @@ export default function ThemeForm({ savedTheme, savedColors, savedAccent }: { sa
   }
 
   return (
-    <SettingsForm hideSave={dirty}>
+    <SettingsForm hideSave={dirty} onSaved={onSaved}>
       {dirty && <style>{previewCss(themeId, colors)}</style>}
+      <input type="hidden" name="theme" value={themeId} />
       <input type="hidden" name="theme_colors" value={hidden} />
       <input type="hidden" name="primary_color" value="" />
       <div className="theme-gallery" role="radiogroup" aria-label="Theme">

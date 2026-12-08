@@ -2,10 +2,14 @@ version: 2
 updates:
   # Minor and patch updates come together in one pull request a week.
   # Major updates get their own pull request, since they can break things.
+  # Only versions that are at least two weeks old, so a broken or bad release
+  # is usually found and pulled before it reaches us.
   - package-ecosystem: cargo
     directory: /backend
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 14
     open-pull-requests-limit: 5
     groups:
       rust-minor:
@@ -15,6 +19,8 @@ updates:
     directory: /frontend
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 14
     open-pull-requests-limit: 5
     groups:
       npm-minor:
