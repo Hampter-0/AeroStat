@@ -32,14 +32,31 @@ export default function GroupHeader({
   canDelete: boolean
 }) {
   const [editing, setEditing] = useState(false)
+  const [together, setTogether] = useState(notifyTogether)
   const [renameState, renameAction, renaming] = useActionState(renameGroup, initialState)
   useResultToast(renameState)
   const { formRef: renameFormRef, onSubmit: renameSubmit } = useFormSubmit(renameAction, renameState)
+  const [seenState, setSeenState] = useState(renameState)
+  if (renameState !== seenState) {
+    setSeenState(renameState)
+    if (renameState.success) {
+      setEditing(false)
+    }
+  }
   const [deleteState, deleteAction, deleting] = useActionState(deleteGroup, initialState)
   useResultToast(deleteState)
 
-  function toggleEditing() {
-    setEditing(!editing)
+  function startEditing() {
+    setTogether(notifyTogether)
+    setEditing(true)
+  }
+
+  function stopEditing() {
+    setEditing(false)
+  }
+
+  function changeTogether(event: React.ChangeEvent<HTMLInputElement>) {
+    setTogether(event.target.checked)
   }
 
   let deleteMessage = 'This cannot be undone.'
@@ -52,11 +69,6 @@ export default function GroupHeader({
     confirmText: 'Delete group',
     danger: true,
   })
-
-  let renameLabel = 'Edit'
-  if (editing) {
-    renameLabel = 'Cancel'
-  }
 
   let resendValue = ''
   if (resendMinutes !== null) {
@@ -74,14 +86,32 @@ export default function GroupHeader({
       {editing && (
         <form ref={renameFormRef} action={renameAction} onSubmit={renameSubmit} className="group-edit-form manage-form">
           <input type="hidden" name="id" value={id} />
-          <div className="inline-form">
-            <input name="name" defaultValue={name} required maxLength={100} aria-label="Group name" autoFocus />
-            <button type="submit" className="button-primary" disabled={renaming}>
-              Save
-            </button>
+          <div className="form-row">
+            <label>
+              <span>Group name</span>
+              <input name="name" defaultValue={name} required maxLength={100} autoFocus />
+            </label>
+            {together && (
+              <label>
+                <span>Resend every</span>
+                <div className="interval-field">
+                  <input
+                    type="number"
+                    name="resend_minutes"
+                    min={1}
+                    max={1440}
+                    defaultValue={resendValue}
+                    placeholder="Never"
+                    aria-label="Resend every, in minutes"
+                  />
+                  <span className="interval-suffix">minutes</span>
+                </div>
+                <small className="field-hint">Repeats the down message while the group stays down. Empty sends it once.</small>
+              </label>
+            )}
           </div>
           <label className="check-row hint-row">
-            <input type="checkbox" name="notify_together" defaultChecked={notifyTogether} />
+            <input type="checkbox" name="notify_together" checked={together} onChange={changeTogether} />
             <span>
               <strong>Notify for the whole group</strong>
               <small>
@@ -90,25 +120,21 @@ export default function GroupHeader({
               </small>
             </span>
           </label>
-          <label className="group-resend">
-            <span>Resend every (minutes)</span>
-            <input
-              type="number"
-              name="resend_minutes"
-              min={1}
-              max={1440}
-              defaultValue={resendValue}
-              placeholder="Never"
-            />
-            <small>Repeats the down message while the group stays down. Leave empty for once.</small>
-          </label>
+          <div className="group-edit-actions">
+            <button type="button" className="button-secondary" onClick={stopEditing}>
+              Cancel
+            </button>
+            <button type="submit" className="button-primary" disabled={renaming}>
+              Save
+            </button>
+          </div>
         </form>
       )}
-      {(canEdit || canDelete) && (
+      {!editing && (canEdit || canDelete) && (
         <div className="group-header-actions">
           {canEdit && (
-            <button type="button" className="link-button" onClick={toggleEditing}>
-              {renameLabel}
+            <button type="button" className="link-button" onClick={startEditing}>
+              Edit
             </button>
           )}
           {canDelete && (

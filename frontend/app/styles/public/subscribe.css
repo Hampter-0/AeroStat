@@ -1,0 +1,192 @@
+.subscribe-button {
+    height: 42px;
+    padding: 0 14px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border: 1px solid var(--blue);
+    border-radius: 10px;
+    color: #fff;
+    background: var(--blue);
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.subscribe-button:hover {
+    filter: brightness(1.08);
+}
+
+.subscribe-dialog {
+    width: min(500px, calc(100vw - 32px));
+}
+
+.subscribe-dialog .activity-dialog-head p {
+    line-height: 1.5;
+}
+
+.subscribe-form {
+    padding: 0 18px 18px;
+    display: grid;
+    gap: 16px;
+    overflow: auto;
+}
+
+.subscribe-scope {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 4px;
+    border: 0;
+}
+
+.subscribe-scope legend {
+    margin-bottom: 6px;
+    padding: 0;
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 500;
+}
+
+.manage-form .subscribe-option {
+    padding: 5px 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--text-soft);
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.manage-form .subscribe-option > span {
+    color: inherit;
+    font-weight: 400;
+}
+
+.subscribe-option input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--blue);
+}
+
+.subscribe-option:has(input:disabled) {
+    color: var(--subtle);
+    cursor: default;
+}
+
+.subscribe-groups {
+    padding-left: 26px;
+    display: grid;
+}
+
+.subscribe-loading {
+    margin: 0;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.subscribe-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.subscribe-sent {
+    padding: 14px;
+    display: flex;
+    gap: 12px;
+    border: 1px solid var(--accent-border);
+    border-radius: 8px;
+    background: var(--accent-bg);
+}
+
+.subscribe-sent svg {
+    flex: none;
+    margin-top: 2px;
+    color: var(--link);
+}
+
+.subscribe-sent strong {
+    color: var(--text);
+    font-size: 14px;
+}
+
+.subscribe-sent p {
+    margin: 4px 0 0;
+    color: var(--text-soft);
+    font-size: 14px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.subscription-card {
+    width: min(520px, calc(100% - 28px));
+    margin: 0 auto;
+    padding: 90px 0 110px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    text-align: center;
+}
+
+.subscription-icon {
+    width: 56px;
+    height: 56px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    color: var(--link);
+    background: var(--accent-bg);
+}
+
+.subscription-icon svg {
+    width: 24px;
+    height: 24px;
+}
+
+.subscription-icon.done {
+    color: #fff;
+    background: var(--success);
+}
+
+.subscription-card h1 {
+    margin: 4px 0 0;
+    color: var(--text);
+    font-size: 26px;
+    line-height: 1.15;
+    letter-spacing: -.03em;
+}
+
+.subscription-card p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.subscription-card form,
+.subscription-card .button-primary {
+    margin-top: 8px;
+}
+
+.subscription-card .button-primary {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
+}
+
+@media (max-width: 560px) {
+    .subscribe-button {
+        width: 42px;
+        padding: 0;
+        justify-content: center;
+    }
+
+    .subscribe-button span {
+        display: none;
+    }
+}

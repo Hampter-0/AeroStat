@@ -1,4 +1,5 @@
 mod activity;
+mod api_keys;
 mod backups;
 pub mod code_themes;
 mod dashboard;
@@ -18,6 +19,7 @@ mod session;
 mod sessions;
 mod settings;
 pub mod setup;
+mod subscribers;
 mod system;
 mod templates;
 mod two_factor;
@@ -61,6 +63,9 @@ pub fn router() -> Router<AppState> {
         .route("/backups/{id}/restore", post(backups::restore))
         .route("/version/check", post(version::check))
         .route("/system", get(system::get))
+        .route("/subscribers", get(subscribers::list))
+        .route("/subscribers/settings", put(subscribers::save_settings))
+        .route("/subscribers/{id}", delete(subscribers::delete))
         .route("/deliveries", get(deliveries::list))
         .route("/deliveries/{id}", get(deliveries::get))
         .route("/deliveries/{id}/retry", post(deliveries::retry))
@@ -163,6 +168,16 @@ pub fn router() -> Router<AppState> {
             put(notifications::set_channel),
         )
         .route("/notifications/test-slow", post(notifications::test_slow))
+        .route("/api-keys", get(api_keys::list).post(api_keys::create))
+        .route("/api-keys/{id}", delete(api_keys::delete))
+        .route(
+            "/notifications/push/{kind}",
+            put(notifications::save_push).delete(notifications::remove_push),
+        )
+        .route(
+            "/notifications/push/{kind}/test",
+            post(notifications::test_push),
+        )
         .route(
             "/notifications/templates",
             get(templates::list).put(templates::save),

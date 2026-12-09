@@ -83,6 +83,7 @@ fn can_see(user: &CurrentUser, category: &str) -> bool {
         "system" => user.has("system.view"),
         "users" | "account" => user.has("users.view"),
         "roles" => user.has("roles.view"),
+        "subscribers" => user.has("subscribers.view"),
         _ => user.is_admin,
     }
 }

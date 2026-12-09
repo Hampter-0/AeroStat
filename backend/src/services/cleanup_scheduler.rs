@@ -32,6 +32,9 @@ pub fn spawn(pool: PgPool, default_retention_days: i32) {
             if let Err(e) = details {
                 tracing::error!("Clearing old check details failed: {e}");
             }
+            if let Err(e) = crate::subscribers::cleanup(&pool).await {
+                tracing::error!("Subscriber cleanup failed: {e}");
+            }
             if let Err(e) = crate::deliveries::cleanup(&pool).await {
                 tracing::error!("Delivery log cleanup failed: {e}");
             }

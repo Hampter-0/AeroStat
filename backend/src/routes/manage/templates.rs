@@ -396,6 +396,7 @@ pub async fn test(
             html: brand.page(&html),
             text: preview.body.clone(),
             site_name: site,
+            unsubscribe: None,
         };
         notifications::send_logged_email(&state.db, "test", &title, email).await;
         return Ok(Json(TestSent {
@@ -418,7 +419,7 @@ pub async fn test(
     .map_err(|e| ApiError::BadRequest(format!("The test could not be sent: {e:#}")))?;
     if sent.is_empty() {
         return Err(ApiError::BadRequest(
-            "Set up Discord, Slack, a webhook or email first".into(),
+            "Set up a channel or email first".into(),
         ));
     }
     Ok(Json(TestSent { sent }))

@@ -7,6 +7,7 @@ import { useResultToast } from '@/components/manage/toast/Toasts'
 import DockerTarget from '@/components/manage/services/DockerTarget'
 import PasswordInput from '@/components/manage/PasswordInput'
 import type { DockerHostsResponse } from '@/lib/docker'
+import { CHANNEL_OPTIONS } from '@/lib/notifications'
 import {
   checkTypeGroups,
   checkTypeInfo,
@@ -162,6 +163,27 @@ export default function ServiceForm({
   let downOpen = false
   if (timeout !== '10' || downAfter !== '' || retryInterval !== '' || upsideDown) {
     downOpen = true
+  }
+  let savedChannels: string[] | null = null
+  let resendMinutes = ''
+  if (service) {
+    savedChannels = service.notify_channels
+    if (service.resend_minutes !== null) {
+      resendMinutes = String(service.resend_minutes)
+    }
+  }
+  let startNotifyMode = 'all'
+  if (savedChannels !== null) {
+    startNotifyMode = 'some'
+  }
+  const [notifyMode, setNotifyMode] = useState(startNotifyMode)
+  let notifyOpen = false
+  if (savedChannels !== null || resendMinutes !== '') {
+    notifyOpen = true
+  }
+
+  function pickNotifyMode(event: React.ChangeEvent<HTMLInputElement>) {
+    setNotifyMode(event.target.value)
   }
 
   let secretLabel = 'Password'
@@ -557,10 +579,51 @@ export default function ServiceForm({
         <span>Slow above (ms)</span>
         <input name="slow_above_ms" type="number" min={10} max={60000} step={1} defaultValue={slowAbove} placeholder="Off" />
         <small className="field-hint">
-          Optional. You get a warning and the service shows as slow when its checks take longer than this. Leave it empty
-          for no slow warnings.
+          Optional. You get a warning and the status page shows Degraded performance when its checks take longer than this.
+          Leave it empty for no slow warnings.
         </small>
       </label>
+      <details className="form-more" open={notifyOpen}>
+        <summary>Notifications</summary>
+        <div className="form-more-body">
+          <fieldset className="radio-stack">
+            <legend>Send to</legend>
+            <label className="check-row">
+              <input type="radio" name="notify_mode" value="all" checked={notifyMode === 'all'} onChange={pickNotifyMode} />
+              <span>Every channel that is on</span>
+            </label>
+            <label className="check-row">
+              <input type="radio" name="notify_mode" value="some" checked={notifyMode === 'some'} onChange={pickNotifyMode} />
+              <span>Only these channels</span>
+            </label>
+          </fieldset>
+          {notifyMode === 'some' && (
+            <div className="permission-grid">
+              {CHANNEL_OPTIONS.map(function (option) {
+                let picked = false
+                if (savedChannels !== null && savedChannels.includes(option.id)) {
+                  picked = true
+                }
+                return (
+                  <label className="check-row" key={option.id}>
+                    <input type="checkbox" name="notify_channels" value={option.id} defaultChecked={picked} />
+                    <span>{option.label}</span>
+                  </label>
+                )
+              })}
+            </div>
+          )}
+          <small className="field-hint">Channels are set up under Settings → Notifications. Email goes to panel users who turned it on in their Profile. Incidents and maintenance go to the channels of the services they affect.</small>
+          <label>
+            <span>Resend every</span>
+            <div className="interval-field">
+              <input name="resend_minutes" type="number" min={1} max={1440} step={1} defaultValue={resendMinutes} placeholder="Never" aria-label="Resend every minutes" />
+              <span className="interval-suffix">minutes</span>
+            </div>
+            <small className="field-hint">Repeats the down message while it stays down. In a group that notifies for the whole group, the group setting is used.</small>
+          </label>
+        </div>
+      </details>
       <div className="form-actions">
         <button type="submit" className="button-primary" disabled={pending}>
           {buttonText}

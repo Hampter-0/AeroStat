@@ -218,6 +218,7 @@ async fn send_code(db: &PgPool, to: &str, code: &str, purpose: &str) -> Result<(
         html,
         text,
         site_name: site,
+        unsubscribe: None,
     })
     .await
     .map_err(|e| ApiError::BadRequest(format!("The code could not be sent: {e}")))

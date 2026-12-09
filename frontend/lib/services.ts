@@ -43,6 +43,8 @@ export interface ManageService {
   has_client_key: boolean
   push_token: string | null
   last_push_at: string | null
+  notify_channels: string[] | null
+  resend_minutes: number | null
 }
 
 export const HTTP_METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']

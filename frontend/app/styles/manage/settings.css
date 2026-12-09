@@ -1020,3 +1020,13 @@
     flex-wrap: wrap;
     gap: 8px;
 }
+
+.push-dialog-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.integration-icon.is-matrix {
+    color: var(--text);
+}

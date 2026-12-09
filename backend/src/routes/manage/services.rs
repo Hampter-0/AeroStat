@@ -75,6 +75,9 @@ pub struct ServiceRow {
     /// The secret of the push URL, only for people who may edit services.
     push_token: Option<String>,
     last_push_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// Which channels it sends to. None is every channel.
+    notify_channels: Option<Vec<String>>,
+    resend_minutes: Option<i32>,
 }
 
 #[derive(Serialize)]
@@ -143,6 +146,11 @@ pub struct ServiceBody {
     /// A new private key. Empty keeps the saved one.
     #[serde(default)]
     client_key: Option<String>,
+    /// Left out or null sends to every channel.
+    #[serde(default)]
+    notify_channels: Option<Vec<String>>,
+    #[serde(default)]
+    resend_minutes: Option<i32>,
 }
 
 fn default_check_type() -> String {
@@ -197,6 +205,8 @@ struct CleanService {
     client_cert: Option<String>,
     /// The new private key, already encrypted. None keeps the saved one.
     client_key: Option<String>,
+    notify_channels: Option<Vec<String>>,
+    resend_minutes: Option<i32>,
 }
 
 #[derive(Deserialize)]
@@ -388,6 +398,28 @@ fn clean_service(body: ServiceBody) -> Result<CleanService, ApiError> {
         }
     }
 
+    let notify_channels = match body.notify_channels.clone() {
+        None => None,
+        Some(list) => {
+            let mut picked: Vec<String> = Vec::new();
+            for channel in list {
+                if !crate::notifications::CHANNELS.contains(&channel.as_str()) {
+                    return Err(ApiError::BadRequest(format!("Unknown channel: {channel}")));
+                }
+                if !picked.contains(&channel) {
+                    picked.push(channel);
+                }
+            }
+            Some(picked)
+        }
+    };
+    let resend_minutes = body.resend_minutes.filter(|minutes| *minutes > 0);
+    if resend_minutes.is_some_and(|minutes| minutes > 1440) {
+        return Err(ApiError::BadRequest(
+            "Resend can be at most every 1440 minutes (a day).".into(),
+        ));
+    }
+
     let mut clean = CleanService {
         name,
         check_type: check_type.clone(),
@@ -417,6 +449,8 @@ fn clean_service(body: ServiceBody) -> Result<CleanService, ApiError> {
         http_proxy: None,
         client_cert: None,
         client_key: None,
+        notify_channels,
+        resend_minutes,
     };
     if let Some(limit) = body.slow_above_ms {
         if !(10..=60_000).contains(&limit) {
@@ -773,7 +807,7 @@ pub async fn list(
                auth_secret IS NOT NULL AS has_auth_secret, ignore_tls, timeout_seconds, max_redirects,
                upside_down, down_after_checks, retry_interval_seconds, paused_at, json_path,
                json_expected, http_proxy, client_cert, client_key IS NOT NULL AS has_client_key,
-               push_token, last_push_at
+               push_token, last_push_at, notify_channels, resend_minutes
         FROM services ORDER BY sort_order, name
         "#,
     )
@@ -812,9 +846,9 @@ pub async fn create(
             slow_above_ms, http_method, http_headers, http_body, auth_type, auth_username, auth_secret,
             ignore_tls, timeout_seconds, max_redirects, upside_down, down_after_checks,
             retry_interval_seconds, json_path, json_expected, http_proxy, client_cert, client_key,
-            push_token, push_started_at, sort_order)
+            notify_channels, resend_minutes, push_token, push_started_at, sort_order)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19,
-            $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31,
+            $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $33, $34,
             CASE WHEN $3 = 'push' THEN $32 END, CASE WHEN $3 = 'push' THEN now() END,
             (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM services WHERE group_id IS NOT DISTINCT FROM $5))
         "#,
@@ -851,6 +885,8 @@ pub async fn create(
     .bind(&service.client_cert)
     .bind(&service.client_key)
     .bind(new_push_token())
+    .bind(&service.notify_channels)
+    .bind(service.resend_minutes)
     .execute(&state.db)
     .await?;
     crate::services::scheduler::wake();
@@ -901,6 +937,7 @@ pub async fn update(
             json_path = $27, json_expected = $28, http_proxy = $29, client_cert = $30,
             client_key = CASE WHEN $30 IS NULL THEN NULL ELSE COALESCE($31, client_key) END,
             push_token = CASE WHEN $2 = 'push' THEN COALESCE(push_token, $32) ELSE push_token END,
+            notify_channels = $33, resend_minutes = $34,
             push_started_at = CASE WHEN $2 <> 'push' THEN NULL
                 WHEN check_type <> 'push' OR check_interval_seconds <> $11 THEN now()
                 ELSE push_started_at END,
@@ -946,6 +983,8 @@ pub async fn update(
     .bind(&service.client_cert)
     .bind(&service.client_key)
     .bind(new_push_token())
+    .bind(&service.notify_channels)
+    .bind(service.resend_minutes)
     .execute(&state.db)
     .await?
     .rows_affected();
@@ -1359,6 +1398,14 @@ pub async fn delete_group(
             .fetch_optional(&state.db)
             .await?;
     let (name,) = deleted.ok_or(ApiError::NotFound)?;
+    // Its services move to Other, so subscribers who picked it follow them.
+    sqlx::query(
+        "UPDATE subscribers SET group_ids = array_append(array_remove(array_remove(group_ids, $1), $2), $2) WHERE $1 = ANY(group_ids)",
+    )
+    .bind(&id)
+    .bind(crate::subscribers::OTHER)
+    .execute(&state.db)
+    .await?;
     activity::record(
         &state.db,
         &user,

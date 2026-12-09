@@ -5,11 +5,12 @@ use crate::auth::CurrentUser;
 
 /// Every category; admins see all of them. Other users only see the
 /// categories that match their permissions.
-pub const CATEGORIES: [&str; 9] = [
+pub const CATEGORIES: [&str; 10] = [
     "incidents",
     "maintenance",
     "services",
     "groups",
+    "subscribers",
     "settings",
     "system",
     "users",

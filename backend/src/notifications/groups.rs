@@ -55,6 +55,7 @@ pub async fn after_check(db: &PgPool, service_id: &str) {
             group_went_down(db, &group, service_id, global, &rows[0], since).await;
             return;
         }
+        mark_down_notified(db, service_id).await;
         notify(
             db,
             Event::ServiceDown {
@@ -67,28 +68,21 @@ pub async fn after_check(db: &PgPool, service_id: &str) {
     } else if all_offline(0, needed) {
         if let Some(group) = group {
             resend_if_due(db, &group, service_id, global, &rows[0]).await;
+        } else {
+            resend_service_if_due(db, service_id, &rows[0]).await;
         }
     } else if online(0) && all_offline(1, needed + 1) {
         if let Some(group) = group {
             group_maybe_up(db, &group, global).await;
             return;
         }
-        let since: Option<(Option<DateTime<Utc>>,)> = sqlx::query_as(
-            r#"
-            SELECT MIN(checked_at) FROM metrics
-            WHERE service_id = $1 AND status = 'offline'
-              AND checked_at > COALESCE(
-                  (SELECT MAX(checked_at) FROM metrics WHERE service_id = $1 AND status = 'online' AND checked_at < $2),
-                  '-infinity'::timestamptz)
-            "#,
-        )
-        .bind(service_id)
-        .bind(rows[0].1)
-        .fetch_optional(db)
-        .await
-        .ok()
-        .flatten();
-        let down_since = since.and_then(|(at,)| at).unwrap_or(rows[needed].1);
+        let _ = sqlx::query("UPDATE services SET down_notified_at = NULL WHERE id = $1")
+            .bind(service_id)
+            .execute(db)
+            .await;
+        let down_since = outage_start(db, service_id, rows[0].1)
+            .await
+            .unwrap_or(rows[needed].1);
         notify(
             db,
             Event::ServiceUp {
@@ -97,6 +91,64 @@ pub async fn after_check(db: &PgPool, service_id: &str) {
             },
         );
     }
+}
+
+/// The first failed check of the outage that is going on at `at`.
+async fn outage_start(db: &PgPool, service_id: &str, at: DateTime<Utc>) -> Option<DateTime<Utc>> {
+    let since: Option<(Option<DateTime<Utc>>,)> = sqlx::query_as(
+        r#"
+        SELECT MIN(checked_at) FROM metrics
+        WHERE service_id = $1 AND status = 'offline'
+          AND checked_at > COALESCE(
+              (SELECT MAX(checked_at) FROM metrics WHERE service_id = $1 AND status = 'online' AND checked_at < $2),
+              '-infinity'::timestamptz)
+        "#,
+    )
+    .bind(service_id)
+    .bind(at)
+    .fetch_optional(db)
+    .await
+    .ok()
+    .flatten();
+    since.and_then(|(at,)| at)
+}
+
+async fn mark_down_notified(db: &PgPool, service_id: &str) {
+    let _ = sqlx::query("UPDATE services SET down_notified_at = now() WHERE id = $1")
+        .bind(service_id)
+        .execute(db)
+        .await;
+}
+
+/// While a service stays down, repeats its down message every
+/// `resend_minutes`. Services in a group that notifies together use the
+/// group's setting instead.
+async fn resend_service_if_due(db: &PgPool, service_id: &str, last: &RecentCheck) {
+    let due = sqlx::query(
+        r#"
+        UPDATE services SET down_notified_at = now()
+        WHERE id = $1 AND resend_minutes > 0 AND paused_at IS NULL
+          AND down_notified_at <= now() - make_interval(mins => resend_minutes)
+        "#,
+    )
+    .bind(service_id)
+    .execute(db)
+    .await
+    .map(|done| done.rows_affected() == 1)
+    .unwrap_or(false);
+    if !due {
+        return;
+    }
+    let since = outage_start(db, service_id, last.1).await.unwrap_or(last.1);
+    notify(
+        db,
+        Event::ServiceDown {
+            service_id: service_id.to_string(),
+            status_code: last.2,
+            error: last.3.clone(),
+            since,
+        },
+    );
 }
 
 /// A group that has "notify for the whole group" on.

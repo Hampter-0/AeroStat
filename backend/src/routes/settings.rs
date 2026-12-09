@@ -38,6 +38,31 @@ pub struct PublicSettings {
     panel_js: Option<String>,
     logo_version: Option<i64>,
     favicon_version: Option<i64>,
+    /// Visitors can subscribe to updates by email.
+    subscribe_email: bool,
+    analytics: Option<Analytics>,
+}
+
+/// Visitor statistics: which tool, the site's ID there and the address of
+/// your own server when it is not the tool's cloud.
+#[derive(Serialize)]
+pub struct Analytics {
+    provider: String,
+    id: String,
+    url: Option<String>,
+}
+
+fn analytics(values: &mut std::collections::HashMap<String, String>) -> Option<Analytics> {
+    let provider = values.remove(site_settings::ANALYTICS_PROVIDER)?;
+    let id = values.remove(site_settings::ANALYTICS_ID)?;
+    let url = values.remove(site_settings::ANALYTICS_URL);
+    if !site_settings::ANALYTICS_PROVIDERS.contains(&provider.as_str()) {
+        return None;
+    }
+    if matches!(provider.as_str(), "umami" | "matomo") && url.is_none() {
+        return None;
+    }
+    Some(Analytics { provider, id, url })
 }
 
 /// Version per uploaded asset (its update time), so the frontend can bust caches.
@@ -102,6 +127,8 @@ pub async fn get(State(state): State<AppState>) -> Result<Json<PublicSettings>, 
         panel_js: some(code.panel.js),
         logo_version,
         favicon_version,
+        subscribe_email: crate::subscribers::available(&state.db).await,
+        analytics: analytics(&mut values),
     }))
 }
 

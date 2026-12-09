@@ -86,6 +86,15 @@ pub static PERMISSION_GROUPS: &[PermissionGroup] = &[
         ],
     },
     PermissionGroup {
+        key: "subscribers",
+        label: "Subscribers",
+        permissions: &[
+            perm("subscribers.view", "View subscribers", "See who gets updates by email, with their email addresses.", None),
+            perm("subscribers.edit", "Turn subscribing on or off", "Let visitors subscribe to updates by email on the status page.", Some("subscribers.view")),
+            perm("subscribers.delete", "Remove subscribers", "Stop sending updates to an address.", Some("subscribers.view")),
+        ],
+    },
+    PermissionGroup {
         key: "settings",
         label: "Settings",
         permissions: &[
@@ -100,7 +109,7 @@ pub static PERMISSION_GROUPS: &[PermissionGroup] = &[
                 "Your own CSS, HTML and JavaScript on the public status page. JavaScript runs for every visitor, so only give this to people you trust completely.",
                 None,
             ),
-            perm("settings.notifications", "Notifications", "Discord, Slack, the webhook, which events they get and the message templates.", None),
+            perm("settings.notifications", "Notifications", "Discord, Slack, Telegram and the other channels, which events they get and the message templates.", None),
         ],
     },
     PermissionGroup {
@@ -128,7 +137,7 @@ pub static PERMISSION_GROUPS: &[PermissionGroup] = &[
             perm(
                 "system.deliveries",
                 "Delivery log",
-                "See every message sent to Discord, Slack, the webhook and by email, with the email addresses.",
+                "See every message sent to the notification channels and by email, with the email addresses.",
                 Some("system.view"),
             ),
             perm(
@@ -136,6 +145,12 @@ pub static PERMISSION_GROUPS: &[PermissionGroup] = &[
                 "Send again",
                 "Send a failed message again from the delivery log.",
                 Some("system.deliveries"),
+            ),
+            perm(
+                "system.api_keys",
+                "API keys",
+                "Make and revoke keys for /metrics. A key can read the state of every service.",
+                Some("system.view"),
             ),
         ],
     },

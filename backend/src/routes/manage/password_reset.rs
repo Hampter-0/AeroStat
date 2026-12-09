@@ -139,6 +139,7 @@ async fn send_link(db: &PgPool, to: &str, username: &str, link: &str) -> anyhow:
         html,
         text,
         site_name: site,
+        unsubscribe: None,
     })
     .await
 }

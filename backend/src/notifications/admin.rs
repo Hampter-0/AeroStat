@@ -94,6 +94,7 @@ pub(super) async fn deliver_admin(db: &PgPool, notice: AdminNotice) -> anyhow::R
         &content,
         &settings,
         &crate::email_layout::brand(db).await,
+        &Footer::PanelUser,
     );
     let text = text.replace("View on the status page", "Open the panel");
     let brand = crate::email_layout::brand(db).await;
@@ -118,6 +119,7 @@ pub(super) async fn deliver_admin(db: &PgPool, notice: AdminNotice) -> anyhow::R
             html: html.clone(),
             text: text.clone(),
             site_name: site.clone(),
+            unsubscribe: None,
         };
         send_logged_email(db, notice.kind, &content.title, email).await;
     }

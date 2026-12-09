@@ -226,7 +226,7 @@ export default function DeliveriesPanel({
         <SearchField value={query.q} params={kept} label="Search messages" className="delivery-search" />
       </div>
       <p className="logs-count delivery-count">
-        Every message to Discord, Slack, your webhook and by email, kept for {data.keep_days} days. Security emails are never
+        Every message to your notification channels and by email, kept for {data.keep_days} days. Security emails are never
         stored.
       </p>
       {bar}

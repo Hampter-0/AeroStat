@@ -4,6 +4,22 @@ What changed in each release. The GitHub release for a version shows its section
 
 Add a section per release, newest first, with the version as the heading (`## 1.2.3`). Use `###` headings inside it, for example New, Fixes and Changes.
 
+## 0.38.0
+
+### New
+
+- **Updates by email for visitors.** Turn on **Let visitors subscribe by email** under **Subscribers**, and the status page gets an **Updates by email** button. Visitors pick everything or only some groups, confirm with a link and get incidents and maintenance by email. Every email has an unsubscribe link. **Subscribers** in the panel lists every address, with search and remove.
+- **Seven new channels.** Telegram, Microsoft Teams, Matrix, Signal (through signal-cli-rest-api), ntfy, Gotify and Pushover, each with its own card under **Settings → Notifications**, a test button and a switch. Tokens are stored encrypted and never shown again, and the delivery log shows these messages too.
+- **Channels per service.** Under **Notifications** in the service form, send a service to every channel that is on, or only to the channels you tick. Incidents and maintenance go to the channels of the services they affect.
+- **Resend for a single service.** **Resend every** in the service form repeats the down message while the service stays down, like groups already could.
+- **Prometheus metrics.** `/metrics` shows the state, response time, uptime and certificate dates of every service, plus open incidents and maintenance, for Prometheus and Grafana. It needs an API key, made under **System → API keys** with an expiry date, and shown once with a ready-made `prometheus.yml` block.
+- **Visitor statistics.** Pick Plausible, Umami, Matomo or Google Analytics under **Settings → General → Visitor statistics**. The script only goes on the status page, never on the panel.
+
+### Changes
+
+- **Degraded performance in yellow.** A slow service now shows as Degraded performance with a yellow icon, on the card, the group and at the top of the status page. **Partial outage** only shows when a service is really down, and **Major outage** when all of them are.
+- **Clearer group editing.** **Edit** on a group opens a form with labels for the name, **Notify for the whole group** and **Resend every**, which only shows when notifying for the whole group is on. Saving closes the form.
+
 ## 0.37.0
 
 ### New

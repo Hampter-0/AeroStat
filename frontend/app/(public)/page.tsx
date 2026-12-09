@@ -89,6 +89,8 @@ export default async function Home() {
   }
 
   let allOnline = true
+  let downCount = 0
+  let anySlow = false
   let downInMaintenance = false
   let lastCheckedAt: string | null = null
   for (const service of services) {
@@ -97,7 +99,11 @@ export default async function Home() {
         downInMaintenance = true
       } else {
         allOnline = false
+        downCount = downCount + 1
       }
+    }
+    if (service.status === 'online' && typeof service.slow_ms === 'number') {
+      anySlow = true
     }
     if (service.checked_at && (lastCheckedAt === null || service.checked_at > lastCheckedAt)) {
       lastCheckedAt = service.checked_at
@@ -126,6 +132,11 @@ export default async function Home() {
     heroText = 'Maintenance'
     heroIcon = <Tool size={30} />
   }
+  if (anySlow) {
+    heroCheckClassName = 'operational-check degraded'
+    heroText = 'Degraded performance'
+    heroIcon = <AlertSmall size={34} />
+  }
   if (ongoingIncidents.length > 0) {
     heroCheckClassName = 'operational-check degraded'
     heroText = 'Degraded'
@@ -133,8 +144,11 @@ export default async function Home() {
   }
   if (!allOnline) {
     heroCheckClassName = 'operational-check down'
-    heroText = 'Degraded'
+    heroText = 'Partial outage'
     heroIcon = <X size={34} />
+    if (downCount === services.length) {
+      heroText = 'Major outage'
+    }
   }
   if (services.length === 0) {
     heroCheckClassName = 'operational-check empty'
@@ -237,7 +251,7 @@ export default async function Home() {
 
       {showNotice('down') && downNoticeText && <Notice tone="red" kind="x" title="Service disruption" text={downNoticeText} />}
 
-      {showNotice('slow') && slowNoticeText && <Notice tone="amber" kind="gauge" title="Slow responses" text={slowNoticeText} />}
+      {showNotice('slow') && slowNoticeText && <Notice tone="amber" kind="alert" title="Degraded performance" text={slowNoticeText} />}
 
       {showNotice('stale') && staleNoticeText && <Notice tone="amber" kind="clock" title="Late checks" text={staleNoticeText} />}
 

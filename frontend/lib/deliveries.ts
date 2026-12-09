@@ -1,6 +1,8 @@
+import { CHANNEL_OPTIONS } from '@/lib/notifications'
+
 export interface DeliveryRow {
   id: number
-  channel: 'discord' | 'slack' | 'webhook' | 'email'
+  channel: string
   kind: string
   title: string
   target: string
@@ -33,13 +35,7 @@ export interface DeliveryQuery {
 export const DELIVERY_PER_PAGE_OPTIONS = [10, 25, 50, 100]
 export const DELIVERY_DEFAULT_PER_PAGE = 25
 
-export const DELIVERY_CHANNELS = [
-  { id: '', label: 'All' },
-  { id: 'email', label: 'Email' },
-  { id: 'discord', label: 'Discord' },
-  { id: 'slack', label: 'Slack' },
-  { id: 'webhook', label: 'Webhook' },
-]
+export const DELIVERY_CHANNELS = [{ id: '', label: 'All' }].concat(CHANNEL_OPTIONS)
 
 export function channelLabel(channel: string): string {
   for (const option of DELIVERY_CHANNELS) {

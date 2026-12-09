@@ -291,3 +291,109 @@ button.chip.more:hover {
     margin-left: auto;
     padding: 0 14px;
 }
+
+.subscribe-setting {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 24px;
+}
+
+.subscribe-setting h2 {
+    margin: 0 0 6px;
+    font-size: 16px;
+}
+
+.subscribe-setting p {
+    max-width: 640px;
+    margin: 0;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.subscribe-setting-switch {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--muted);
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+.subscribe-missing {
+    margin: 14px 0 0;
+    padding: 10px 12px;
+    border: 1px solid var(--warning-border);
+    border-radius: 8px;
+    color: var(--text-soft);
+    background: var(--warning-bg);
+    font-size: 13px;
+}
+
+.subscriber-email {
+    color: var(--text);
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+
+.subscriber-gets {
+    color: var(--text-soft);
+}
+
+.subscriber-status {
+    color: var(--success-text);
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+.subscriber-status.waiting {
+    color: var(--muted);
+}
+
+.subscriber-actions {
+    text-align: right;
+}
+
+@media (max-width: 640px) {
+    .subscribe-setting {
+        flex-direction: column;
+        gap: 12px;
+    }
+}
+
+.api-key-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 200px) auto;
+    align-items: end;
+    gap: 12px;
+    padding: 0 18px 18px;
+}
+
+.api-key-new {
+    display: grid;
+    gap: 10px;
+    margin: 0 18px 18px;
+    padding: 14px 16px;
+    border: 1px solid var(--success-border, var(--border));
+    border-radius: 8px;
+    background: var(--panel-soft);
+    font-size: 14px;
+}
+
+.api-key-value {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+.api-key-value code {
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+    .api-key-form {
+        grid-template-columns: 1fr;
+    }
+}

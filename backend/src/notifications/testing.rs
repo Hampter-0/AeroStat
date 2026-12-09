@@ -94,12 +94,32 @@ pub async fn send_test_event(
         sent.push("your webhook");
     }
 
+    let message = PushMessage::from_content(&site, &plain, is_urgent(event));
+    for channel in &settings.push {
+        let result = send_push(channel, &message).await;
+        let failed = result.as_ref().err().map(|e| format!("{e:#}"));
+        test_record(
+            db,
+            channel.kind,
+            &plain.title,
+            channel.target(),
+            json!(message),
+            &result,
+        )
+        .await;
+        if let Some(error) = failed {
+            anyhow::bail!("{error}");
+        }
+        sent.push(kind_name(channel.kind));
+    }
+
     if let (Some(to), Some(_), true) = (email, mailer::config(), settings.email_on()) {
         let (html, text) = email_body(
             &site,
             &plain,
             &settings,
             &crate::email_layout::brand(db).await,
+            &Footer::PanelUser,
         );
         let email = mailer::Email {
             to,
@@ -107,6 +127,7 @@ pub async fn send_test_event(
             html,
             text,
             site_name: site.clone(),
+            unsubscribe: None,
         };
         send_logged_email(db, "test", &plain.title, email).await;
         sent.push("email");
@@ -199,7 +220,51 @@ pub(super) async fn send_test_content(
         }
         sent.push(name);
     }
+    let message = PushMessage::from_content(&site, &content, false);
+    for channel in &settings.push {
+        let name = kind_name(channel.kind);
+        let result = send_push(channel, &message).await;
+        let failed = result.as_ref().err().map(|e| format!("{e:#}"));
+        test_record(
+            db,
+            channel.kind,
+            &title,
+            channel.target(),
+            json!(message),
+            &result,
+        )
+        .await;
+        if let Some(error) = failed {
+            anyhow::bail!("{name} refused the message: {error}");
+        }
+        sent.push(name);
+    }
     Ok(sent)
+}
+
+/// The test button in a push channel's dialog: one message to that channel as
+/// saved, also while its switch is off.
+pub async fn send_push_test(db: &PgPool, kind: &'static str) -> anyhow::Result<&'static str> {
+    let settings = load_saved(db).await?;
+    let Some(channel) = settings.push.iter().find(|channel| channel.kind == kind) else {
+        anyhow::bail!("Save {} first", kind_name(kind));
+    };
+    let site = site_name(db).await;
+    let mut content = test_content(db, &settings, "channel").await;
+    content.image = None;
+    let message = PushMessage::from_content(&site, &content, false);
+    let result = send_push(channel, &message).await;
+    test_record(
+        db,
+        kind,
+        &message.title,
+        channel.target(),
+        json!(message),
+        &result,
+    )
+    .await;
+    result?;
+    Ok(kind_name(kind))
 }
 
 /// Sends a template filled with sample values to every channel and by email
@@ -241,6 +306,7 @@ pub async fn send_template_test(
             &content,
             &settings,
             &crate::email_layout::brand(db).await,
+            &Footer::PanelUser,
         );
         let subject = content
             .email
@@ -254,6 +320,7 @@ pub async fn send_template_test(
             html,
             text,
             site_name: site.clone(),
+            unsubscribe: None,
         };
         send_logged_email(db, "test", &content.title, email).await;
         sent.push("email");

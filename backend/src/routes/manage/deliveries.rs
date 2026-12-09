@@ -168,7 +168,21 @@ pub async fn retry(
             }
             Err(e) => Err(anyhow::anyhow!("This email can't be read: {e}")),
         },
-        _ => Err(anyhow::anyhow!("Unknown channel")),
+        kind => match notifications::push_kind(kind) {
+            Some(kind) => match settings.push.iter().find(|channel| channel.kind == kind) {
+                Some(channel) => {
+                    match serde_json::from_value::<notifications::PushMessage>(payload.clone()) {
+                        Ok(message) => notifications::send_push(channel, &message).await,
+                        Err(e) => Err(anyhow::anyhow!("This message can't be read: {e}")),
+                    }
+                }
+                None => Err(anyhow::anyhow!(
+                    "{} is not set up or turned off",
+                    notifications::kind_name(kind)
+                )),
+            },
+            None => Err(anyhow::anyhow!("Unknown channel")),
+        },
     };
     let target = match row.channel.as_str() {
         "webhook" => settings
@@ -176,7 +190,12 @@ pub async fn retry(
             .as_deref()
             .map(deliveries::host_of)
             .unwrap_or(row.target.clone()),
-        _ => row.target.clone(),
+        kind => settings
+            .push
+            .iter()
+            .find(|channel| channel.kind == kind)
+            .map(|channel| channel.target())
+            .unwrap_or(row.target.clone()),
     };
     let channel: &'static str = CHANNELS
         .iter()

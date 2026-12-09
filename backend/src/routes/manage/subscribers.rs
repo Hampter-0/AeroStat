@@ -1,0 +1,163 @@
+//! The Subscribers page: who gets updates by email, and the switch that lets
+//! visitors subscribe.
+
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::Json;
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+
+use crate::activity;
+use crate::auth::CurrentUser;
+use crate::error::ApiError;
+use crate::mailer;
+use crate::site_settings;
+use crate::state::AppState;
+use crate::subscribers;
+
+const DEFAULT_PER_PAGE: i64 = 25;
+const MAX_PER_PAGE: i64 = 100;
+
+#[derive(Deserialize)]
+pub struct ListQuery {
+    q: Option<String>,
+    page: Option<i64>,
+    per_page: Option<i64>,
+}
+
+#[derive(Serialize)]
+pub struct SubscriberRow {
+    id: i64,
+    email: String,
+    /// The picked parts of the page, or None for everything.
+    groups: Option<Vec<String>>,
+    confirmed_at: Option<DateTime<Utc>>,
+    created_at: DateTime<Utc>,
+}
+
+#[derive(sqlx::FromRow)]
+struct StoredRow {
+    id: i64,
+    email: String,
+    group_ids: Option<Vec<String>>,
+    confirmed_at: Option<DateTime<Utc>>,
+    created_at: DateTime<Utc>,
+}
+
+#[derive(Serialize)]
+pub struct SubscriberList {
+    enabled: bool,
+    /// Mail is set up, so confirm links and updates can be sent.
+    mail_ready: bool,
+    /// The status page address is set, so the links in emails work.
+    url_ready: bool,
+    subscribers: Vec<SubscriberRow>,
+    total: i64,
+    confirmed: i64,
+    page: i64,
+    per_page: i64,
+}
+
+pub async fn list(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Query(query): Query<ListQuery>,
+) -> Result<Json<SubscriberList>, ApiError> {
+    user.require("subscribers.view")?;
+    let search = query
+        .q
+        .map(|q| q.trim().chars().take(100).collect::<String>())
+        .filter(|q| !q.is_empty())
+        .map(|q| super::activity::like_pattern(&q));
+    let per_page = query
+        .per_page
+        .unwrap_or(DEFAULT_PER_PAGE)
+        .clamp(1, MAX_PER_PAGE);
+    let page = query.page.unwrap_or(1).max(1);
+    let (total, confirmed): (i64, i64) = sqlx::query_as(
+        "SELECT COUNT(*), COUNT(confirmed_at) FROM subscribers WHERE $1::text IS NULL OR email ILIKE $1",
+    )
+    .bind(&search)
+    .fetch_one(&state.db)
+    .await?;
+    let rows: Vec<StoredRow> = sqlx::query_as(
+        "SELECT id, email, group_ids, confirmed_at, created_at FROM subscribers \
+             WHERE $1::text IS NULL OR email ILIKE $1 ORDER BY id DESC LIMIT $2 OFFSET $3",
+    )
+    .bind(&search)
+    .bind(per_page)
+    .bind((page - 1) * per_page)
+    .fetch_all(&state.db)
+    .await?;
+    let choices = subscribers::choices(&state.db).await?;
+    Ok(Json(SubscriberList {
+        enabled: subscribers::turned_on(&state.db).await,
+        mail_ready: mailer::config().is_some(),
+        url_ready: site_settings::public_url(&state.db).await.is_some(),
+        subscribers: rows
+            .into_iter()
+            .map(|row| SubscriberRow {
+                id: row.id,
+                email: row.email,
+                groups: subscribers::labels(&row.group_ids, &choices),
+                confirmed_at: row.confirmed_at,
+                created_at: row.created_at,
+            })
+            .collect(),
+        total,
+        confirmed,
+        page,
+        per_page,
+    }))
+}
+
+#[derive(Deserialize)]
+pub struct SettingsBody {
+    enabled: bool,
+}
+
+pub async fn save_settings(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Json(body): Json<SettingsBody>,
+) -> Result<StatusCode, ApiError> {
+    user.require("subscribers.edit")?;
+    let before = subscribers::turned_on(&state.db).await;
+    let value = if body.enabled { "true" } else { "" };
+    site_settings::store(&state.db, site_settings::SUBSCRIBE_EMAIL, value).await?;
+    if before != body.enabled {
+        let action = if body.enabled {
+            "turned on updates by email"
+        } else {
+            "turned off updates by email"
+        };
+        activity::record(&state.db, &user, "subscribers", action, None, "", None).await;
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn delete(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    user.require("subscribers.delete")?;
+    let email: Option<String> =
+        sqlx::query_scalar("DELETE FROM subscribers WHERE id = $1 RETURNING email")
+            .bind(id)
+            .fetch_optional(&state.db)
+            .await?;
+    let email = email.ok_or(ApiError::NotFound)?;
+    activity::record(
+        &state.db,
+        &user,
+        "subscribers",
+        "removed subscriber",
+        Some(id.to_string()),
+        &email,
+        Some(json!({ "email": email })),
+    )
+    .await;
+    Ok(StatusCode::NO_CONTENT)
+}

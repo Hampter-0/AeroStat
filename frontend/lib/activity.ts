@@ -24,6 +24,7 @@ export const ACTIVITY_CATEGORIES: { value: string; label: string; anyOf: string[
   { value: 'maintenance', label: 'Maintenance', anyOf: ['maintenance.view'] },
   { value: 'services', label: 'Services', anyOf: ['services.view'] },
   { value: 'groups', label: 'Groups', anyOf: ['services.view'] },
+  { value: 'subscribers', label: 'Subscribers', anyOf: ['subscribers.view'] },
   {
     value: 'settings',
     label: 'Settings',

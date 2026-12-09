@@ -15,6 +15,7 @@ import {
   HelpCircle,
   Home,
   LogOut,
+  Mail,
   Menu,
   Server,
   Settings,
@@ -51,6 +52,9 @@ function buildGroups(user: ManageUser): NavGroup[] {
   }
   if (hasPermission(user, 'services.view')) {
     status.push({ href: '/manage/services', label: 'Services', icon: <Server size={18} /> })
+  }
+  if (hasPermission(user, 'subscribers.view')) {
+    status.push({ href: '/manage/subscribers', label: 'Subscribers', icon: <Mail /> })
   }
 
   const people: NavItem[] = []

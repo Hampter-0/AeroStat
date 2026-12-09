@@ -1,5 +1,11 @@
 import { cache } from 'react'
 
+export interface AnalyticsConfig {
+  provider: string
+  id: string
+  url: string | null
+}
+
 export interface SiteConfig {
   siteName: string
   description: string
@@ -22,6 +28,8 @@ export interface SiteConfig {
   panelHeader: string | null
   panelFooter: string | null
   panelJs: string | null
+  subscribeEmail: boolean
+  analytics: AnalyticsConfig | null
 }
 
 interface PublicSettings {
@@ -46,6 +54,8 @@ interface PublicSettings {
   panel_js?: string | null
   logo_version: number | null
   favicon_version: number | null
+  subscribe_email?: boolean
+  analytics?: AnalyticsConfig | null
 }
 
 export function defaultDescription(siteName: string): string {
@@ -89,6 +99,8 @@ export function envDefaults(): SiteConfig {
     panelHeader: null,
     panelFooter: null,
     panelJs: null,
+    subscribeEmail: false,
+    analytics: null,
   }
 }
 
@@ -166,6 +178,12 @@ export const getSiteConfig = cache(async function (): Promise<SiteConfig> {
   }
   if (settings.panel_js) {
     config.panelJs = settings.panel_js
+  }
+  if (settings.subscribe_email) {
+    config.subscribeEmail = true
+  }
+  if (settings.analytics) {
+    config.analytics = settings.analytics
   }
   if (settings.favicon_version) {
     config.faviconUrl = '/branding/favicon?v=' + settings.favicon_version

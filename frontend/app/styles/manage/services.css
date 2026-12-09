@@ -72,27 +72,22 @@
 }
 
 .group-edit-form {
-    flex: 1;
+    width: 100%;
+    padding: 16px;
     display: grid;
-    gap: 12px;
-    min-width: min(100%, 420px);
+    gap: 14px;
+    border: 1px solid var(--border-soft);
+    border-radius: 10px;
 }
 
-.group-resend {
-    display: grid;
-    gap: 6px;
-    max-width: 260px;
+.group-edit-form .check-row {
+    margin: 0;
 }
 
-.group-resend span {
-    color: var(--text);
-    font-size: 14px;
-    font-weight: 600;
-}
-
-.group-resend small {
-    color: var(--muted);
-    font-size: 13px;
+.group-edit-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
 }
 
 .group-header-actions {
@@ -384,4 +379,21 @@
 .manage-form .code-field {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 13px;
+}
+
+.radio-stack {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.radio-stack legend {
+    margin-bottom: 6px;
+    padding: 0;
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 600;
 }
