@@ -6,6 +6,7 @@ import { useToast } from '@/components/manage/toast/Toasts'
 import CodeEditor, { type CodeEditorHandle } from '@/components/manage/CodeEditor'
 import type { NotificationTemplate } from '@/lib/notifications'
 import EmailFrame from '@/components/manage/EmailFrame'
+import { useUnsavedGuard } from '@/lib/use-unsaved-guard'
 
 type FieldName = 'title' | 'body' | 'emailSubject' | 'emailBody'
 
@@ -191,6 +192,8 @@ export default function TemplateEditor({ template }: { template: NotificationTem
     emailSubject.trim() !== saved.email_subject ||
     emailBody.trim() !== saved.email_body ||
     enabled !== saved.enabled
+
+  useUnsavedGuard(changed)
   let custom =
     saved.title !== template.default_title ||
     saved.body !== template.default_body ||

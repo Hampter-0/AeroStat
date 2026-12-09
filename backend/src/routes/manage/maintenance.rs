@@ -401,6 +401,70 @@ pub async fn delete(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// The timeline must agree with the status the page shows.
+fn check_new_status(new: &str, current: &str) -> Result<(), ApiError> {
+    if new == "cancelled" {
+        return Err(ApiError::BadRequest(
+            "Use Cancel maintenance to cancel it".into(),
+        ));
+    }
+    if current == "cancelled" {
+        return Err(ApiError::BadRequest(
+            "This maintenance is cancelled. Reactivate it first".into(),
+        ));
+    }
+    if new == "scheduled" && current != "scheduled" {
+        return Err(ApiError::BadRequest(
+            "It has already started. Move the start time under Details to plan it later".into(),
+        ));
+    }
+    if new == "in_progress" && current == "completed" {
+        return Err(ApiError::BadRequest(
+            "It is already over. Move the end time under Details to continue it".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// The status follows the schedule, so like Statuspage an update moves the
+/// schedule: "completed" ends it now and "in progress" starts it now. The
+/// maintenance watcher then sends the usual started or completed message.
+async fn move_schedule(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    id: i64,
+    status: &str,
+) -> Result<Option<(DateTime<Utc>, DateTime<Utc>)>, ApiError> {
+    let moved = match status {
+        "completed" => {
+            sqlx::query_as(
+                r#"
+                UPDATE maintenance
+                SET scheduled_end = now(), scheduled_start = LEAST(scheduled_start, now())
+                WHERE id = $1 AND status <> 'cancelled' AND scheduled_end > now()
+                RETURNING scheduled_start, scheduled_end
+                "#,
+            )
+            .bind(id)
+            .fetch_optional(&mut **tx)
+            .await?
+        }
+        "in_progress" => {
+            sqlx::query_as(
+                r#"
+                UPDATE maintenance SET scheduled_start = now()
+                WHERE id = $1 AND status <> 'cancelled' AND scheduled_start > now()
+                RETURNING scheduled_start, scheduled_end
+                "#,
+            )
+            .bind(id)
+            .fetch_optional(&mut **tx)
+            .await?
+        }
+        _ => None,
+    };
+    Ok(moved)
+}
+
 pub async fn add_update(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -412,28 +476,8 @@ pub async fn add_update(
     check_status(&body.status)?;
     let message = clean_message(&body.message)?;
 
-    // The timeline must agree with the status the page shows.
     let current = current_status(&state.db, id).await?;
-    if body.status == "cancelled" {
-        return Err(ApiError::BadRequest(
-            "Use Cancel maintenance to cancel it".into(),
-        ));
-    }
-    if current == "cancelled" {
-        return Err(ApiError::BadRequest(
-            "This maintenance is cancelled. Reactivate it first".into(),
-        ));
-    }
-    if body.status == "scheduled" && current != "scheduled" {
-        return Err(ApiError::BadRequest(
-            "It has already started. Move the start time under Details to plan it later".into(),
-        ));
-    }
-    if body.status == "in_progress" && current == "completed" {
-        return Err(ApiError::BadRequest(
-            "It is already over. Move the end time under Details to continue it".into(),
-        ));
-    }
+    check_new_status(&body.status, &current)?;
 
     let mut tx = state.db.begin().await?;
     let created: StatusUpdate = sqlx::query_as(
@@ -449,37 +493,7 @@ pub async fn add_update(
     .fetch_one(&mut *tx)
     .await?;
 
-    // The status follows the schedule, so like Statuspage an update moves the
-    // schedule: "completed" ends it now and "in progress" starts it now. The
-    // maintenance watcher then sends the usual started or completed message.
-    let moved: Option<(DateTime<Utc>, DateTime<Utc>)> = match body.status.as_str() {
-        "completed" => {
-            sqlx::query_as(
-                r#"
-                UPDATE maintenance
-                SET scheduled_end = now(), scheduled_start = LEAST(scheduled_start, now())
-                WHERE id = $1 AND status <> 'cancelled' AND scheduled_end > now()
-                RETURNING scheduled_start, scheduled_end
-                "#,
-            )
-            .bind(id)
-            .fetch_optional(&mut *tx)
-            .await?
-        }
-        "in_progress" => {
-            sqlx::query_as(
-                r#"
-                UPDATE maintenance SET scheduled_start = now()
-                WHERE id = $1 AND status <> 'cancelled' AND scheduled_start > now()
-                RETURNING scheduled_start, scheduled_end
-                "#,
-            )
-            .bind(id)
-            .fetch_optional(&mut *tx)
-            .await?
-        }
-        _ => None,
-    };
+    let moved = move_schedule(&mut tx, id, &body.status).await?;
     tx.commit().await?;
 
     let mut details = json!({ "update": created });
@@ -510,6 +524,29 @@ pub async fn edit_update(
     let message = clean_message(&body.message)?;
     let before = snapshot(&state, "maintenance_updates", update_id).await;
 
+    // Editing the newest update changes where the maintenance is, like
+    // posting it would have. Older updates are history and only change text.
+    let newest: Option<(i64, String)> = sqlx::query_as(
+        r#"
+        SELECT id, status FROM maintenance_updates
+        WHERE maintenance_id = $1
+        ORDER BY created_at DESC, id DESC
+        LIMIT 1
+        "#,
+    )
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await?;
+    let mut follow = false;
+    if let Some((newest_id, old_status)) = newest {
+        if newest_id == update_id && old_status != body.status {
+            let current = current_status(&state.db, id).await?;
+            check_new_status(&body.status, &current)?;
+            follow = true;
+        }
+    }
+
+    let mut tx = state.db.begin().await?;
     let edited: Option<StatusUpdate> = sqlx::query_as(
         r#"
         UPDATE maintenance_updates SET status = $1, message = $2
@@ -521,10 +558,13 @@ pub async fn edit_update(
     .bind(&message)
     .bind(update_id)
     .bind(id)
-    .fetch_optional(&state.db)
+    .fetch_optional(&mut *tx)
     .await?;
-
     let edited = edited.ok_or(ApiError::NotFound)?;
+    if follow {
+        move_schedule(&mut tx, id, &body.status).await?;
+    }
+    tx.commit().await?;
     let title = find_title(&state.db, id).await?;
     let details = activity::changes(
         before,

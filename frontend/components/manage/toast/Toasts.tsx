@@ -121,6 +121,7 @@ export default function ToastProvider({ children }: { children: ReactNode }) {
 
   const show = useCallback(
     function (message: string, tone?: ToastTone) {
+      window.dispatchEvent(new CustomEvent('aerostat:toast', { detail: tone || 'success' }))
       if (tone === 'error') {
         add(message, 'error', ERROR_SHOW_MS)
         return

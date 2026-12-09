@@ -4,6 +4,19 @@ What changed in each release. The GitHub release for a version shows its section
 
 Add a section per release, newest first, with the version as the heading (`## 1.2.3`). Use `###` headings inside it, for example New, Fixes and Changes.
 
+## 0.35.2
+
+### Fixes
+
+- **Editing the newest maintenance update changes the status too.** Set the latest update in the timeline to **Completed** and the maintenance ends right away, just like when you post a new Completed update. Before, the status stayed on In progress. Editing an older update only changes its text and status in the timeline.
+- **Leave without saving? in message templates.** Change a message template and click the back arrow or another page, and AeroStat asks first.
+- **Leave without saving? also sees fields that change while you type.** Lists like permissions, check types and other fields that update the form on the fly now count as changes too. Change something back and the question goes away again.
+- **The info icon on timeline updates sits at the top right.** On the incident and maintenance pages of the status page, the icon for affected services is now on the same line as the status, without the big gap under it.
+
+### Changes
+
+- **Preview for your profile photo.** After picking a photo under **Profile**, you see it right away with "Not saved yet" under it. Click **Upload** to save it or **Cancel** to keep your current photo.
+
 ## 0.35.1
 
 ### Fixes
