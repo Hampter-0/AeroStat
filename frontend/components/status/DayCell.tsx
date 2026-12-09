@@ -90,14 +90,19 @@ export default function DayCell({
     }
   }
 
+  let slowText = ''
+  if (typeof day.slow_minutes === 'number' && day.slow_minutes > 0) {
+    slowText = 'Degraded for ' + formatMinutes(day.slow_minutes)
+    if (stateClassName === '') {
+      stateClassName = ' degraded'
+      label = 'Degraded performance'
+      kind = 'alert'
+    }
+  }
+
   let showDowntime = false
   if (day.downtime_minutes > 0 && day.status !== 'online') {
     showDowntime = true
-  }
-
-  let slowText = ''
-  if (typeof day.slow_minutes === 'number' && day.slow_minutes > 0) {
-    slowText = 'Slow for ' + formatMinutes(day.slow_minutes)
   }
 
   let uptimeText = ''

@@ -21,6 +21,8 @@ mod content;
 mod email;
 mod groups;
 mod maintenance;
+mod push;
+mod subscribers;
 mod testing;
 
 pub use admin::*;
@@ -30,6 +32,7 @@ use content::*;
 pub use email::*;
 pub use groups::*;
 pub use maintenance::*;
+pub use push::*;
 pub use testing::*;
 
 const USER_AGENT: &str = concat!(
@@ -219,6 +222,7 @@ pub fn permission_for(kind: &str) -> &'static str {
     }
 }
 
+#[derive(Clone)]
 pub struct NotificationSettings {
     pub discord_webhook_url: Option<String>,
     pub slack_webhook_url: Option<String>,
@@ -230,11 +234,17 @@ pub struct NotificationSettings {
     /// Own wording per message, see notification_templates.
     pub templates: Value,
     /// Channels turned off with their switch: "discord", "slack", "webhook"
-    /// and "email".
+    /// and "email", and the push kinds like "telegram".
     pub disabled_channels: Vec<String>,
+    /// Telegram, Teams, ntfy and the others. After `load` only those that are
+    /// on and set up completely.
+    pub push: Vec<PushChannel>,
 }
 
-pub const CHANNELS: [&str; 4] = ["discord", "slack", "webhook", "email"];
+pub const CHANNELS: [&str; 11] = [
+    "discord", "slack", "webhook", "email", "telegram", "teams", "ntfy", "gotify", "pushover",
+    "matrix", "signal",
+];
 
 impl NotificationSettings {
     /// Notification emails are on. Account emails like reset links are
@@ -248,17 +258,41 @@ impl NotificationSettings {
 /// up, so nothing is sent to it.
 pub async fn load(db: &PgPool) -> anyhow::Result<NotificationSettings> {
     let mut settings = load_saved(db).await?;
-    let off = |name: &str| settings.disabled_channels.iter().any(|c| c == name);
-    if off("discord") {
-        settings.discord_webhook_url = None;
-    }
-    if off("slack") {
-        settings.slack_webhook_url = None;
-    }
-    if off("webhook") {
-        settings.webhook_url = None;
-    }
+    settings.drop_off_channels();
     Ok(settings)
+}
+
+impl NotificationSettings {
+    fn off(&self, name: &str) -> bool {
+        self.disabled_channels.iter().any(|c| c == name)
+    }
+
+    /// Forgets channels that are turned off, so nothing is sent to them.
+    fn drop_off_channels(&mut self) {
+        if self.off("discord") {
+            self.discord_webhook_url = None;
+        }
+        if self.off("slack") {
+            self.slack_webhook_url = None;
+        }
+        if self.off("webhook") {
+            self.webhook_url = None;
+        }
+        let disabled = self.disabled_channels.clone();
+        self.push
+            .retain(|channel| channel.ready() && !disabled.iter().any(|c| c == channel.kind));
+    }
+
+    /// Keeps only the channels in `allowed`, for services that send to some
+    /// channels only.
+    fn only_channels(&mut self, allowed: &[String]) {
+        for channel in CHANNELS {
+            if !allowed.iter().any(|c| c == channel) && !self.off(channel) {
+                self.disabled_channels.push(channel.to_string());
+            }
+        }
+        self.drop_off_channels();
+    }
 }
 
 /// The settings as saved, also for channels that are turned off.
@@ -277,6 +311,7 @@ pub async fn load_saved(db: &PgPool) -> anyhow::Result<NotificationSettings> {
         events: row.events,
         templates: row.templates,
         disabled_channels: row.disabled_channels,
+        push: load_push(db).await?,
     })
 }
 
@@ -289,6 +324,59 @@ struct SettingsRow {
     events: Vec<String>,
     templates: Value,
     disabled_channels: Vec<String>,
+}
+
+/// The channels the services of this event send to, together. None when one
+/// of them sends to every channel, or the event has no services.
+async fn allowed_channels(db: &PgPool, event: &Event) -> Option<Vec<String>> {
+    let ids: Vec<String> = match event {
+        Event::ServiceDown { service_id, .. }
+        | Event::ServiceUp { service_id, .. }
+        | Event::CertificateExpiring { service_id, .. } => vec![service_id.clone()],
+        Event::ResponseSlow { services } => services.iter().map(|s| s.id.clone()).collect(),
+        Event::ResponseNormal { services }
+        | Event::IncidentCreated { services, .. }
+        | Event::IncidentUpdated { services, .. }
+        | Event::MaintenanceScheduled { services, .. }
+        | Event::MaintenanceStarted { services, .. }
+        | Event::MaintenanceCompleted { services, .. }
+        | Event::MaintenanceCancelled { services, .. } => services.clone(),
+        Event::GroupDown { group, .. } | Event::GroupUp { group, .. } => {
+            let rows: Vec<(Option<Vec<String>>,)> = sqlx::query_as(
+                "SELECT s.notify_channels FROM services s JOIN groups g ON g.id = s.group_id WHERE g.name = $1",
+            )
+            .bind(group)
+            .fetch_all(db)
+            .await
+            .ok()?;
+            return channel_union(rows);
+        }
+    };
+    if ids.is_empty() {
+        return None;
+    }
+    let rows: Vec<(Option<Vec<String>>,)> =
+        sqlx::query_as("SELECT notify_channels FROM services WHERE id = ANY($1)")
+            .bind(&ids)
+            .fetch_all(db)
+            .await
+            .ok()?;
+    channel_union(rows)
+}
+
+fn channel_union(rows: Vec<(Option<Vec<String>>,)>) -> Option<Vec<String>> {
+    if rows.is_empty() {
+        return None;
+    }
+    let mut all: Vec<String> = Vec::new();
+    for (channels,) in rows {
+        for channel in channels? {
+            if !all.contains(&channel) {
+                all.push(channel);
+            }
+        }
+    }
+    Some(all)
 }
 
 /// Only real Discord webhooks are accepted, so this field can't be used to make
@@ -320,12 +408,20 @@ pub fn notify(db: &PgPool, event: Event) {
             return;
         }
         let image = card_image(&db, &settings, event_card(&db, &event).await).await;
-        if let Err(e) = deliver_discord(&db, &settings, &event, image.clone()).await {
+        let mut team = settings.clone();
+        if let Some(allowed) = allowed_channels(&db, &event).await {
+            team.only_channels(&allowed);
+        }
+        if let Err(e) = deliver_discord(&db, &team, &event, image.clone()).await {
             tracing::warn!("Could not send a Discord notification: {e}");
         }
-        deliver_hooks(&db, &settings, &event, image.clone()).await;
-        if let Err(e) = deliver_email(&db, &settings, &event, image).await {
+        deliver_hooks(&db, &team, &event, image.clone()).await;
+        deliver_push(&db, &team, &event, image.clone()).await;
+        if let Err(e) = deliver_email(&db, &team, &event, image.clone()).await {
             tracing::warn!("Could not send email notifications: {e}");
+        }
+        if let Err(e) = subscribers::deliver(&db, &settings, &event, image).await {
+            tracing::warn!("Could not email subscribers: {e}");
         }
     });
 }

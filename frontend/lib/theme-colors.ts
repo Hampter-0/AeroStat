@@ -32,7 +32,7 @@ export const COLOR_TOKENS: ColorToken[] = [
   { id: 'muted', label: 'Muted text', hint: 'Hints, times and labels', status: null, tone: null, vars: ['--muted'] },
   { id: 'accent', label: 'Accent', hint: 'Buttons, links and the selected item. Emails use the light one', status: null, tone: null, vars: ['--blue'] },
   { id: 'operational', label: 'Operational', hint: 'Services that are up, resolved incidents', status: 'success', tone: 'green', vars: ['--green', '--success', '--success-text'] },
-  { id: 'degraded', label: 'Degraded and slow', hint: 'Slow services and planned maintenance', status: 'warning', tone: 'amber', vars: ['--amber', '--warning', '--warning-text'] },
+  { id: 'degraded', label: 'Degraded', hint: 'Degraded performance and planned maintenance', status: 'warning', tone: 'amber', vars: ['--amber', '--warning', '--warning-text'] },
   { id: 'down', label: 'Down', hint: 'Services that are down', status: 'danger', tone: 'red', vars: ['--red', '--danger-text'] },
   { id: 'maintenance', label: 'Maintenance', hint: 'Maintenance in progress', status: 'info', tone: 'blue', vars: ['--info'] },
   { id: 'minor', label: 'Minor incident', hint: 'Incidents with minor severity', status: null, tone: 'minor', vars: [] },

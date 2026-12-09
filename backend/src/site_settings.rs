@@ -51,6 +51,15 @@ pub const BLOCK_PRIVATE_CHECKS: &str = "block_private_checks";
 /// Proxies whose X-Forwarded-For is believed, one IP address or CIDR range
 /// per line. Empty keeps the TRUSTED_PROXY_HOPS behaviour.
 pub const TRUSTED_PROXIES: &str = "trusted_proxies";
+/// Visitor statistics on the status page: "plausible", "umami", "matomo" or
+/// "google", with the site's ID there and, for your own server, its address.
+pub const ANALYTICS_PROVIDER: &str = "analytics_provider";
+pub const ANALYTICS_ID: &str = "analytics_id";
+pub const ANALYTICS_URL: &str = "analytics_url";
+pub const ANALYTICS_PROVIDERS: [&str; 4] = ["plausible", "umami", "matomo", "google"];
+/// "true" lets visitors subscribe to updates by email. Saved from the
+/// Subscribers page, so it is not in KEYS.
+pub const SUBSCRIBE_EMAIL: &str = "subscribe_email";
 pub const THEMES: [&str; 3] = ["default", "nord", "hampternom"];
 pub const COLOR_TOKENS: [&str; 16] = [
     "background",
@@ -97,7 +106,7 @@ pub const NOTICE_KINDS: [&str; 6] = [
     "maintenance_planned",
 ];
 
-pub const KEYS: [&str; 21] = [
+pub const KEYS: [&str; 24] = [
     SITE_NAME,
     SITE_DESCRIPTION,
     CONTACT_URL,
@@ -119,6 +128,9 @@ pub const KEYS: [&str; 21] = [
     HIDE_POWERED_BY,
     BLOCK_PRIVATE_CHECKS,
     TRUSTED_PROXIES,
+    ANALYTICS_PROVIDER,
+    ANALYTICS_ID,
+    ANALYTICS_URL,
 ];
 
 /// The settings permission needed to change a key, one per tab in the panel.

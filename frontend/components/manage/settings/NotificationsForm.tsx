@@ -6,10 +6,12 @@ import { saveNotifications, sendTestNotification, sendTestSlow, toggleChannel } 
 import { Search } from '@/components/icons'
 import ChannelDialog from '@/components/manage/settings/ChannelDialog'
 import IntegrationCard from '@/components/manage/settings/IntegrationCard'
-import { DiscordIcon, EmailIcon, SlackIcon, WebhookIcon } from '@/components/manage/settings/IntegrationIcons'
+import { DiscordIcon, EmailIcon, PushIcon, SlackIcon, WebhookIcon } from '@/components/manage/settings/IntegrationIcons'
+import PushChannelDialog from '@/components/manage/settings/PushChannelDialog'
 import SecretField from '@/components/manage/settings/SecretField'
 import { useResultToast, useToast } from '@/components/manage/toast/Toasts'
 import { EVENT_GROUPS, type NotificationSettings } from '@/lib/notifications'
+import { PUSH_CHANNELS } from '@/lib/push-channels'
 import { useFormSubmit } from '@/lib/use-form-submit'
 
 const initialState: FormState = { error: null, success: null }
@@ -17,6 +19,7 @@ const initialState: FormState = { error: null, success: null }
 const CATEGORIES = [
   { id: 'all', label: 'All' },
   { id: 'chat', label: 'Chat' },
+  { id: 'push', label: 'Push' },
   { id: 'webhooks', label: 'Webhooks' },
   { id: 'email', label: 'Email' },
 ]
@@ -37,10 +40,17 @@ export default function NotificationsForm({ settings }: { settings: Notification
   const discordRef = useRef<HTMLDialogElement>(null)
   const slackRef = useRef<HTMLDialogElement>(null)
   const webhookRef = useRef<HTMLDialogElement>(null)
+  const pushRefs = useRef<Record<string, HTMLDialogElement | null>>({})
+  const pushViews = settings.push || []
 
   let anyChannel = false
   if (settings.discord_configured || settings.slack_configured || settings.webhook_configured) {
     anyChannel = true
+  }
+  for (const view of pushViews) {
+    if (view.configured) {
+      anyChannel = true
+    }
   }
 
   let addressText = 'Messages have no links yet. Set the status page address under Settings → General.'
@@ -69,6 +79,11 @@ export default function NotificationsForm({ settings }: { settings: Notification
   }
 
   function openDialog(id: string) {
+    const pushDialog = pushRefs.current[id]
+    if (pushDialog) {
+      pushDialog.showModal()
+      return
+    }
     let dialog = discordRef.current
     if (id === 'slack') {
       dialog = slackRef.current
@@ -81,7 +96,7 @@ export default function NotificationsForm({ settings }: { settings: Notification
   }
 
   function closeAll() {
-    for (const dialog of [discordRef.current, slackRef.current, webhookRef.current]) {
+    for (const dialog of [discordRef.current, slackRef.current, webhookRef.current].concat(Object.values(pushRefs.current))) {
       if (dialog && dialog.open) {
         dialog.close()
       }
@@ -118,6 +133,23 @@ export default function NotificationsForm({ settings }: { settings: Notification
       configured: settings.slack_configured === true,
       configureText: 'Configure webhook',
     },
+  ]
+  for (const channel of PUSH_CHANNELS) {
+    const view = pushViews.find(function (item) {
+      return item.kind === channel.kind
+    })
+    cards.push({
+      id: channel.kind,
+      category: channel.category,
+      icon: <PushIcon kind={channel.kind} />,
+      iconClass: 'is-' + channel.kind,
+      name: channel.name,
+      description: channel.description,
+      configured: view !== undefined && view.configured,
+      configureText: 'Configure',
+    })
+  }
+  cards.push(
     {
       id: 'webhook',
       category: 'webhooks',
@@ -128,7 +160,7 @@ export default function NotificationsForm({ settings }: { settings: Notification
       configured: settings.webhook_configured === true,
       configureText: 'Configure webhook',
     },
-  ]
+  )
 
   const needle = query.trim().toLowerCase()
   function matches(name: string, description: string, cardCategory: string): boolean {
@@ -306,12 +338,28 @@ export default function NotificationsForm({ settings }: { settings: Notification
 
       {anyChannel && (
         <form action={testAction} className="notification-test">
-          <span>Check that messages arrive on Discord, Slack and your webhook.</span>
+          <span>Check that messages arrive on every channel that is on.</span>
           <button type="submit" className="button-secondary" disabled={testing}>
             {testText}
           </button>
         </form>
       )}
+
+      {PUSH_CHANNELS.map(function (channel) {
+        function keep(node: HTMLDialogElement | null) {
+          pushRefs.current[channel.kind] = node
+        }
+        function close() {
+          const dialog = pushRefs.current[channel.kind]
+          if (dialog && dialog.open) {
+            dialog.close()
+          }
+        }
+        const view = pushViews.find(function (item) {
+          return item.kind === channel.kind
+        })
+        return <PushChannelDialog dialogRef={keep} channel={channel} view={view} onClose={close} key={channel.kind} />
+      })}
 
       <form action={slowAction} className="notification-test">
         <span>See how a slow response warning looks on your channels and by email to you.</span>

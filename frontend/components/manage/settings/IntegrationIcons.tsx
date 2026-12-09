@@ -35,3 +35,65 @@ export function EmailIcon() {
     </svg>
   )
 }
+
+export function PushIcon({ kind }: { kind: string }) {
+  if (kind === 'telegram') {
+    return (
+      <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="11" fill="#26A5E4" />
+        <path d="M5.4 11.6 17 7.1c.6-.2 1 .1.9.9l-2 9.3c-.1.6-.6.8-1.1.5l-3-2.2-1.5 1.4c-.2.2-.3.3-.6.3l.2-3.1 5.6-5.1c.3-.2-.1-.3-.4-.1l-6.9 4.4-3-.9c-.6-.2-.6-.6.2-.9z" fill="#fff" />
+      </svg>
+    )
+  }
+  if (kind === 'teams') {
+    return (
+      <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="18" cy="6.5" r="2.5" fill="#7B83EB" />
+        <rect x="14" y="10" width="8.5" height="8" rx="2.5" fill="#7B83EB" />
+        <rect x="2" y="5" width="13" height="14" rx="2" fill="#5059C9" />
+        <path d="M5.5 8.5h6M8.5 8.5v7.5" stroke="#fff" strokeWidth="2" strokeLinecap="round" />
+      </svg>
+    )
+  }
+  if (kind === 'matrix') {
+    return (
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M5 3H3v18h2M19 3h2v18h-2" />
+        <path d="M7.5 15.5v-7M7.5 10.5c0-1.2.9-2 2-2s2 .8 2 2v5M11.5 10.5c0-1.2.9-2 2-2s2 .8 2 2v5" />
+      </svg>
+    )
+  }
+  if (kind === 'signal') {
+    return (
+      <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 2.5a9.5 9.5 0 0 0-8.2 14.3L2.7 21.3l4.5-1.1A9.5 9.5 0 1 0 12 2.5z" fill="#3A76F0" />
+        <circle cx="8" cy="12" r="1.2" fill="#fff" />
+        <circle cx="12" cy="12" r="1.2" fill="#fff" />
+        <circle cx="16" cy="12" r="1.2" fill="#fff" />
+      </svg>
+    )
+  }
+  if (kind === 'ntfy') {
+    return (
+      <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="2" y="3" width="20" height="16" rx="3" fill="#338574" />
+        <path d="M6 8.5 9 11l-3 2.5M11 14h6" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M6 19v2.5L9.5 19z" fill="#338574" />
+      </svg>
+    )
+  }
+  if (kind === 'gotify') {
+    return (
+      <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6z" fill="#71CAEE" />
+        <path d="M10 19a2 2 0 0 0 4 0z" fill="#71CAEE" />
+      </svg>
+    )
+  }
+  return (
+    <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="11" fill="#249DF1" />
+      <path d="M10 6.5h3.2a3.3 3.3 0 0 1 0 6.6H11.4L10.3 18H8.2z" fill="#fff" />
+    </svg>
+  )
+}

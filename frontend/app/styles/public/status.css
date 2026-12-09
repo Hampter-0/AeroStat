@@ -295,7 +295,7 @@ a.notice:hover {
 }
 
 .live-check.slow {
-    color: #eab308;
+    color: var(--amber);
 }
 
 .live-service-title {
@@ -339,7 +339,7 @@ a.notice:hover {
 }
 
 .live-uptime.slow {
-    color: #eab308;
+    color: var(--amber);
 }
 
 .sr-only {
@@ -379,6 +379,10 @@ a.notice:hover {
 
 .bar.maintenance {
     background: var(--info);
+}
+
+.bar.degraded {
+    background: var(--amber);
 }
 
 a.bar {
@@ -455,6 +459,10 @@ a.bar {
     color: var(--info);
 }
 
+.degraded .tooltip-check {
+    color: var(--amber);
+}
+
 .no-data .tooltip-check {
     color: var(--muted);
 }
@@ -483,7 +491,7 @@ a.bar {
 .tooltip-slow {
     display: block;
     margin-bottom: 4px;
-    color: #eab308;
+    color: var(--amber);
     font-size: 11px;
 }
 

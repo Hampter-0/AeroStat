@@ -123,6 +123,39 @@ fn validate(key: &str, value: &str) -> Result<String, ApiError> {
                 ));
             }
         }
+        site_settings::ANALYTICS_PROVIDER => {
+            if !site_settings::ANALYTICS_PROVIDERS.contains(&value) {
+                return Err(ApiError::BadRequest(format!(
+                    "Unknown analytics provider: {value}"
+                )));
+            }
+            return Ok(value.to_string());
+        }
+        site_settings::ANALYTICS_ID => {
+            let ok = value.len() <= 100
+                && value
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'));
+            if !ok {
+                return Err(ApiError::BadRequest(
+                    "The analytics ID can have letters, numbers, dots, - and _".into(),
+                ));
+            }
+            return Ok(value.to_string());
+        }
+        site_settings::ANALYTICS_URL => {
+            let ok = value.len() <= 300
+                && !value.contains(['"', '\'', '<', '>', ' '])
+                && reqwest::Url::parse(value)
+                    .map(|url| url.scheme() == "https" && url.host_str().is_some())
+                    .unwrap_or(false);
+            if !ok {
+                return Err(ApiError::BadRequest(
+                    "The analytics address must be a full https:// URL".into(),
+                ));
+            }
+            return Ok(value.to_string());
+        }
         TRUSTED_PROXIES => {
             let mut entries: Vec<String> = Vec::new();
             for entry in value

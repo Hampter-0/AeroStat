@@ -37,7 +37,7 @@ export async function getSessionToken(): Promise<string | null> {
   return cookie.value
 }
 
-async function visitorHeaders(): Promise<Record<string, string>> {
+export async function visitorHeaders(): Promise<Record<string, string>> {
   const result: Record<string, string> = {}
   try {
     const store = await headers()

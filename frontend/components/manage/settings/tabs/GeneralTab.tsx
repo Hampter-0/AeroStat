@@ -1,3 +1,4 @@
+import AnalyticsForm from '@/components/manage/settings/AnalyticsForm'
 import SettingsForm from '@/components/manage/settings/SettingsForm'
 import TrustedProxiesForm from '@/components/manage/settings/TrustedProxiesForm'
 import { defaultDescription, type SiteConfig } from '@/lib/branding'
@@ -93,6 +94,10 @@ export default function GeneralTab({
             </small>
           </label>
         </SettingsForm>
+      </section>
+      <section className="manage-panel">
+        <h2>Visitor statistics</h2>
+        <AnalyticsForm key={value(settings, 'analytics_provider') + '|' + value(settings, 'analytics_id') + '|' + value(settings, 'analytics_url')} provider={value(settings, 'analytics_provider')} id={value(settings, 'analytics_id')} url={value(settings, 'analytics_url')} />
       </section>
       <section className="manage-panel">
         <h2>Reverse proxy</h2>

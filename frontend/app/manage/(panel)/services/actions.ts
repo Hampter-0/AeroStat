@@ -89,6 +89,10 @@ function serviceBody(formData: FormData) {
   if (authType === '') {
     authType = 'none'
   }
+  let notifyChannels: string[] | null = null
+  if (text(formData, 'notify_mode') === 'some') {
+    notifyChannels = formData.getAll('notify_channels').map(String)
+  }
   return {
     name: text(formData, 'name'),
     check_type: checkType,
@@ -120,6 +124,8 @@ function serviceBody(formData: FormData) {
     http_proxy: text(formData, 'http_proxy'),
     client_cert: text(formData, 'client_cert'),
     client_key: text(formData, 'client_key'),
+    notify_channels: notifyChannels,
+    resend_minutes: optionalNumber(formData, 'resend_minutes'),
   }
 }
 

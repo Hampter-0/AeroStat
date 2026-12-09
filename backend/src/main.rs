@@ -1,4 +1,5 @@
 mod activity;
+mod api_keys;
 mod auth;
 mod backups;
 mod cli;
@@ -21,6 +22,7 @@ mod security_mail;
 mod services;
 mod site_settings;
 mod state;
+mod subscribers;
 mod system_info;
 mod two_factor;
 

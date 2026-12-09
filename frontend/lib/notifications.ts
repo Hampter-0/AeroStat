@@ -1,3 +1,5 @@
+import type { PushView } from '@/lib/push-channels'
+
 export interface NotificationSettings {
   discord_configured: boolean
   discord_hint: string | null
@@ -11,7 +13,22 @@ export interface NotificationSettings {
   available_events: string[]
   disabled_channels?: string[]
   email_configured?: boolean
+  push?: PushView[]
 }
+
+export const CHANNEL_OPTIONS = [
+  { id: 'email', label: 'Email' },
+  { id: 'discord', label: 'Discord' },
+  { id: 'slack', label: 'Slack' },
+  { id: 'teams', label: 'Microsoft Teams' },
+  { id: 'telegram', label: 'Telegram' },
+  { id: 'matrix', label: 'Matrix' },
+  { id: 'signal', label: 'Signal' },
+  { id: 'ntfy', label: 'ntfy' },
+  { id: 'gotify', label: 'Gotify' },
+  { id: 'pushover', label: 'Pushover' },
+  { id: 'webhook', label: 'Webhook' },
+]
 
 export interface TemplateVar {
   name: string

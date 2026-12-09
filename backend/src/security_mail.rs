@@ -234,6 +234,7 @@ async fn send(
         html,
         text,
         site_name: site,
+        unsubscribe: None,
     })
     .await
 }

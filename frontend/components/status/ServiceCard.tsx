@@ -45,8 +45,8 @@ export default function ServiceCard({
   } else if (typeof service.slow_ms === 'number') {
     checkClassName = 'live-check slow'
     labelClassName = 'slow'
-    statusText = 'Slow'
-    kind = 'gauge'
+    statusText = 'Degraded performance'
+    kind = 'alert'
   }
 
   let responseText = ''

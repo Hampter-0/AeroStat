@@ -31,6 +31,8 @@ pub struct NotificationView {
     disabled_channels: Vec<String>,
     /// A mail server is set up and mail isn't turned off.
     email_configured: bool,
+    /// Telegram, Teams, ntfy, Gotify, Pushover, Matrix and Signal.
+    push: Vec<PushView>,
 }
 
 #[derive(Deserialize)]
@@ -95,6 +97,7 @@ pub async fn get(
         available_events: EVENT_KINDS.to_vec(),
         disabled_channels: settings.disabled_channels,
         email_configured: crate::mailer::config().is_some(),
+        push: push_views(&settings.push),
     }))
 }
 
@@ -262,7 +265,7 @@ pub async fn test(
         .map_err(|e| ApiError::BadRequest(format!("{e:#}")))?;
     if sent.is_empty() {
         return Err(ApiError::BadRequest(
-            "Save a Discord, Slack or webhook URL first".into(),
+            "Set up a channel and turn it on first".into(),
         ));
     }
     Ok(Json(TestSent { sent }))
@@ -310,4 +313,177 @@ pub async fn set_channel(
     )
     .await;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Serialize)]
+pub struct PushView {
+    kind: &'static str,
+    /// Every required field has a value.
+    configured: bool,
+    /// The plain fields, like a chat ID or a server address.
+    values: serde_json::Map<String, serde_json::Value>,
+    /// Which tokens are saved. Never the tokens themselves.
+    secrets_set: Vec<&'static str>,
+}
+
+pub(super) fn push_views(channels: &[notifications::PushChannel]) -> Vec<PushView> {
+    notifications::PUSH_KINDS
+        .iter()
+        .map(|kind| {
+            let saved = channels.iter().find(|channel| channel.kind == *kind);
+            let specs = notifications::fields(kind);
+            let mut values = serde_json::Map::new();
+            let mut secrets_set = Vec::new();
+            if let Some(channel) = saved {
+                for spec in specs {
+                    match channel.get(spec.id) {
+                        Some(_) if spec.secret => secrets_set.push(spec.id),
+                        Some(value) => {
+                            values.insert(spec.id.to_string(), json!(value));
+                        }
+                        None => {}
+                    }
+                }
+            }
+            PushView {
+                kind,
+                configured: saved.is_some_and(|channel| channel.ready()),
+                values,
+                secrets_set,
+            }
+        })
+        .collect()
+}
+
+#[derive(Deserialize)]
+pub struct PushBody {
+    /// Plain fields are saved as sent, empty removes them. A token that is
+    /// missing or empty keeps the saved one.
+    values: std::collections::HashMap<String, String>,
+}
+
+fn push_kind(kind: &str) -> Result<&'static str, ApiError> {
+    notifications::push_kind(kind).ok_or(ApiError::NotFound)
+}
+
+/// Saves Telegram, Teams, ntfy or another push channel.
+pub async fn save_push(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    axum::extract::Path(kind): axum::extract::Path<String>,
+    Json(body): Json<PushBody>,
+) -> Result<StatusCode, ApiError> {
+    user.require("settings.notifications")?;
+    let kind = push_kind(&kind)?;
+    let saved = notifications::load_push(&state.db)
+        .await?
+        .into_iter()
+        .find(|channel| channel.kind == kind);
+    let mut settings = serde_json::Map::new();
+    let mut secrets = saved
+        .as_ref()
+        .map(|channel| channel.secrets.clone())
+        .unwrap_or_default();
+    let mut changed = Vec::new();
+    for spec in notifications::fields(kind) {
+        let value = body
+            .values
+            .get(spec.id)
+            .map(|value| value.trim().to_string())
+            .unwrap_or_default();
+        if spec.secret && value.is_empty() {
+            if spec.required && !secrets.contains_key(spec.id) {
+                return Err(ApiError::BadRequest(format!("Fill in {}", spec.label)));
+            }
+            continue;
+        }
+        if value.is_empty() {
+            if spec.required {
+                return Err(ApiError::BadRequest(format!("Fill in {}", spec.label)));
+            }
+            continue;
+        }
+        notifications::validate(kind, spec, &value).map_err(ApiError::BadRequest)?;
+        if spec.secret {
+            secrets.insert(spec.id.to_string(), json!(value));
+            changed.push(spec.id);
+        } else {
+            let before = saved.as_ref().and_then(|channel| channel.get(spec.id));
+            if before != Some(value.as_str()) {
+                changed.push(spec.id);
+            }
+            settings.insert(spec.id.to_string(), json!(value));
+        }
+    }
+    let sealed = notifications::seal_secrets(&secrets).map_err(|_| {
+        ApiError::BadRequest("The token could not be saved. Check SECRET_KEY".into())
+    })?;
+    sqlx::query(
+        r#"
+        INSERT INTO notification_channels (kind, settings, secrets) VALUES ($1, $2, $3)
+        ON CONFLICT (kind) DO UPDATE SET settings = $2, secrets = $3, updated_at = now()
+        "#,
+    )
+    .bind(kind)
+    .bind(serde_json::Value::Object(settings))
+    .bind(sealed)
+    .execute(&state.db)
+    .await?;
+    activity::record(
+        &state.db,
+        &user,
+        PERMISSION,
+        "changed",
+        None,
+        "notifications",
+        Some(json!({ "channel": kind, "fields": changed })),
+    )
+    .await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Removes a push channel and its tokens.
+pub async fn remove_push(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    axum::extract::Path(kind): axum::extract::Path<String>,
+) -> Result<StatusCode, ApiError> {
+    user.require("settings.notifications")?;
+    let kind = push_kind(&kind)?;
+    sqlx::query("DELETE FROM notification_channels WHERE kind = $1")
+        .bind(kind)
+        .execute(&state.db)
+        .await?;
+    sqlx::query(
+        "UPDATE notification_settings SET disabled_channels = array_remove(disabled_channels, $1)",
+    )
+    .bind(kind)
+    .execute(&state.db)
+    .await?;
+    activity::record(
+        &state.db,
+        &user,
+        PERMISSION,
+        "changed",
+        None,
+        "notifications",
+        Some(json!({ "channel": kind, "channel_action": "removed" })),
+    )
+    .await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Sends a sample message to one push channel, also when it is turned off,
+/// so a wrong token shows up before the first outage.
+pub async fn test_push(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    axum::extract::Path(kind): axum::extract::Path<String>,
+) -> Result<Json<TestSent>, ApiError> {
+    user.require("settings.notifications")?;
+    let kind = push_kind(&kind)?;
+    let sent = notifications::send_push_test(&state.db, kind)
+        .await
+        .map_err(|e| ApiError::BadRequest(format!("{e:#}")))?;
+    Ok(Json(TestSent { sent: vec![sent] }))
 }

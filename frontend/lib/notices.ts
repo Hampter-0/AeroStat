@@ -1,6 +1,6 @@
 export const NOTICE_KINDS = [
   { id: 'down', label: 'Service disruption', hint: 'When services are down' },
-  { id: 'slow', label: 'Slow responses', hint: 'When services answer slower than their limit' },
+  { id: 'slow', label: 'Degraded performance', hint: 'When services answer slower than their limit' },
   { id: 'stale', label: 'Late checks', hint: 'When checks stopped running, so the status may be out of date' },
   { id: 'incidents', label: 'Ongoing incidents', hint: 'Incidents that are not resolved yet' },
   { id: 'maintenance_now', label: 'Maintenance in progress', hint: 'Maintenance that is running now' },

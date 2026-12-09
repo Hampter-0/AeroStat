@@ -36,6 +36,7 @@ pub(super) async fn deliver_email(
         &content,
         settings,
         &crate::email_layout::brand(db).await,
+        &Footer::PanelUser,
     );
     let subject = content
         .email
@@ -49,6 +50,7 @@ pub(super) async fn deliver_email(
             html: html.clone(),
             text: text.clone(),
             site_name: site.clone(),
+            unsubscribe: None,
         };
         send_logged_email(db, event.kind(), &content.title, email).await;
     }
@@ -64,6 +66,7 @@ pub async fn send_logged_email(db: &PgPool, kind: &str, title: &str, email: mail
         "html": email.html,
         "text": email.text,
         "site_name": email.site_name,
+        "unsubscribe": email.unsubscribe,
     });
     let to = email.to.clone();
     let result = mailer::send(email).await;
@@ -95,6 +98,7 @@ pub async fn test_email(db: &PgPool, to: String) -> anyhow::Result<mailer::Email
         &content,
         &settings,
         &crate::email_layout::brand(db).await,
+        &Footer::PanelUser,
     );
     Ok(mailer::Email {
         to,
@@ -102,7 +106,17 @@ pub async fn test_email(db: &PgPool, to: String) -> anyhow::Result<mailer::Email
         html,
         text,
         site_name: site,
+        unsubscribe: None,
     })
+}
+
+/// Why someone gets the email, at the bottom.
+pub(super) enum Footer {
+    /// A panel user who turned on this event, with a link to their profile.
+    PanelUser,
+    /// A visitor who subscribed on the status page, with their own link to
+    /// unsubscribe.
+    Subscriber { unsubscribe: String },
 }
 
 /// A plain HTML email that also reads well in clients that block images.
@@ -111,6 +125,7 @@ pub(super) fn email_body(
     content: &Content,
     settings: &NotificationSettings,
     brand: &crate::email_layout::Brand,
+    footer: &Footer,
 ) -> (String, String) {
     let title = escape(&content.title);
     let description = escape(&content.description).replace('\n', "<br>");
@@ -153,13 +168,35 @@ pub(super) fn email_body(
         button = brand.button(url, "View on the status page");
     }
 
-    let mut manage = String::new();
-    if let Some(url) = link(settings, "/manage/profile") {
-        manage = format!(
-            r#" <a href="{}" style="color:#64748b">Change your notifications</a>"#,
-            escape(&url)
-        );
-    }
+    let site_html = escape(site);
+    let (why_html, why_text) = match footer {
+        Footer::PanelUser => {
+            let html = format!(
+                "You get this email because you turned on email notifications on {site_html}."
+            );
+            let text =
+                format!("You get this email because you turned on email notifications on {site}.");
+            match link(settings, "/manage/profile") {
+                Some(url) => (
+                    format!(
+                        r#"{html} <a href="{}" style="color:#64748b">Change your notifications</a>"#,
+                        escape(&url)
+                    ),
+                    format!("{text}\nChange your notifications: {url}"),
+                ),
+                None => (html, text),
+            }
+        }
+        Footer::Subscriber { unsubscribe } => (
+            format!(
+                r#"You get this email because you subscribed to updates from {site_html}. <a href="{}" style="color:#64748b">Unsubscribe</a>"#,
+                escape(unsubscribe)
+            ),
+            format!(
+                "You get this email because you subscribed to updates from {site}.\nUnsubscribe: {unsubscribe}"
+            ),
+        ),
+    };
 
     let intro = match &content.email.html {
         Some(own) => brand.content(own),
@@ -171,8 +208,7 @@ pub(super) fn email_body(
     let html = brand.page(&format!(
         r#"{image_row}{intro}
 {fields_html}{button}
-<p class="sub" style="margin:16px 0 0;font-size:12px;line-height:1.5;color:#64748b">You get this email because you turned on email notifications on {site_html}.{manage}</p>"#,
-        site_html = escape(site),
+<p class="sub" style="margin:16px 0 0;font-size:12px;line-height:1.5;color:#64748b">{why_html}</p>"#
     ));
 
     let mut text = match &content.email.text {
@@ -188,11 +224,6 @@ pub(super) fn email_body(
     if let Some(url) = &content.url {
         text.push_str(&format!("\nView on the status page: {url}\n"));
     }
-    text.push_str(&format!(
-        "\n--\nYou get this email because you turned on email notifications on {site}."
-    ));
-    if let Some(url) = link(settings, "/manage/profile") {
-        text.push_str(&format!("\nChange your notifications: {url}"));
-    }
+    text.push_str(&format!("\n--\n{why_text}"));
     (html, text)
 }

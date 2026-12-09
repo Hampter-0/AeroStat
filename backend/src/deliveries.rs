@@ -4,7 +4,7 @@
 use serde_json::Value;
 use sqlx::PgPool;
 
-pub const CHANNELS: [&str; 4] = ["discord", "slack", "webhook", "email"];
+pub use crate::notifications::CHANNELS;
 pub const KEEP_DAYS: i32 = 30;
 
 pub struct Delivery<'a> {

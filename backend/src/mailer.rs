@@ -8,7 +8,8 @@ use std::fmt;
 use std::sync::{OnceLock, RwLock};
 use std::time::Duration;
 
-use lettre::message::{header::ContentType, Attachment, Mailbox, MultiPart, SinglePart};
+use lettre::message::header::{ContentType, HeaderName, HeaderValue};
+use lettre::message::{Attachment, Mailbox, MultiPart, SinglePart};
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::{Address, AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 
@@ -348,6 +349,10 @@ pub struct Email {
     pub text: String,
     /// Used as sender name when SMTP_FROM_NAME is not set.
     pub site_name: String,
+    /// An unsubscribe address for mail to subscribers. Mail apps then show
+    /// their own Unsubscribe button, which posts to it (RFC 8058).
+    #[serde(default)]
+    pub unsubscribe: Option<String>,
 }
 
 /// Sends one email. Errors carry the mail server's answer, so the test button
@@ -381,11 +386,22 @@ pub async fn send(email: Email) -> anyhow::Result<()> {
         }
         None => MultiPart::alternative().singlepart(text).singlepart(html),
     };
-    let message = Message::builder()
+    let mut message = Message::builder()
         .from(Mailbox::new(Some(from_name), config.from_address.clone()))
         .to(to)
-        .subject(email.subject)
-        .multipart(body)?;
+        .subject(email.subject);
+    if let Some(url) = &email.unsubscribe {
+        message = message
+            .raw_header(HeaderValue::new(
+                HeaderName::new_from_ascii_str("List-Unsubscribe"),
+                format!("<{url}>"),
+            ))
+            .raw_header(HeaderValue::new(
+                HeaderName::new_from_ascii_str("List-Unsubscribe-Post"),
+                "List-Unsubscribe=One-Click".to_string(),
+            ));
+    }
+    let message = message.multipart(body)?;
 
     let builder = match config.encryption {
         Encryption::Tls => AsyncSmtpTransport::<Tokio1Executor>::relay(&config.host)?,

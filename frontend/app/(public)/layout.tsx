@@ -1,5 +1,6 @@
 import Script from 'next/script'
 import type { ReactNode } from 'react'
+import Analytics from '@/components/layout/Analytics'
 import SiteHeader from '@/components/layout/SiteHeader'
 import PoweredBy from '@/components/layout/PoweredBy'
 import TimezonePicker from '@/components/layout/TimezonePicker'
@@ -22,7 +23,7 @@ export default async function PublicLayout({ children }: { children: ReactNode }
   return (
     <>
       {config.customCss && <style id="custom-css" dangerouslySetInnerHTML={{ __html: config.customCss }} />}
-      <SiteHeader siteName={config.siteName} contactUrl={config.contactUrl} companyUrl={config.companyUrl} />
+      <SiteHeader siteName={config.siteName} contactUrl={config.contactUrl} companyUrl={config.companyUrl} subscribe={config.subscribeEmail} />
       {config.customHeader && <div id="custom-header" dangerouslySetInnerHTML={{ __html: config.customHeader }} />}
       <main>{children}</main>
       <footer className="public-footer">
@@ -30,6 +31,7 @@ export default async function PublicLayout({ children }: { children: ReactNode }
         <TimezonePicker label={label} siteTimezone={display.siteTimezone} choice={display.choice} zones={zones} />
         {!config.hidePoweredBy && <PoweredBy />}
       </footer>
+      {config.analytics && <Analytics config={config.analytics} />}
       {config.customJs && (
         <Script id="custom-js" strategy="afterInteractive">
           {config.customJs}

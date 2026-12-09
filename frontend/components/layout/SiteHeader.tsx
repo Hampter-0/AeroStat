@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Menu, X } from '@/components/icons'
 import Logo from './Logo'
 import ThemeSwitcher from './ThemeSwitcher'
+import SubscribeButton from '@/components/status/SubscribeButton'
 
 const links = [
   { href: '/', label: 'Status' },
@@ -13,7 +14,17 @@ const links = [
   { href: '/maintenance', label: 'Maintenance' },
 ]
 
-export default function SiteHeader({ siteName, contactUrl, companyUrl }: { siteName: string; contactUrl: string | null; companyUrl: string | null }) {
+export default function SiteHeader({
+  siteName,
+  contactUrl,
+  companyUrl,
+  subscribe,
+}: {
+  siteName: string
+  contactUrl: string | null
+  companyUrl: string | null
+  subscribe: boolean
+}) {
   const pathname = usePathname()
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -129,6 +140,7 @@ export default function SiteHeader({ siteName, contactUrl, companyUrl }: { siteN
             )}
           </div>
           <ThemeSwitcher />
+          {subscribe && <SubscribeButton />}
         </div>
       </div>
     </header>

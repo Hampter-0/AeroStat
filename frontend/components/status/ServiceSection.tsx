@@ -26,6 +26,7 @@ export default function ServiceSection({
   const [open, setOpen] = useState(defaultOpen)
 
   let allOnline = true
+  let downCount = 0
   let inMaintenance = false
   let anySlow = false
   for (const service of services) {
@@ -37,6 +38,7 @@ export default function ServiceSection({
         inMaintenance = true
       } else {
         allOnline = false
+        downCount = downCount + 1
       }
     }
   }
@@ -47,9 +49,9 @@ export default function ServiceSection({
   let statusKind: GlyphKind = 'check'
   if (anySlow) {
     statusClassName = 'live-section-status slow'
-    statusText = 'Slow'
+    statusText = 'Degraded performance'
     dotClassName = 'live-check slow'
-    statusKind = 'gauge'
+    statusKind = 'alert'
   }
   if (inMaintenance) {
     statusClassName = 'live-section-status maintenance'
@@ -59,7 +61,10 @@ export default function ServiceSection({
   }
   if (!allOnline) {
     statusClassName = 'live-section-status down'
-    statusText = 'Degraded'
+    statusText = 'Partial outage'
+    if (downCount === services.length) {
+      statusText = 'Outage'
+    }
     dotClassName = 'live-check down'
     statusKind = 'x'
   }

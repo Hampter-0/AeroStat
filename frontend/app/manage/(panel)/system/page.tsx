@@ -4,8 +4,10 @@ import { redirect } from 'next/navigation'
 import type { ReactNode } from 'react'
 import { AlertTriangle, Check, Clock, Cpu, Database, ExternalLink, Layers, MemoryChip, Package, Terminal } from '@/components/icons'
 import BackupsPanel from '@/components/manage/system/BackupsPanel'
+import ApiKeysPanel from '@/components/manage/system/ApiKeysPanel'
 import DeliveriesPanel from '@/components/manage/system/DeliveriesPanel'
 import UpdateCheck from '@/components/manage/system/UpdateCheck'
+import type { ApiKey } from '@/lib/api-keys'
 import type { BackupsView } from '@/lib/backups'
 import { DELIVERY_DEFAULT_PER_PAGE, DELIVERY_PER_PAGE_OPTIONS, deliveriesApiPath, type DeliveryList, type DeliveryQuery } from '@/lib/deliveries'
 import { getSiteConfig } from '@/lib/branding'
@@ -25,6 +27,7 @@ const TABS = [
   { id: 'health', label: 'Health' },
   { id: 'backups', label: 'Backups' },
   { id: 'deliveries', label: 'Deliveries' },
+  { id: 'api-keys', label: 'API keys' },
 ]
 
 const CHECK_STALE_MS = 30 * 60000
@@ -75,6 +78,9 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
     if (option.id === 'deliveries' && !can(user, 'system.deliveries')) {
       continue
     }
+    if (option.id === 'api-keys' && !can(user, 'system.api_keys')) {
+      continue
+    }
     tabs.push(option)
   }
   let activeTab = 'overview'
@@ -107,6 +113,10 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
   let deliveries: DeliveryList | null = null
   if (activeTab === 'deliveries') {
     deliveries = await manageFetch<DeliveryList>(deliveriesApiPath(deliveryQuery))
+  }
+  let apiKeys: ApiKey[] | null = null
+  if (activeTab === 'api-keys') {
+    apiKeys = await manageFetch<ApiKey[]>('/api-keys')
   }
   const system = await manageFetch<SystemInfo>('/system')
   const version = await getVersionInfo()
@@ -358,6 +368,8 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
           canRetry={can(user, 'system.deliveries_retry')}
         />
       )}
+
+      {activeTab === 'api-keys' && apiKeys && <ApiKeysPanel keys={apiKeys} timezone={timezone} now={now} />}
 
     </div>
   )

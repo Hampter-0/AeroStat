@@ -296,7 +296,7 @@ export default function TemplateEditor({ template }: { template: NotificationTem
 
       {!template.account && (
         <section className="manage-panel">
-          <h2>Discord, Slack and webhook</h2>
+          <h2>Chat, push and webhook</h2>
           <p className="panel-intro">The title and text of the message in your channels. Leave a field empty to keep the built-in wording.</p>
           <div className="templates-grid">
             <div className="manage-form templates-fields">
