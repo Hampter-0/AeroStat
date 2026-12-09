@@ -17,6 +17,7 @@ mod services;
 mod session;
 mod sessions;
 mod settings;
+pub mod setup;
 mod system;
 mod templates;
 mod two_factor;
@@ -32,6 +33,8 @@ pub use users::{create_admin_from_cli, reset_password_from_cli};
 
 pub fn router() -> Router<AppState> {
     Router::new()
+        .route("/setup", get(setup::status).post(setup::create_owner))
+        .route("/setup/check", post(setup::check))
         .route("/login", post(session::login))
         .route("/login/options", get(passkeys::login_options))
         .route("/login/two-factor", post(two_factor::verify_login))

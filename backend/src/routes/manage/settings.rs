@@ -14,7 +14,7 @@ use crate::routes::settings::{asset_versions, BRAND_ASSETS};
 use crate::site_settings::{
     self, BACKUP_BEFORE_UPDATE, BACKUP_KEEP, BACKUP_SCHEDULE, COMPANY_NAME, COMPANY_URL,
     CONTACT_URL, DOWN_AFTER_CHECKS, METRICS_RETENTION_DAYS, PRIMARY_COLOR, PUBLIC_URL,
-    SITE_DESCRIPTION, SITE_NAME, SLOW_CHECKS, SLOW_WINDOW, TIMEZONE,
+    SITE_DESCRIPTION, SITE_NAME, SLOW_CHECKS, SLOW_WINDOW, TIMEZONE, TRUSTED_PROXIES,
 };
 use crate::state::AppState;
 
@@ -122,6 +122,29 @@ fn validate(key: &str, value: &str) -> Result<String, ApiError> {
                     "Company website must be a full URL like https://example.com".into(),
                 ));
             }
+        }
+        TRUSTED_PROXIES => {
+            let mut entries: Vec<String> = Vec::new();
+            for entry in value
+                .split(|c: char| c == ',' || c.is_whitespace())
+                .map(str::trim)
+                .filter(|entry| !entry.is_empty())
+            {
+                if !site_settings::valid_proxy(entry) {
+                    return Err(ApiError::BadRequest(format!(
+                        "{entry} is not an IP address or range like 10.0.0.0/8"
+                    )));
+                }
+                if !entries.iter().any(|known| known == entry) {
+                    entries.push(entry.to_string());
+                }
+            }
+            if entries.len() > 200 {
+                return Err(ApiError::BadRequest(
+                    "Add at most 200 trusted proxies".into(),
+                ));
+            }
+            return Ok(entries.join("\n"));
         }
         PUBLIC_URL => {
             let ok = reqwest::Url::parse(value)
@@ -320,6 +343,11 @@ pub async fn update(
         }
         user.require(site_settings::permission_for(&key))?;
         // Reset links and passkeys use this address, so only admins may move it.
+        if key == TRUSTED_PROXIES && !user.is_admin {
+            return Err(ApiError::BadRequest(
+                "Only an admin can change the trusted proxies, because sign-in limits use the visitor's IP address".into(),
+            ));
+        }
         if key == PUBLIC_URL && !user.is_admin {
             return Err(ApiError::BadRequest(
                 "Only an admin can change the status page address, because sign-in links and passkeys use it".into(),

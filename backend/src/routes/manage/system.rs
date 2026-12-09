@@ -49,6 +49,8 @@ pub struct Health {
     database_ms: Option<f64>,
     redis_ms: Option<f64>,
     last_check_at: Option<DateTime<Utc>>,
+    /// The database password is still change_me from an old .env.example.
+    default_db_password: bool,
 }
 
 #[derive(Serialize)]
@@ -65,6 +67,13 @@ pub struct SystemInfo {
     counts: Counts,
     health: Health,
     history: Vec<HistoryEntry>,
+}
+
+fn default_db_password() -> bool {
+    crate::secrets::var("DATABASE_URL")
+        .and_then(|url| reqwest::Url::parse(&url).ok())
+        .and_then(|url| url.password().map(|password| password == "change_me"))
+        .unwrap_or(false)
 }
 
 /// Reads one "key:value" line from Redis INFO output.
@@ -209,6 +218,7 @@ pub async fn get(
             database_ms,
             redis_ms,
             last_check_at,
+            default_db_password: default_db_password(),
         },
         history,
     }))

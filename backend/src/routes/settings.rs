@@ -105,6 +105,18 @@ pub async fn get(State(state): State<AppState>) -> Result<Json<PublicSettings>, 
     }))
 }
 
+#[derive(Serialize)]
+pub struct TrustedProxies {
+    proxies: Vec<String>,
+}
+
+/// For the frontend server, which works out the visitor's IP address.
+pub async fn trusted_proxies(State(state): State<AppState>) -> Json<TrustedProxies> {
+    Json(TrustedProxies {
+        proxies: site_settings::trusted_proxies(&state.db).await,
+    })
+}
+
 pub async fn brand_asset(
     State(state): State<AppState>,
     Path(name): Path<String>,

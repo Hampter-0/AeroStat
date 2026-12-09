@@ -1,9 +1,21 @@
 import SettingsForm from '@/components/manage/settings/SettingsForm'
+import TrustedProxiesForm from '@/components/manage/settings/TrustedProxiesForm'
 import { defaultDescription, type SiteConfig } from '@/lib/branding'
 import { value, type ManageSettings } from '@/lib/settings'
 
-export default function GeneralTab({ settings, defaults, isAdmin }: { settings: ManageSettings; defaults: SiteConfig; isAdmin: boolean }) {
+export default function GeneralTab({
+  settings,
+  defaults,
+  isAdmin,
+  seenIp,
+}: {
+  settings: ManageSettings
+  defaults: SiteConfig
+  isAdmin: boolean
+  seenIp: string | null
+}) {
   return (
+    <>
       <section className="manage-panel">
         <h2>General</h2>
         <SettingsForm>
@@ -82,5 +94,10 @@ export default function GeneralTab({ settings, defaults, isAdmin }: { settings: 
           </label>
         </SettingsForm>
       </section>
+      <section className="manage-panel">
+        <h2>Reverse proxy</h2>
+        <TrustedProxiesForm saved={value(settings, 'trusted_proxies')} seenIp={seenIp} isAdmin={isAdmin} />
+      </section>
+    </>
   )
 }

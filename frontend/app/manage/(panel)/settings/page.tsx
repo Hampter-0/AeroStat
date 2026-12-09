@@ -1,4 +1,6 @@
 import Link from 'next/link'
+import { headers } from 'next/headers'
+import { clientIp } from '@/lib/client-ip'
 import { redirect } from 'next/navigation'
 import NotificationsForm from '@/components/manage/settings/NotificationsForm'
 import TemplateList from '@/components/manage/settings/TemplateList'
@@ -93,6 +95,12 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     }
   }
 
+  let seenIp: string | null = null
+  if (activeTab === 'general') {
+    const store = await headers()
+    seenIp = await clientIp(store.get('x-forwarded-for'), store.get('x-aerostat-peer'))
+  }
+
   let dockerHosts: DockerHostsResponse | null = null
   if (activeTab === 'docker') {
     try {
@@ -157,7 +165,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         })}
       </nav>
 
-      {activeTab === 'general' && <GeneralTab settings={settings} defaults={defaults} isAdmin={user.is_admin} />}
+      {activeTab === 'general' && <GeneralTab settings={settings} defaults={defaults} isAdmin={user.is_admin} seenIp={seenIp} />}
 
       {activeTab === 'appearance' && <AppearanceTab settings={settings} defaults={defaults} logoPreview={logoPreview} faviconPreview={faviconPreview} codeThemes={codeThemes} />}
 

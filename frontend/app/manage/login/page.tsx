@@ -17,6 +17,16 @@ export default async function LoginPage() {
   if (user) {
     redirect('/manage')
   }
+  let setupNeeded = false
+  try {
+    const setup = await manageFetch<{ needed: boolean }>('/setup')
+    setupNeeded = setup.needed
+  } catch {
+    setupNeeded = false
+  }
+  if (setupNeeded) {
+    redirect('/manage/setup')
+  }
 
   let options: LoginOptions = { passkeys: false, password_reset: false }
   try {

@@ -116,14 +116,13 @@ curl -O https://raw.githubusercontent.com/Hampter-0/AeroStat/main/deploy/docker-
 curl -o .env https://raw.githubusercontent.com/Hampter-0/AeroStat/main/deploy/.env.example
 ```
 
-Fill in `.env` (the keys and the database password, see the [installation guide](https://aerostatus.nl/docs/guide/installation)), then start it and create your admin account:
+Start it. The database password and keys are made on the first start:
 
 ```bash
 docker compose up -d
-docker compose exec -it backend aerostat create-admin --username admin
 ```
 
-The status page is on `http://your-server:3000` and the panel on `http://your-server:3000/manage`.
+Open `http://your-server:3000/manage` and follow the setup. It asks for a one-time code from the logs (`docker compose logs backend`), so nobody else can claim your install. HTTPS takes two lines in `.env`, see [reverse proxy and HTTPS](https://aerostatus.nl/docs/guide/reverse-proxy).
 
 ## Documentation
 

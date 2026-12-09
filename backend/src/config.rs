@@ -27,7 +27,9 @@ impl Settings {
             .unwrap_or_else(|| "0.0.0.0".into());
         let port = env::var("PORT").unwrap_or_else(|_| "3004".into()).parse()?;
 
-        let database_url = env::var("DATABASE_URL")?;
+        let database_url = crate::secrets::var("DATABASE_URL").ok_or_else(|| {
+            anyhow::anyhow!("Set DATABASE_URL, or start the init container that makes it")
+        })?;
         let redis_url = env::var("REDIS_URL").unwrap_or_else(|_| "redis://localhost:6379".into());
 
         let metrics_retention_days = env::var("METRICS_RETENTION_DAYS")
@@ -75,11 +77,7 @@ impl Settings {
 
 /// 64 hex characters, made with `openssl rand -hex 32`.
 fn secret_key() -> anyhow::Result<Option<[u8; 32]>> {
-    let Some(text) = env::var("SECRET_KEY")
-        .ok()
-        .map(|v| v.trim().to_string())
-        .filter(|v| !v.is_empty())
-    else {
+    let Some(text) = crate::secrets::var("SECRET_KEY") else {
         return Ok(None);
     };
     let message = "SECRET_KEY must be 64 hex characters, make one with: openssl rand -hex 32";

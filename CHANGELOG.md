@@ -4,6 +4,23 @@ What changed in each release. The GitHub release for a version shows its section
 
 Add a section per release, newest first, with the version as the heading (`## 1.2.3`). Use `###` headings inside it, for example New, Fixes and Changes.
 
+## 0.36.0
+
+### New
+
+- **Setup in the browser.** A new install opens a setup at `/manage`: your account, the name, address, timezone, logo and theme of the status page, then email with a test email, alerts in Discord or Slack and a first service. The last three can be skipped. No more `create-admin` on the command line, though it still works.
+- **A one-time setup code.** AeroStat prints a code in its logs on start while no account exists, and the setup asks for it. So nobody else can claim a fresh install that is already online. It changes on every start until the first account exists.
+- **No secrets to make by hand.** A small `init` service in the compose file makes a random database password, `SECRET_KEY` and `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` on the first start, in a `secrets` volume. Values in `.env` still win, so existing installs keep theirs.
+- **Trusted proxies in the panel.** Under **Settings → General → Reverse proxy**, list the proxies whose `X-Forwarded-For` AeroStat believes, as IP addresses or ranges. **Add Cloudflare ranges** fills in Cloudflare's addresses, and the card shows your IP as AeroStat sees it. An empty list works like before.
+- **HTTPS with Caddy from the compose file.** Set `AEROSTAT_DOMAIN`, add `caddy` to `COMPOSE_PROFILES` and Caddy gets and renews a free certificate.
+- **Cloudflare Tunnel from the compose file.** Put the token in `CLOUDFLARE_TUNNEL_TOKEN` and add `tunnel` to `COMPOSE_PROFILES`. No open ports needed.
+- **Health warning for the example database password.** **System → Health** warns when the database still uses `change_me` from an older `.env.example`. The docs explain how to change it.
+
+### Changes
+
+- **Shorter install.** Download two files, run `docker compose up -d`, open the page and paste the code. The installation guide shrank to match.
+- **New `.env.example`.** `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`, `DB_PASSWORD` and `DATABASE_URL` are no longer required. Get the newest `docker-compose.yml` when you update, so the `init` service and the `secrets` volume are there.
+
 ## 0.35.2
 
 ### Fixes

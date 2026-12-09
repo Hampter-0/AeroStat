@@ -1,0 +1,15 @@
+# Builds the images from this checkout instead of pulling them from Docker
+# Hub, to try a change before it is released. From this folder:
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+services:
+  init:
+    image: aerostat-backend:local
+    build: ../backend
+
+  backend:
+    image: aerostat-backend:local
+    build: ../backend
+
+  frontend:
+    image: aerostat-frontend:local
+    build: ../frontend

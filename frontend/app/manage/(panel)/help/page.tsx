@@ -37,6 +37,12 @@ const CADDY = `status.example.com {
     reverse_proxy 127.0.0.1:3000
 }`
 
+const BUILT_IN_CADDY = `AEROSTAT_DOMAIN=status.example.com
+COMPOSE_PROFILES=postgres,caddy`
+
+const TUNNEL = `CLOUDFLARE_TUNNEL_TOKEN=your-token
+COMPOSE_PROFILES=postgres,tunnel`
+
 const CLOUDFLARE_NGINX = `real_ip_header CF-Connecting-IP;
 set_real_ip_from 173.245.48.0/20;
 set_real_ip_from 103.21.244.0/22;
@@ -232,18 +238,17 @@ export default async function HelpPage() {
           <p>Send a test email under Settings → Email. Each user picks their notifications on their profile.</p>
         </Guide>
         <Guide title="Two-factor with an authenticator app (SECRET_KEY)">
-          <p>The app needs a key that encrypts its secrets. Make one and add it to .env as SECRET_KEY:</p>
-          <Code>openssl rand -hex 32</Code>
           <p>
-            Keep it with your backups. If it changes, everyone has to set up their app again. Check that the container gets it
-            (it should print 65):
+            AeroStat makes this key on the first start and keeps it in the secrets volume, with the database password. Keep a
+            copy with your backups. If it changes, everyone has to set up their app again. Show it:
           </p>
-          <Code>docker compose exec backend printenv SECRET_KEY | wc -c</Code>
+          <Code>docker compose run --rm --entrypoint cat init /secrets/aerostat.env</Code>
+          <p>To pick your own, set SECRET_KEY in .env. Make one with openssl rand -hex 32.</p>
         </Guide>
         <Guide title="Passkeys and password reset">
           <p>
             Both need the status page address under <strong>Settings → General</strong>, for example
-            https://status.example.com. Passkeys only work on that address; change it later and everyone has to add their
+            https://status.example.com. Passkeys only work on that address. Change it later and everyone has to add their
             passkeys again.
           </p>
         </Guide>
@@ -252,6 +257,18 @@ export default async function HelpPage() {
           <Code>{NGINX}</Code>
           <p>Caddy does everything by default:</p>
           <Code>{CADDY}</Code>
+          <p>
+            No proxy yet? AeroStat can run Caddy for you. Set these in .env, open ports 80 and 443 and run docker compose up
+            -d:
+          </p>
+          <Code>{BUILT_IN_CADDY}</Code>
+        </Guide>
+        <Guide title="Cloudflare Tunnel">
+          <p>
+            No open ports at all. In Cloudflare go to Zero Trust → Networks → Tunnels, create a tunnel with a public hostname
+            and the service http://frontend:3000, and copy the token. Then set these in .env and run docker compose up -d:
+          </p>
+          <Code>{TUNNEL}</Code>
         </Guide>
         <Guide title="Cloudflare in front of nginx">
           <p>
@@ -260,7 +277,10 @@ export default async function HelpPage() {
             above or under Profile → Sessions.
           </p>
           <Code>{CLOUDFLARE_NGINX}</Code>
-          <p>Cloudflare’s free plan accepts uploads up to 100 MB.</p>
+          <p>
+            Or skip that and list your proxies under <strong>Settings → General → Reverse proxy</strong>. Add Cloudflare
+            ranges fills in Cloudflare’s addresses. Cloudflare’s free plan accepts uploads up to 100 MB.
+          </p>
         </Guide>
         <Guide title="Updating">
           <p>Next to docker-compose.yml. A backup is made automatically before the new version changes the database.</p>

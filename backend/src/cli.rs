@@ -19,6 +19,12 @@ pub enum Commands {
         #[arg(long)]
         username: String,
     },
+    /// Make the database password and keys once, for the init container
+    InitSecrets {
+        /// Where to write them (default /secrets, or SECRETS_DIR)
+        #[arg(long)]
+        dir: Option<std::path::PathBuf>,
+    },
 }
 
 pub fn print_version() {
