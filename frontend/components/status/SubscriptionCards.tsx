@@ -29,9 +29,9 @@ export function ConfirmCard({ token }: { token: string }) {
         <span className="subscription-icon done">
           <Check size={22} />
         </span>
-        <h1>You are subscribed</h1>
+        <h1>Updates are on</h1>
         <p>
-          {state.email} gets an email when we post about {chosenText(state.groups)}. Every email has a link to unsubscribe.
+          {state.email} gets an email when we post about {chosenText(state.groups)}. Every update email has a link to stop them.
         </p>
         <Link href="/" className="button-primary">
           Back to the status page
@@ -45,7 +45,7 @@ export function ConfirmCard({ token }: { token: string }) {
       <span className="subscription-icon">
         <Mail />
       </span>
-      <h1>Confirm your subscription</h1>
+      <h1>Confirm your email</h1>
       <p>Click the button to start getting updates about outages and maintenance by email.</p>
       {state.error && (
         <p className="form-error" role="alert">
@@ -55,7 +55,7 @@ export function ConfirmCard({ token }: { token: string }) {
       <form action={action}>
         <input type="hidden" name="token" value={token} />
         <button type="submit" className="button-primary" disabled={pending}>
-          Confirm subscription
+          Confirm my email
         </button>
       </form>
     </section>
@@ -71,8 +71,8 @@ export function UnsubscribeCard({ token, email }: { token: string; email: string
         <span className="subscription-icon done">
           <Check size={22} />
         </span>
-        <h1>You are unsubscribed</h1>
-        <p>{email} gets no more updates from us. You can subscribe again on the status page at any time.</p>
+        <h1>Updates are off</h1>
+        <p>{email} gets no more updates from us. You can sign up again on the status page at any time.</p>
         <Link href="/" className="button-primary">
           Back to the status page
         </Link>
@@ -85,7 +85,7 @@ export function UnsubscribeCard({ token, email }: { token: string; email: string
       <span className="subscription-icon">
         <Mail />
       </span>
-      <h1>Unsubscribe from updates?</h1>
+      <h1>Stop email updates?</h1>
       <p>{email} will no longer get emails about outages and maintenance.</p>
       {state.error && (
         <p className="form-error" role="alert">
@@ -95,7 +95,7 @@ export function UnsubscribeCard({ token, email }: { token: string; email: string
       <form action={action}>
         <input type="hidden" name="token" value={token} />
         <button type="submit" className="button-primary" disabled={pending}>
-          Unsubscribe
+          Stop updates
         </button>
       </form>
     </section>

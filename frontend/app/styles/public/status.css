@@ -401,7 +401,7 @@ a.bar {
 .bar-tooltip {
     position: absolute;
     z-index: 20;
-    left: clamp(32px, var(--bar-center), calc(100% - 32px));
+    left: clamp(87px, var(--bar-center), calc(100% - 87px));
     bottom: calc(100% + 9px);
     width: 174px;
     padding: 12px;
@@ -603,7 +603,7 @@ a.bar {
     }
 
     .bar-tooltip {
-        left: clamp(52px, var(--bar-center-mobile), calc(100% - 52px));
+        left: clamp(87px, var(--bar-center-mobile), calc(100% - 87px));
     }
 }
 

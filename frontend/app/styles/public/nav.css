@@ -15,6 +15,7 @@
 }
 
 .status-nav-brand {
+    min-width: 0;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -26,6 +27,17 @@
     font-weight: 500;
     letter-spacing: -.03em;
     text-decoration: none;
+}
+
+.status-nav-brand span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.status-nav-brand svg,
+.status-nav-brand img {
+    flex-shrink: 0;
 }
 
 .status-nav-brand svg,
@@ -69,6 +81,8 @@
 }
 
 .status-nav-actions {
+    margin-left: 16px;
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -164,6 +178,24 @@
     justify-content: center;
 }
 
+.status-nav-inner.compact .status-nav-right {
+    display: none;
+}
+
+.status-nav-inner.compact .mobile-menu {
+    display: block;
+}
+
+@media (max-width: 560px) {
+    .status-nav-right {
+        display: none;
+    }
+
+    .mobile-menu {
+        display: block;
+    }
+}
+
 @media (max-width: 560px) {
     .status-nav-inner {
         width: calc(100% - 28px);
@@ -178,13 +210,5 @@
     .status-nav-brand img {
         width: 24px;
         height: 24px;
-    }
-
-    .status-nav-right {
-        display: none;
-    }
-
-    .mobile-menu {
-        display: block;
     }
 }

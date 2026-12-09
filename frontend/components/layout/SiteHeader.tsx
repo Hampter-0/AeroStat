@@ -28,6 +28,38 @@ export default function SiteHeader({
   const pathname = usePathname()
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
+  const innerRef = useRef<HTMLDivElement>(null)
+  const actionsRef = useRef<HTMLDivElement>(null)
+  const fullWidth = useRef(0)
+  const [compact, setCompact] = useState(false)
+
+  useEffect(
+    function () {
+      const inner = innerRef.current
+      const actions = actionsRef.current
+      if (!inner || !actions) {
+        return
+      }
+      function measure() {
+        if (!inner || !actions) {
+          return
+        }
+        const name = inner.querySelector('.status-nav-brand span')
+        const brand = inner.querySelector('.status-nav-brand')
+        if (!compact && name && brand) {
+          const brandWidth = brand.getBoundingClientRect().width - name.clientWidth + name.scrollWidth
+          fullWidth.current = brandWidth + actions.getBoundingClientRect().width + 16
+        }
+        setCompact(inner.clientWidth < fullWidth.current)
+      }
+      const observer = new ResizeObserver(measure)
+      observer.observe(inner)
+      return function () {
+        observer.disconnect()
+      }
+    },
+    [compact]
+  )
 
   useEffect(
     function () {
@@ -100,11 +132,16 @@ export default function SiteHeader({
     )
   }
 
+  let innerClass = 'status-nav-inner'
+  if (compact) {
+    innerClass = 'status-nav-inner compact'
+  }
+
   return (
     <header className="status-nav">
-      <div className="status-nav-inner">
+      <div className={innerClass} ref={innerRef}>
         {brand}
-        <div className="status-nav-actions">
+        <div className="status-nav-actions" ref={actionsRef}>
           <nav className="status-nav-right" aria-label="Status navigation">
             {links.map(function (link) {
               return (
