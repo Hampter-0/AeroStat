@@ -19,6 +19,16 @@
     gap: 16px;
 }
 
+.avatar-preview-wrap {
+    flex-basis: 72px;
+    width: 72px;
+}
+
+.avatar-preview-wrap .avatar {
+    width: 72px;
+    height: 72px;
+}
+
 .user-row-names {
     min-width: 0;
     display: grid;

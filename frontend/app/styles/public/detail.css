@@ -108,6 +108,7 @@
 }
 
 .update-card {
+    position: relative;
     padding: 17px 18px;
     border: 1px solid var(--border);
     border-radius: 12px;
@@ -130,8 +131,12 @@
     font-size: 10px;
 }
 
+.update-card>div:has(.update-services) {
+    padding-right: 30px;
+}
+
 .update-card p {
-    margin: 12px 0 0;
+    margin: 8px 0 0;
     color: var(--text-soft);
     font-size: 10px;
     line-height: 1.6;
@@ -197,6 +202,11 @@
         padding: 14px;
     }
 
+    .update-services {
+        top: 9px;
+        right: 9px;
+    }
+
     .update-card > div {
         flex-direction: column;
         gap: 2px;
@@ -204,9 +214,9 @@
 }
 
 .update-services {
-    position: relative;
-    margin-left: auto;
-    align-self: center;
+    position: absolute;
+    top: 12px;
+    right: 12px;
 }
 
 .update-services-button {
