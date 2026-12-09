@@ -5,11 +5,13 @@ import type { FormState } from '@/app/manage/actions'
 import { createService, updateService } from '@/app/manage/(panel)/services/actions'
 import { useResultToast } from '@/components/manage/toast/Toasts'
 import DockerTarget from '@/components/manage/services/DockerTarget'
+import PasswordInput from '@/components/manage/PasswordInput'
 import type { DockerHostsResponse } from '@/lib/docker'
 import {
   checkTypeGroups,
   checkTypeInfo,
   DNS_RECORD_TYPES,
+  HTTP_METHODS,
   INTERVAL_UNITS,
   splitInterval,
   type ManageGroup,
@@ -59,6 +61,23 @@ export default function ServiceForm({
   let dnsExpected = ''
   let certDays = '14'
   let slowAbove = ''
+  let method = 'GET'
+  let requestHeaders = ''
+  let requestBody = ''
+  let startAuth = 'none'
+  let authUsername = ''
+  let hasSecret = false
+  let ignoreTls = false
+  let maxRedirects = '10'
+  let timeout = '10'
+  let downAfter = ''
+  let retryInterval = ''
+  let upsideDown = false
+  let jsonPath = ''
+  let jsonExpected = ''
+  let proxy = ''
+  let clientCert = ''
+  let hasClientKey = false
   if (service) {
     name = service.name
     url = service.url
@@ -88,9 +107,72 @@ export default function ServiceForm({
     if (service.cert_warn_days) {
       certDays = String(service.cert_warn_days)
     }
+    method = service.http_method
+    if (service.http_headers) {
+      requestHeaders = service.http_headers
+    }
+    if (service.http_body) {
+      requestBody = service.http_body
+    }
+    startAuth = service.auth_type
+    if (service.auth_username) {
+      authUsername = service.auth_username
+    }
+    hasSecret = service.has_auth_secret
+    ignoreTls = service.ignore_tls
+    maxRedirects = String(service.max_redirects)
+    timeout = String(service.timeout_seconds)
+    if (service.down_after_checks !== null) {
+      downAfter = String(service.down_after_checks)
+    }
+    if (service.retry_interval_seconds !== null) {
+      retryInterval = String(service.retry_interval_seconds)
+    }
+    upsideDown = service.upside_down
+    if (service.json_path) {
+      jsonPath = service.json_path
+    }
+    if (service.json_expected) {
+      jsonExpected = service.json_expected
+    }
+    if (service.http_proxy) {
+      proxy = service.http_proxy
+    }
+    if (service.client_cert) {
+      clientCert = service.client_cert
+    }
+    hasClientKey = service.has_client_key
   }
 
   const [checkType, setCheckType] = useState(startType)
+  const [authType, setAuthType] = useState(startAuth)
+
+  function changeAuth(event: React.ChangeEvent<HTMLSelectElement>) {
+    setAuthType(event.target.value)
+  }
+
+  let requestOpen = false
+  if (method !== 'GET' || requestHeaders !== '' || requestBody !== '' || startAuth !== 'none' || ignoreTls || maxRedirects !== '10' || proxy !== '' || clientCert !== '') {
+    requestOpen = true
+  }
+  let keyPlaceholder = '-----BEGIN PRIVATE KEY-----'
+  if (hasClientKey) {
+    keyPlaceholder = 'Saved, leave empty to keep it'
+  }
+  let downOpen = false
+  if (timeout !== '10' || downAfter !== '' || retryInterval !== '' || upsideDown) {
+    downOpen = true
+  }
+
+  let secretLabel = 'Password'
+  let secretPlaceholder = 'The password'
+  if (authType === 'bearer') {
+    secretLabel = 'Token'
+    secretPlaceholder = 'The token, without “Bearer”'
+  }
+  if (hasSecret && startAuth === authType) {
+    secretPlaceholder = 'Saved, leave empty to keep it'
+  }
 
   function changeType(event: React.ChangeEvent<HTMLSelectElement>) {
     setCheckType(event.target.value)
@@ -111,6 +193,14 @@ export default function ServiceForm({
   if (checkType === 'http') {
     targetType = 'url'
   }
+  const isPush = checkType === 'push'
+  const sendsRequest = checkType === 'http' || checkType === 'websocket'
+  let intervalLabel = 'Check every'
+  let intervalHint = 'Between 30 seconds and 24 hours.'
+  if (isPush) {
+    intervalLabel = 'Expect a heartbeat every'
+    intervalHint = 'Down when none arrives within this time, plus a tenth for slack (at least 10 seconds).'
+  }
   let targetValue = url
   let dockerHostId: number | null = null
   if (service && service.check_type === 'docker') {
@@ -127,7 +217,7 @@ export default function ServiceForm({
 
   const intervalField = (
     <label>
-      <span>Check every</span>
+      <span>{intervalLabel}</span>
       <div className="interval-field">
         <input
           name="interval_amount"
@@ -148,7 +238,7 @@ export default function ServiceForm({
           })}
         </select>
       </div>
-      <small className="field-hint">Between 30 seconds and 24 hours.</small>
+      <small className="field-hint">{intervalHint}</small>
     </label>
   )
 
@@ -217,7 +307,12 @@ export default function ServiceForm({
           container={targetValue}
         />
       )}
-      {checkType !== 'docker' && (
+      {isPush && (
+        <p className="field-hint">
+          {typeInfo.hint} The push URL shows on this service&apos;s page after you save it.
+        </p>
+      )}
+      {checkType !== 'docker' && !isPush && (
         <label>
           <span>{typeInfo.target}</span>
           <input
@@ -272,6 +367,18 @@ export default function ServiceForm({
               <small className="field-hint">For example, down when the page says “Error”.</small>
             </label>
           </div>
+          <div className="form-row">
+            <label>
+              <span>JSON value (optional)</span>
+              <input name="json_path" defaultValue={jsonPath} maxLength={200} spellCheck={false} placeholder="e.g. data.status" className="code-field" />
+              <small className="field-hint">A path in a JSON answer, like status or checks[0].state.</small>
+            </label>
+            <label>
+              <span>Must be</span>
+              <input name="json_expected" defaultValue={jsonExpected} maxLength={500} spellCheck={false} placeholder="e.g. ok" />
+              <small className="field-hint">Empty means the value only has to be there. Compare true, 3 or null as written.</small>
+            </label>
+          </div>
         </>
       )}
       {checkType === 'dns' && (
@@ -284,6 +391,168 @@ export default function ServiceForm({
           {intervalField}
         </div>
       )}
+      {sendsRequest && (
+        <details className="form-more" open={requestOpen}>
+          <summary>Request</summary>
+          <div className="form-more-body">
+            {checkType === 'http' && (
+              <div className="form-row">
+                <label>
+                  <span>Method</span>
+                  <select name="http_method" defaultValue={method}>
+                    {HTTP_METHODS.map(function (item) {
+                      return (
+                        <option value={item} key={item}>
+                          {item}
+                        </option>
+                      )
+                    })}
+                  </select>
+                </label>
+                <label>
+                  <span>Follow redirects</span>
+                  <input name="max_redirects" type="number" min={0} max={20} step={1} defaultValue={maxRedirects} required />
+                  <small className="field-hint">At most this many. With 0 the redirect itself is the answer.</small>
+                </label>
+              </div>
+            )}
+            <label>
+              <span>Headers (optional)</span>
+              <textarea
+                name="http_headers"
+                defaultValue={requestHeaders}
+                rows={3}
+                maxLength={8000}
+                spellCheck={false}
+                placeholder={'Accept: application/json\nX-Api-Key: …'}
+                className="code-input"
+              />
+              <small className="field-hint">One per line, as Name: value.</small>
+            </label>
+            {checkType === 'http' && (
+              <label>
+                <span>Body (optional)</span>
+                <textarea
+                  name="http_body"
+                  defaultValue={requestBody}
+                  rows={3}
+                  maxLength={65536}
+                  spellCheck={false}
+                  placeholder={'{"ping": true}'}
+                  className="code-input"
+                />
+                <small className="field-hint">For POST, PUT and PATCH. JSON is sent as JSON unless a Content-Type header says otherwise.</small>
+              </label>
+            )}
+            <div className="form-row">
+              <label>
+                <span>Sign-in</span>
+                <select name="auth_type" value={authType} onChange={changeAuth}>
+                  <option value="none">None</option>
+                  <option value="basic">Basic (username and password)</option>
+                  <option value="bearer">Bearer token</option>
+                </select>
+              </label>
+              {authType === 'basic' && (
+                <label>
+                  <span>Username</span>
+                  <input name="auth_username" defaultValue={authUsername} maxLength={200} autoComplete="off" required />
+                </label>
+              )}
+            </div>
+            {authType !== 'none' && (
+              <label>
+                <span>{secretLabel}</span>
+                <PasswordInput name="auth_secret" autoComplete="new-password" placeholder={secretPlaceholder} optional />
+                <small className="field-hint">Stored encrypted. It is never shown again.</small>
+              </label>
+            )}
+            <label className="check-row hint-row">
+              <input type="checkbox" name="ignore_tls" defaultChecked={ignoreTls} />
+              <span>
+                <strong>Ignore certificate errors</strong>
+                <small>For self-signed certificates. The check still fails when nothing answers.</small>
+              </span>
+            </label>
+            <label>
+              <span>Proxy (optional)</span>
+              <input name="http_proxy" defaultValue={proxy} maxLength={500} spellCheck={false} autoComplete="off" placeholder="http://proxy.local:3128 or socks5://proxy.local:1080" />
+              <small className="field-hint">The check goes through this proxy. A username and password can go in the address.</small>
+            </label>
+            <label>
+              <span>Client certificate (optional)</span>
+              <textarea
+                name="client_cert"
+                defaultValue={clientCert}
+                rows={3}
+                maxLength={20000}
+                spellCheck={false}
+                placeholder="-----BEGIN CERTIFICATE-----"
+                className="code-input"
+              />
+              <small className="field-hint">For servers that ask for one (mTLS). In PEM, the chain may follow the certificate.</small>
+            </label>
+            <label>
+              <span>Private key of the certificate</span>
+              <textarea
+                name="client_key"
+                rows={3}
+                maxLength={20000}
+                spellCheck={false}
+                autoComplete="off"
+                placeholder={keyPlaceholder}
+                className="code-input"
+              />
+              <small className="field-hint">Stored encrypted. It is never shown again. Emptying the certificate removes the key too.</small>
+            </label>
+          </div>
+        </details>
+      )}
+      <details className="form-more" open={downOpen}>
+        <summary>When it counts as down</summary>
+        <div className="form-more-body">
+          {isPush && <input type="hidden" name="timeout_seconds" value={timeout} />}
+          <div className="form-row">
+            {!isPush && (
+              <label>
+                <span>Timeout</span>
+                <div className="interval-field">
+                  <input name="timeout_seconds" type="number" min={1} max={60} step={1} defaultValue={timeout} required aria-label="Timeout in seconds" />
+                  <span className="interval-suffix">seconds</span>
+                </div>
+                <small className="field-hint">A check that takes longer fails. Between 1 and 60.</small>
+              </label>
+            )}
+            <label>
+              <span>Down after</span>
+              <div className="interval-field">
+                <input name="down_after_checks" type="number" min={1} max={10} step={1} defaultValue={downAfter} placeholder="Default" aria-label="Failed checks in a row" />
+                <span className="interval-suffix">failed checks</span>
+              </div>
+              <small className="field-hint">In a row. Empty uses Settings → Monitoring.</small>
+            </label>
+          </div>
+          {!isPush && (
+            <label>
+              <span>Retry every</span>
+              <div className="interval-field">
+                <input name="retry_interval_seconds" type="number" min={20} max={86400} step={1} defaultValue={retryInterval} placeholder="Same as Check every" aria-label="Retry interval in seconds" />
+                <span className="interval-suffix">seconds</span>
+              </div>
+              <small className="field-hint">After a failed check, check again this soon until it counts as down. So you hear sooner, without checking often all the time.</small>
+            </label>
+          )}
+          {!isPush && (
+            <label className="check-row hint-row">
+              <input type="checkbox" name="upside_down" defaultChecked={upsideDown} />
+              <span>
+                <strong>Upside down</strong>
+                <small>Down when it answers, up when it doesn&apos;t. For a port or page that must stay closed.</small>
+              </span>
+            </label>
+          )}
+        </div>
+      </details>
       <label>
         <span>Slow above (ms)</span>
         <input name="slow_above_ms" type="number" min={10} max={60000} step={1} defaultValue={slowAbove} placeholder="Off" />

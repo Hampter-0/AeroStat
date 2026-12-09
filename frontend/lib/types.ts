@@ -4,8 +4,10 @@ export interface ServiceStatus {
   group_id: string | null
   group_name: string | null
   status: 'online' | 'offline' | null
+  paused: boolean
   response_time_ms: number | null
   checked_at: string | null
+  stale: boolean
   slow_ms: number | null
   slow_limit_ms: number | null
 }

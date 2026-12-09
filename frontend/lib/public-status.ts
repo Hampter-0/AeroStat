@@ -2,7 +2,7 @@ import { getAllMaintenance, getIncidents, getStatus } from './api'
 
 export type OverallStatus = 'operational' | 'degraded' | 'outage' | 'maintenance' | 'no_services'
 
-export type PublicServiceStatus = 'online' | 'offline' | 'pending'
+export type PublicServiceStatus = 'online' | 'offline' | 'pending' | 'paused'
 
 export interface PublicService {
   id: string
@@ -51,7 +51,9 @@ export async function getPublicStatus(): Promise<PublicStatus> {
   let anyOffline = false
   for (const service of services) {
     let status: PublicServiceStatus = 'pending'
-    if (service.status === 'online') {
+    if (service.paused) {
+      status = 'paused'
+    } else if (service.status === 'online') {
       status = 'online'
     } else if (service.status === 'offline') {
       status = 'offline'

@@ -195,6 +195,18 @@ export default async function Home() {
     }
   }
 
+  const staleServices = services.filter(function (service) {
+    return service.stale
+  })
+  let staleNoticeText = ''
+  if (staleServices.length > 0 && staleServices.length === services.length) {
+    staleNoticeText = 'Checks have not run for a while, so the status below may be out of date'
+  } else if (staleServices.length === 1) {
+    staleNoticeText = staleServices[0].name + ' has not been checked for a while, so its status may be out of date'
+  } else if (staleServices.length > 1) {
+    staleNoticeText = staleServices.length + ' services have not been checked for a while, so their status may be out of date'
+  }
+
   let upcomingMaintenanceWindow: MaintenanceWindow | null = null
   for (const maintenanceWindow of maintenanceWindows) {
     if (maintenanceWindow.status === 'scheduled') {
@@ -226,6 +238,8 @@ export default async function Home() {
       {showNotice('down') && downNoticeText && <Notice tone="red" kind="x" title="Service disruption" text={downNoticeText} />}
 
       {showNotice('slow') && slowNoticeText && <Notice tone="amber" kind="gauge" title="Slow responses" text={slowNoticeText} />}
+
+      {showNotice('stale') && staleNoticeText && <Notice tone="amber" kind="clock" title="Late checks" text={staleNoticeText} />}
 
       {showNotice('incidents') && ongoingIncidents.map(function (incident) {
         return (

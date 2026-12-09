@@ -8,6 +8,19 @@ import type { CodeTheme } from '@/lib/code-themes'
 import { NOTICE_KINDS } from '@/lib/notices'
 import { savedThemeColors, value, type ManageSettings } from '@/lib/settings'
 
+function legacyAccent(settings: ManageSettings, defaults: SiteConfig): string {
+  if (settings.values['theme_colors']) {
+    return ''
+  }
+  if (value(settings, 'primary_color')) {
+    return value(settings, 'primary_color')
+  }
+  if (defaults.customAccent) {
+    return defaults.customAccent
+  }
+  return ''
+}
+
 function CodeThemeNotice({ themes }: { themes: CodeTheme[] }) {
   const styled = themes.filter(function (theme) {
     return theme.enabled && theme.css.trim() !== ''
@@ -54,7 +67,7 @@ export default function AppearanceTab({
           intro="The colours of the status page and the panel. Every theme has a light and a dark version. Visitors still pick light, dark or their system setting."
         >
           <CodeThemeNotice themes={codeThemes} />
-          <ThemeForm savedTheme={value(settings, 'theme')} savedColors={savedThemeColors(settings)} savedAccent={value(settings, 'primary_color') || defaults.customAccent || ''} />
+          <ThemeForm savedTheme={value(settings, 'theme')} savedColors={savedThemeColors(settings)} savedAccent={legacyAccent(settings, defaults)} />
         </Panel>
         <Panel title="Footer">
           <SettingsForm>

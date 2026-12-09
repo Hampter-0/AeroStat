@@ -4,6 +4,24 @@ What changed in each release. The GitHub release for a version shows its section
 
 Add a section per release, newest first, with the version as the heading (`## 1.2.3`). Use `###` headings inside it, for example New, Fixes and Changes.
 
+## 0.37.0
+
+### New
+
+- **Heartbeat checks.** A new check type, **Heartbeat (push)**. Your service or cron job calls a secret push URL, and the service goes down when the calls stop for longer than its interval plus a little slack. Add `?status=down&msg=...` to report a problem yourself, or `ping=123` to show a response time. The service page shows the URL with ready-made curl and cron lines.
+- **WebSocket checks.** Up when a `ws://` or `wss://` address accepts the WebSocket handshake.
+- **Check a value in a JSON answer.** HTTP checks can look at a path like `data.status` or `checks[0].state` and expect a value, like `ok`. Leave the value empty and the path only has to be there.
+- **Request options for HTTP checks.** Under **Request** in the service form: the method, headers, a body, Basic or bearer sign-in, ignoring certificate errors, how many redirects to follow, a proxy (http, https or socks5) and a client certificate for mTLS. Passwords, tokens and private keys are stored encrypted and never shown again.
+- **When it counts as down, per service.** Under **When it counts as down**: a timeout, how many failed checks in a row before it counts as down, a shorter retry interval after a failed check, and **Upside down** for a port or page that must stay closed.
+- **Pause and resume.** Pause a service on its page. No checks and no alerts while it is paused, the status page shows it as Paused, and the paused time doesn't count against its uptime.
+- **Late checks notice.** The status page warns when services haven't been checked for a while, so visitors know the status may be out of date. Hide it under **Settings → Appearance** like the other notices.
+
+### Fixes
+
+- **"2 changes" on the Default theme that wouldn't go away.** An old `PRIMARY_COLOR` in `.env` came back as a change every time the page loaded, even when it was the standard colour. It now only counts until you save theme colours once, and the Light and Dark tabs show how many changes each has.
+- **No gap above sticky table headers.** Scrolling the version history, sessions or backups no longer shows rows through a thin line above the header.
+- **Clearer error when a check redirects too often.** It now says to raise **Follow redirects** instead of "It did not answer".
+
 ## 0.36.0
 
 ### New

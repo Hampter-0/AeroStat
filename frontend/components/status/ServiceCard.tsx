@@ -22,7 +22,12 @@ export default function ServiceCard({
   let labelClassName = ''
   let statusText = 'Operational'
   let kind: GlyphKind = 'check'
-  if (service.status === 'offline' && inMaintenance) {
+  if (service.paused) {
+    checkClassName = 'live-check pending'
+    labelClassName = 'pending'
+    statusText = 'Paused'
+    kind = 'pause'
+  } else if (service.status === 'offline' && inMaintenance) {
     checkClassName = 'live-check maintenance'
     labelClassName = 'maintenance'
     statusText = 'Maintenance'
@@ -65,7 +70,8 @@ export default function ServiceCard({
             <strong>{service.name}</strong>
           </span>
           <span className="sr-only">{statusText}</span>
-          {service.checked_at && (
+          {service.paused && <small className="live-response">Paused</small>}
+          {!service.paused && service.checked_at && (
             <small className="live-response">
               {responseText && <span>{responseText} - </span>}
               <CheckedAgo checkedAt={service.checked_at} renderedAt={renderedAt} />

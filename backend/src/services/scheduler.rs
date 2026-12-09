@@ -4,7 +4,9 @@ use sqlx::PgPool;
 
 use crate::db;
 use crate::notifications;
-use crate::services::checker::{certificate_expiry, check_service, CheckableService};
+use crate::services::checker::{
+    certificate_expiry, check_service, CheckableService, CHECK_COLUMNS,
+};
 
 /// The shortest wait between two rounds, so many services don't mean many
 /// queries a second.
@@ -65,7 +67,7 @@ pub fn spawn_all(pool: PgPool) {
 /// MAX_WAIT.
 async fn until_next_due(pool: &PgPool) -> Duration {
     let next: Result<Option<f64>, sqlx::Error> = sqlx::query_scalar(
-        "SELECT EXTRACT(EPOCH FROM MIN(next_check_at) - now())::float8 FROM services",
+        "SELECT EXTRACT(EPOCH FROM MIN(next_check_at) - now())::float8 FROM services WHERE paused_at IS NULL",
     )
     .fetch_one(pool)
     .await;
@@ -77,26 +79,84 @@ async fn until_next_due(pool: &PgPool) -> Duration {
 }
 
 /// Moves `next_check_at` forward in the same statement that selects the
-/// services, so a slow check is never started twice.
+/// services, so a slow check is never started twice. Paused services wait.
 async fn claim_due(pool: &PgPool) -> anyhow::Result<Vec<CheckableService>> {
-    let services = sqlx::query_as(
+    let query = format!(
         r#"
         UPDATE services
         SET next_check_at = now() + make_interval(secs => GREATEST(check_interval_seconds, 1))
-        WHERE next_check_at <= now()
-        RETURNING id, check_type, url, expected_status, keyword, keyword_absent, dns_record_type, dns_expected,
-                  cert_warn_days, cert_checked_at,
-                  (SELECT address FROM docker_hosts WHERE docker_hosts.id = services.docker_host_id) AS docker_address
-        "#,
-    )
-    .fetch_all(pool)
-    .await?;
+        WHERE next_check_at <= now() AND paused_at IS NULL
+        RETURNING {CHECK_COLUMNS}
+        "#
+    );
+    let services = sqlx::query_as(sqlx::AssertSqlSafe(query))
+        .fetch_all(pool)
+        .await?;
     Ok(services)
+}
+
+/// After a failed check that doesn't count as down yet, the next check comes
+/// after the retry interval instead of the normal one.
+async fn retry_soon(pool: &PgPool, service: &CheckableService) {
+    let Some(retry) = service.retry_interval_seconds else {
+        return;
+    };
+    let needed = match service.down_after_checks {
+        Some(count) => count as i64,
+        None => crate::site_settings::down_after_checks(pool).await,
+    }
+    .max(1);
+    let recent: Vec<String> = sqlx::query_scalar(
+        "SELECT status FROM metrics WHERE service_id = $1 ORDER BY checked_at DESC LIMIT $2",
+    )
+    .bind(&service.id)
+    .bind(needed)
+    .fetch_all(pool)
+    .await
+    .unwrap_or_default();
+    let failed_in_a_row = recent
+        .iter()
+        .take_while(|status| *status == "offline")
+        .count() as i64;
+    if failed_in_a_row == 0 || failed_in_a_row >= needed {
+        return;
+    }
+    let moved = sqlx::query(
+        "UPDATE services SET next_check_at = LEAST(next_check_at, now() + make_interval(secs => $2)) WHERE id = $1",
+    )
+    .bind(&service.id)
+    .bind(retry as f64)
+    .execute(pool)
+    .await;
+    match moved {
+        Ok(_) => wake(),
+        Err(e) => tracing::warn!("Could not plan the retry for {}: {e}", service.id),
+    }
+}
+
+/// A heartbeat check that isn't late yet is looked at again right when it
+/// would be.
+async fn wait_for_heartbeat(pool: &PgPool, service: &CheckableService) {
+    let Some(deadline) = crate::services::checker::push_deadline(service) else {
+        return;
+    };
+    let moved = sqlx::query("UPDATE services SET next_check_at = $2 WHERE id = $1")
+        .bind(&service.id)
+        .bind(deadline)
+        .execute(pool)
+        .await;
+    if let Err(e) = moved {
+        tracing::warn!("Could not plan the heartbeat check for {}: {e}", service.id);
+    }
 }
 
 async fn run_check(pool: PgPool, client: reqwest::Client, service: CheckableService) {
     let Some(result) = check_service(&client, &service).await else {
-        tracing::info!("Checked {} -> still starting, no result yet", service.id);
+        if service.check_type == "push" {
+            wait_for_heartbeat(&pool, &service).await;
+        } else {
+            tracing::info!("Checked {} -> still starting, no result yet", service.id);
+        }
         return;
     };
 
@@ -115,6 +175,9 @@ async fn run_check(pool: PgPool, client: reqwest::Client, service: CheckableServ
         result.response_time_ms
     );
 
+    if result.status == "offline" {
+        retry_soon(&pool, &service).await;
+    }
     notifications::after_check(&pool, &service.id).await;
 
     if certificate_due(&service) {

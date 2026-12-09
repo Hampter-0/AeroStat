@@ -88,9 +88,10 @@ pub fn theme_overrides(saved: &serde_json::Value, theme: &str) -> serde_json::Va
     saved.get(theme).cloned().unwrap_or(serde_json::Value::Null)
 }
 
-pub const NOTICE_KINDS: [&str; 5] = [
+pub const NOTICE_KINDS: [&str; 6] = [
     "down",
     "slow",
+    "stale",
     "incidents",
     "maintenance_now",
     "maintenance_planned",

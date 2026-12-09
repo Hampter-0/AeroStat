@@ -18,6 +18,7 @@ const SERVICE: Record<PublicServiceStatus, { text: string; color: string }> = {
   online: { text: 'up', color: GREEN },
   offline: { text: 'down', color: RED },
   pending: { text: 'pending', color: GREY },
+  paused: { text: 'paused', color: GREY },
 }
 
 function escapeXml(text: string): string {

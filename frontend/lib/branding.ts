@@ -125,6 +125,9 @@ export const getSiteConfig = cache(async function (): Promise<SiteConfig> {
     config.accentColor = settings.primary_color
     config.customAccent = settings.primary_color
   }
+  if (settings.theme_colors !== null && settings.theme_colors !== undefined) {
+    config.customAccent = null
+  }
   if (settings.timezone) {
     config.timezone = settings.timezone
   }

@@ -89,7 +89,7 @@ pub async fn record_account(
 /// a constant from the caller, never user input.
 pub async fn snapshot(db: &PgPool, table: &str, id: &str) -> Option<Value> {
     let query = format!(
-        "SELECT (to_jsonb(t) - 'password_hash' - 'avatar' - 'data')::text FROM {table} t WHERE t.id::text = $1"
+        "SELECT (to_jsonb(t) - 'password_hash' - 'avatar' - 'data' - 'auth_secret' - 'http_headers' - 'client_key' - 'client_cert' - 'push_token' - 'http_proxy' - 'last_push_at' - 'push_started_at')::text FROM {table} t WHERE t.id::text = $1"
     );
     let row: Option<(String,)> = match sqlx::query_as(sqlx::AssertSqlSafe(query))
         .bind(id)

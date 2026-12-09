@@ -23,7 +23,29 @@ export interface ManageService {
   sort_order: number
   docker_host_id: number | null
   slow_above_ms: number | null
+  http_method: string
+  http_headers: string | null
+  http_body: string | null
+  auth_type: string
+  auth_username: string | null
+  has_auth_secret: boolean
+  ignore_tls: boolean
+  timeout_seconds: number
+  max_redirects: number
+  upside_down: boolean
+  down_after_checks: number | null
+  retry_interval_seconds: number | null
+  paused_at: string | null
+  json_path: string | null
+  json_expected: string | null
+  http_proxy: string | null
+  client_cert: string | null
+  has_client_key: boolean
+  push_token: string | null
+  last_push_at: string | null
 }
+
+export const HTTP_METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
 
 export interface CheckEntry {
   checked_at: string
@@ -61,6 +83,24 @@ export const CHECK_TYPES: CheckType[] = [
     target: 'URL to check',
     placeholder: 'https://example.com/health',
     hint: 'Up when it answers with one of the expected status codes.',
+  },
+  {
+    value: 'websocket',
+    label: 'WebSocket',
+    group: 'Web',
+    short: 'WebSocket',
+    target: 'WebSocket address',
+    placeholder: 'wss://example.com/socket',
+    hint: 'Up when the server accepts the WebSocket handshake.',
+  },
+  {
+    value: 'push',
+    label: 'Heartbeat (push)',
+    group: 'Web',
+    short: 'Heartbeat',
+    target: '',
+    placeholder: '',
+    hint: 'Your service or cron job calls a secret URL. Down when the calls stop.',
   },
   {
     value: 'dns',

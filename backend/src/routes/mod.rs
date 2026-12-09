@@ -2,6 +2,7 @@ mod cards;
 mod incidents;
 mod maintenance;
 pub mod manage;
+mod push;
 mod response_times;
 pub mod settings;
 mod status;
@@ -24,6 +25,7 @@ pub fn build(state: AppState) -> Router {
         .route("/", get(root))
         .route("/health", get(health))
         .route("/api/status", get(status::get))
+        .route("/api/push/{token}", get(push::receive).post(push::receive))
         .route("/api/cards/{id}", get(cards::get))
         .route("/api/incidents", get(incidents::list))
         .route("/api/incidents/{id}", get(incidents::get))

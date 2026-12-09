@@ -20,8 +20,9 @@ function startValues(saved: unknown, themeId: string, accent: string): AllColors
   }
   if (HEX.test(accent)) {
     const current = values[DEFAULT_THEME] || { light: {}, dark: {} }
+    const base = findTheme(DEFAULT_THEME)
     for (const mode of ['light', 'dark'] as ThemeMode[]) {
-      if (!current[mode].accent) {
+      if (!current[mode].accent && accent.toLowerCase() !== base[mode].accent) {
         current[mode].accent = accent.toLowerCase()
       }
     }
@@ -53,9 +54,6 @@ function savedJson(all: AllColors): string {
     if (countChanges(clean) > 0) {
       saved[id] = clean
     }
-  }
-  if (Object.keys(saved).length === 0) {
-    return ''
   }
   return JSON.stringify(saved)
 }
@@ -199,6 +197,15 @@ export default function ThemeForm({ savedTheme, savedColors, savedAccent }: { sa
 
   const clean = cleanColors(colors)
 
+  let lightLabel = 'Light'
+  if (Object.keys(clean.light).length > 0) {
+    lightLabel = 'Light (' + Object.keys(clean.light).length + ')'
+  }
+  let darkLabel = 'Dark'
+  if (Object.keys(clean.dark).length > 0) {
+    darkLabel = 'Dark (' + Object.keys(clean.dark).length + ')'
+  }
+
   let lightClass = ''
   let darkClass = ''
   if (mode === 'light') {
@@ -239,10 +246,10 @@ export default function ThemeForm({ savedTheme, savedColors, savedAccent }: { sa
           </p>
           <div className="theme-mode-tabs" role="tablist" aria-label="Mode">
             <button type="button" role="tab" aria-selected={mode === 'light'} className={lightClass} onClick={showLight}>
-              Light
+              {lightLabel}
             </button>
             <button type="button" role="tab" aria-selected={mode === 'dark'} className={darkClass} onClick={showDark}>
-              Dark
+              {darkLabel}
             </button>
           </div>
           <div className="theme-color-list">

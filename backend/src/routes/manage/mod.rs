@@ -151,6 +151,7 @@ pub fn router() -> Router<AppState> {
             patch(services::update).delete(services::delete),
         )
         .route("/services/{id}/move", post(services::move_service))
+        .route("/services/{id}/pause", post(services::pause))
         .route("/settings", get(settings::get).patch(settings::update))
         .route(
             "/notifications",

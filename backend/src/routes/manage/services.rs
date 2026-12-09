@@ -7,13 +7,21 @@ use sqlx::PgPool;
 use crate::activity;
 use crate::auth::CurrentUser;
 use crate::error::ApiError;
-use crate::services::checker::{check_service, CheckableService, CHECK_TYPES, DNS_RECORD_TYPES};
+use crate::services::checker::{
+    check_service, identity_from_pem, json_pointer, parse_headers, CheckableService, AUTH_TYPES,
+    CHECK_COLUMNS, CHECK_TYPES, DNS_RECORD_TYPES, HTTP_METHODS,
+};
 use crate::state::AppState;
 
 const PERMISSION: &str = "services";
 const MIN_INTERVAL: i32 = 30;
 const MAX_INTERVAL: i32 = 86_400;
 const MAX_CERT_DAYS: i32 = 90;
+const MAX_HEADERS_CHARS: usize = 8_000;
+const MAX_BODY_CHARS: usize = 65_536;
+const MAX_SECRET_CHARS: usize = 2_000;
+const MAX_PEM_CHARS: usize = 20_000;
+const PROXY_SCHEMES: [&str; 4] = ["http", "https", "socks5", "socks5h"];
 
 #[derive(Serialize, sqlx::FromRow)]
 pub struct GroupRow {
@@ -42,6 +50,31 @@ pub struct ServiceRow {
     sort_order: i32,
     docker_host_id: Option<i64>,
     slow_above_ms: Option<i32>,
+    http_method: String,
+    /// Only for people who may edit services, since headers often hold keys.
+    http_headers: Option<String>,
+    http_body: Option<String>,
+    auth_type: String,
+    auth_username: Option<String>,
+    /// The password or token itself never leaves the server.
+    has_auth_secret: bool,
+    ignore_tls: bool,
+    timeout_seconds: i32,
+    max_redirects: i32,
+    upside_down: bool,
+    down_after_checks: Option<i32>,
+    retry_interval_seconds: Option<i32>,
+    paused_at: Option<chrono::DateTime<chrono::Utc>>,
+    json_path: Option<String>,
+    json_expected: Option<String>,
+    /// Only for people who may edit services, a proxy can hold a password.
+    http_proxy: Option<String>,
+    client_cert: Option<String>,
+    /// The key itself never leaves the server.
+    has_client_key: bool,
+    /// The secret of the push URL, only for people who may edit services.
+    push_token: Option<String>,
+    last_push_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 #[derive(Serialize)]
@@ -74,10 +107,62 @@ pub struct ServiceBody {
     #[serde(default)]
     slow_above_ms: Option<i32>,
     check_interval_seconds: i32,
+    #[serde(default = "default_method")]
+    http_method: String,
+    #[serde(default)]
+    http_headers: Option<String>,
+    #[serde(default)]
+    http_body: Option<String>,
+    #[serde(default = "default_auth_type")]
+    auth_type: String,
+    #[serde(default)]
+    auth_username: Option<String>,
+    /// A new password or token. Empty keeps the saved one.
+    #[serde(default)]
+    auth_secret: Option<String>,
+    #[serde(default)]
+    ignore_tls: bool,
+    #[serde(default = "default_timeout")]
+    timeout_seconds: i32,
+    #[serde(default = "default_redirects")]
+    max_redirects: i32,
+    #[serde(default)]
+    upside_down: bool,
+    #[serde(default)]
+    down_after_checks: Option<i32>,
+    #[serde(default)]
+    retry_interval_seconds: Option<i32>,
+    #[serde(default)]
+    json_path: Option<String>,
+    #[serde(default)]
+    json_expected: Option<String>,
+    #[serde(default)]
+    http_proxy: Option<String>,
+    #[serde(default)]
+    client_cert: Option<String>,
+    /// A new private key. Empty keeps the saved one.
+    #[serde(default)]
+    client_key: Option<String>,
 }
 
 fn default_check_type() -> String {
     "http".to_string()
+}
+
+fn default_method() -> String {
+    "GET".to_string()
+}
+
+fn default_auth_type() -> String {
+    "none".to_string()
+}
+
+fn default_timeout() -> i32 {
+    10
+}
+
+fn default_redirects() -> i32 {
+    crate::services::address_guard::DEFAULT_REDIRECTS as i32
 }
 
 /// A service body after checking, with only the fields its type uses.
@@ -93,6 +178,25 @@ struct CleanService {
     cert_warn_days: Option<i32>,
     docker_host_id: Option<i64>,
     slow_above_ms: Option<i32>,
+    http_method: String,
+    http_headers: Option<String>,
+    http_body: Option<String>,
+    auth_type: String,
+    auth_username: Option<String>,
+    /// The new password or token, already encrypted. None keeps the saved one.
+    auth_secret: Option<String>,
+    ignore_tls: bool,
+    timeout_seconds: i32,
+    max_redirects: i32,
+    upside_down: bool,
+    down_after_checks: Option<i32>,
+    retry_interval_seconds: Option<i32>,
+    json_path: Option<String>,
+    json_expected: Option<String>,
+    http_proxy: Option<String>,
+    client_cert: Option<String>,
+    /// The new private key, already encrypted. None keeps the saved one.
+    client_key: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -259,6 +363,30 @@ fn clean_service(body: ServiceBody) -> Result<CleanService, ApiError> {
         ));
     }
     check_interval(body.check_interval_seconds)?;
+    if !(1..=60).contains(&body.timeout_seconds) {
+        return Err(ApiError::BadRequest(
+            "The timeout must be between 1 and 60 seconds".into(),
+        ));
+    }
+    if body.timeout_seconds > body.check_interval_seconds {
+        return Err(ApiError::BadRequest(
+            "The timeout can't be longer than the check interval".into(),
+        ));
+    }
+    if let Some(count) = body.down_after_checks {
+        if !(1..=10).contains(&count) {
+            return Err(ApiError::BadRequest(
+                "Down after must be between 1 and 10 failed checks".into(),
+            ));
+        }
+    }
+    if let Some(retry) = body.retry_interval_seconds {
+        if retry < 20 || retry > body.check_interval_seconds {
+            return Err(ApiError::BadRequest(
+                "The retry interval must be at least 20 seconds and not longer than the check interval".into(),
+            ));
+        }
+    }
 
     let mut clean = CleanService {
         name,
@@ -272,6 +400,23 @@ fn clean_service(body: ServiceBody) -> Result<CleanService, ApiError> {
         cert_warn_days: None,
         docker_host_id: None,
         slow_above_ms: None,
+        http_method: "GET".to_string(),
+        http_headers: None,
+        http_body: None,
+        auth_type: "none".to_string(),
+        auth_username: None,
+        auth_secret: None,
+        ignore_tls: false,
+        timeout_seconds: body.timeout_seconds,
+        max_redirects: default_redirects(),
+        upside_down: body.upside_down,
+        down_after_checks: body.down_after_checks,
+        retry_interval_seconds: body.retry_interval_seconds,
+        json_path: None,
+        json_expected: None,
+        http_proxy: None,
+        client_cert: None,
+        client_key: None,
     };
     if let Some(limit) = body.slow_above_ms {
         if !(10..=60_000).contains(&limit) {
@@ -281,7 +426,18 @@ fn clean_service(body: ServiceBody) -> Result<CleanService, ApiError> {
         }
         clean.slow_above_ms = Some(limit);
     }
-    if check_type == "tcp" {
+    if check_type == "push" {
+        clean.url = String::new();
+        clean.upside_down = false;
+    } else if check_type == "websocket" {
+        clean.url = clean_websocket_url(&body.url)?;
+        clean.expected_status = vec![101];
+        clean_request(&body, &mut clean)?;
+        clean.http_method = "GET".to_string();
+        clean.http_body = None;
+        clean.json_path = None;
+        clean.json_expected = None;
+    } else if check_type == "tcp" {
         clean.url = clean_tcp_target(&body.url)?;
     } else if check_type == "ping" {
         clean.url = clean_host(&body.url)?;
@@ -307,7 +463,7 @@ fn clean_service(body: ServiceBody) -> Result<CleanService, ApiError> {
     } else {
         clean.url = clean_url(&body.url)?;
         clean.expected_status = clean_statuses(&body.expected_status)?;
-        clean.keyword = clean_text(body.keyword, 200, "keyword")?;
+        clean.keyword = clean_text(body.keyword.clone(), 200, "keyword")?;
         clean.keyword_absent = clean.keyword.is_some() && body.keyword_absent;
         if clean.url.to_lowercase().starts_with("https://") {
             if let Some(days) = body.cert_warn_days {
@@ -319,8 +475,174 @@ fn clean_service(body: ServiceBody) -> Result<CleanService, ApiError> {
                 clean.cert_warn_days = Some(days);
             }
         }
+        clean_request(&body, &mut clean)?;
     }
     Ok(clean)
+}
+
+/// How an HTTP check asks: method, headers, body, sign-in, TLS and redirects.
+fn clean_request(body: &ServiceBody, clean: &mut CleanService) -> Result<(), ApiError> {
+    let method = body.http_method.trim().to_uppercase();
+    if !HTTP_METHODS.contains(&method.as_str()) {
+        return Err(ApiError::BadRequest(
+            "Pick one of the listed methods".into(),
+        ));
+    }
+    clean.http_headers = clean_text(body.http_headers.clone(), MAX_HEADERS_CHARS, "headers")?;
+    if let Some(headers) = &clean.http_headers {
+        parse_headers(headers).map_err(ApiError::BadRequest)?;
+    }
+    clean.http_body = clean_text(body.http_body.clone(), MAX_BODY_CHARS, "body")?;
+    if clean.http_body.is_some() && (method == "GET" || method == "HEAD") {
+        return Err(ApiError::BadRequest(format!(
+            "A {method} request has no body. Pick POST, PUT or PATCH, or empty the body."
+        )));
+    }
+    clean.http_method = method;
+
+    let auth_type = body.auth_type.trim().to_lowercase();
+    if !AUTH_TYPES.contains(&auth_type.as_str()) {
+        return Err(ApiError::BadRequest(
+            "Pick none, Basic or bearer token as the sign-in".into(),
+        ));
+    }
+    if auth_type == "basic" {
+        clean.auth_username = clean_text(body.auth_username.clone(), 200, "username")?;
+        if clean.auth_username.is_none() {
+            return Err(ApiError::BadRequest(
+                "Enter the username for Basic sign-in".into(),
+            ));
+        }
+    }
+    if auth_type != "none" {
+        if let Some(secret) = clean_text(body.auth_secret.clone(), MAX_SECRET_CHARS, "password")? {
+            let sealed = crate::two_factor::encrypt(secret.as_bytes()).map_err(|_| {
+                ApiError::BadRequest("Set SECRET_KEY to save a password or token for checks".into())
+            })?;
+            clean.auth_secret = Some(sealed);
+        }
+    }
+    clean.auth_type = auth_type;
+
+    if !(0..=20).contains(&body.max_redirects) {
+        return Err(ApiError::BadRequest(
+            "Follow between 0 and 20 redirects".into(),
+        ));
+    }
+    clean.max_redirects = body.max_redirects;
+    clean.ignore_tls = body.ignore_tls;
+
+    clean.json_path = clean_text(body.json_path.clone(), 200, "JSON path")?;
+    if let Some(path) = &clean.json_path {
+        json_pointer(path).map_err(ApiError::BadRequest)?;
+        clean.json_expected = clean_text(body.json_expected.clone(), 500, "expected JSON value")?;
+    }
+
+    clean.http_proxy = clean_text(body.http_proxy.clone(), 500, "proxy")?;
+    if let Some(proxy) = &clean.http_proxy {
+        let scheme = reqwest::Url::parse(proxy)
+            .map(|url| url.scheme().to_string())
+            .unwrap_or_default();
+        if !PROXY_SCHEMES.contains(&scheme.as_str()) {
+            return Err(ApiError::BadRequest(
+                "Enter the proxy as http://, https:// or socks5://, like http://proxy.local:3128"
+                    .into(),
+            ));
+        }
+    }
+
+    clean.client_cert = clean_text(
+        body.client_cert.clone(),
+        MAX_PEM_CHARS,
+        "client certificate",
+    )?;
+    if let Some(cert) = &clean.client_cert {
+        if !cert.contains("BEGIN CERTIFICATE") {
+            return Err(ApiError::BadRequest(
+                "Paste the client certificate in PEM, starting with -----BEGIN CERTIFICATE-----"
+                    .into(),
+            ));
+        }
+        if let Some(key) = clean_text(body.client_key.clone(), MAX_PEM_CHARS, "private key")? {
+            identity_from_pem(cert, &key).map_err(ApiError::BadRequest)?;
+            let sealed = crate::two_factor::encrypt(key.as_bytes()).map_err(|_| {
+                ApiError::BadRequest("Set SECRET_KEY to save a private key for checks".into())
+            })?;
+            clean.client_key = Some(sealed);
+        }
+    }
+    Ok(())
+}
+
+fn clean_websocket_url(url: &str) -> Result<String, ApiError> {
+    let url = url.trim();
+    let valid = crate::services::checker::websocket_http_url(url)
+        .and_then(|http| reqwest::Url::parse(&http).ok())
+        .is_some_and(|parsed| parsed.host_str().is_some());
+    if !valid {
+        return Err(ApiError::BadRequest(
+            "Enter a WebSocket address, like wss://example.com/socket".into(),
+        ));
+    }
+    Ok(url.to_string())
+}
+
+/// A client certificate needs its key, saved already or with the form.
+async fn check_client_key(
+    db: &PgPool,
+    service: &CleanService,
+    id: Option<&str>,
+) -> Result<(), ApiError> {
+    if service.client_cert.is_none() || service.client_key.is_some() {
+        return Ok(());
+    }
+    let saved = match id {
+        Some(id) => sqlx::query_scalar("SELECT client_key IS NOT NULL FROM services WHERE id = $1")
+            .bind(id)
+            .fetch_optional(db)
+            .await?
+            .unwrap_or(false),
+        None => false,
+    };
+    if saved {
+        return Ok(());
+    }
+    Err(ApiError::BadRequest(
+        "Paste the private key of the client certificate".into(),
+    ))
+}
+
+/// The secret part of a push URL.
+fn new_push_token() -> String {
+    let mut bytes = [0u8; 16];
+    rand::fill(&mut bytes[..]);
+    hex::encode(bytes)
+}
+
+/// A bearer token is needed, so one must be saved already or come with the
+/// form.
+async fn check_secret(
+    db: &PgPool,
+    service: &CleanService,
+    id: Option<&str>,
+) -> Result<(), ApiError> {
+    if service.auth_type != "bearer" || service.auth_secret.is_some() {
+        return Ok(());
+    }
+    let saved = match id {
+        Some(id) => {
+            sqlx::query_scalar("SELECT auth_secret IS NOT NULL FROM services WHERE id = $1")
+                .bind(id)
+                .fetch_optional(db)
+                .await?
+                .unwrap_or(false)
+        }
+        None => false,
+    };
+    if saved {
+        return Ok(());
+    }
+    Err(ApiError::BadRequest("Enter the token".into()))
 }
 
 fn clean_statuses(statuses: &[i32]) -> Result<Vec<i32>, ApiError> {
@@ -438,20 +760,32 @@ pub async fn list(
     user: CurrentUser,
 ) -> Result<Json<ServicesResponse>, ApiError> {
     user.require("services.view")?;
+    let may_edit = user.has("services.edit");
     let groups: Vec<GroupRow> =
         sqlx::query_as("SELECT id, name, sort_order, notify_together, resend_minutes FROM groups ORDER BY sort_order, name")
             .fetch_all(&state.db)
             .await?;
-    let services: Vec<ServiceRow> = sqlx::query_as(
+    let mut services: Vec<ServiceRow> = sqlx::query_as(
         r#"
         SELECT id, name, check_type, url, group_id, expected_status, keyword, keyword_absent, dns_record_type,
                dns_expected, cert_warn_days, cert_expires_at, check_interval_seconds, sort_order, docker_host_id,
-               slow_above_ms
+               slow_above_ms, http_method, http_headers, http_body, auth_type, auth_username,
+               auth_secret IS NOT NULL AS has_auth_secret, ignore_tls, timeout_seconds, max_redirects,
+               upside_down, down_after_checks, retry_interval_seconds, paused_at, json_path,
+               json_expected, http_proxy, client_cert, client_key IS NOT NULL AS has_client_key,
+               push_token, last_push_at
         FROM services ORDER BY sort_order, name
         "#,
     )
     .fetch_all(&state.db)
     .await?;
+    if !may_edit {
+        for service in &mut services {
+            service.http_headers = None;
+            service.http_proxy = None;
+            service.push_token = None;
+        }
+    }
     Ok(Json(ServicesResponse { groups, services }))
 }
 
@@ -466,6 +800,8 @@ pub async fn create(
     let service = clean_service(body)?;
     check_group(&state.db, &group_id).await?;
     check_docker_host(&state.db, service.docker_host_id).await?;
+    check_secret(&state.db, &service, None).await?;
+    check_client_key(&state.db, &service, None).await?;
     let name = service.name.clone();
 
     let id = unique_id(&state.db, "services", &name, "service").await?;
@@ -473,8 +809,13 @@ pub async fn create(
         r#"
         INSERT INTO services (id, name, check_type, url, group_id, expected_status, keyword, keyword_absent,
             dns_record_type, dns_expected, cert_warn_days, check_interval_seconds, docker_host_id,
-            slow_above_ms, sort_order)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
+            slow_above_ms, http_method, http_headers, http_body, auth_type, auth_username, auth_secret,
+            ignore_tls, timeout_seconds, max_redirects, upside_down, down_after_checks,
+            retry_interval_seconds, json_path, json_expected, http_proxy, client_cert, client_key,
+            push_token, push_started_at, sort_order)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19,
+            $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31,
+            CASE WHEN $3 = 'push' THEN $32 END, CASE WHEN $3 = 'push' THEN now() END,
             (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM services WHERE group_id IS NOT DISTINCT FROM $5))
         "#,
     )
@@ -492,6 +833,24 @@ pub async fn create(
     .bind(interval)
     .bind(service.docker_host_id)
     .bind(service.slow_above_ms)
+    .bind(&service.http_method)
+    .bind(&service.http_headers)
+    .bind(&service.http_body)
+    .bind(&service.auth_type)
+    .bind(&service.auth_username)
+    .bind(&service.auth_secret)
+    .bind(service.ignore_tls)
+    .bind(service.timeout_seconds)
+    .bind(service.max_redirects)
+    .bind(service.upside_down)
+    .bind(service.down_after_checks)
+    .bind(service.retry_interval_seconds)
+    .bind(&service.json_path)
+    .bind(&service.json_expected)
+    .bind(&service.http_proxy)
+    .bind(&service.client_cert)
+    .bind(&service.client_key)
+    .bind(new_push_token())
     .execute(&state.db)
     .await?;
     crate::services::scheduler::wake();
@@ -522,6 +881,8 @@ pub async fn update(
     let service = clean_service(body)?;
     check_group(&state.db, &group_id).await?;
     check_docker_host(&state.db, service.docker_host_id).await?;
+    check_secret(&state.db, &service, Some(&id)).await?;
+    check_client_key(&state.db, &service, Some(&id)).await?;
     let name = service.name.clone();
     let before = activity::snapshot(&state.db, "services", &id).await;
 
@@ -533,6 +894,16 @@ pub async fn update(
         SET name = $1, check_type = $2, url = $3, group_id = $4, expected_status = $5, keyword = $6,
             keyword_absent = $7, dns_record_type = $8, dns_expected = $9, cert_warn_days = $10,
             check_interval_seconds = $11, docker_host_id = $13, slow_above_ms = $14,
+            http_method = $15, http_headers = $16, http_body = $17, auth_type = $18, auth_username = $19,
+            auth_secret = CASE WHEN $18 = 'none' THEN NULL ELSE COALESCE($20, auth_secret) END,
+            ignore_tls = $21, timeout_seconds = $22, max_redirects = $23, upside_down = $24,
+            down_after_checks = $25, retry_interval_seconds = $26,
+            json_path = $27, json_expected = $28, http_proxy = $29, client_cert = $30,
+            client_key = CASE WHEN $30 IS NULL THEN NULL ELSE COALESCE($31, client_key) END,
+            push_token = CASE WHEN $2 = 'push' THEN COALESCE(push_token, $32) ELSE push_token END,
+            push_started_at = CASE WHEN $2 <> 'push' THEN NULL
+                WHEN check_type <> 'push' OR check_interval_seconds <> $11 THEN now()
+                ELSE push_started_at END,
             slow_since = CASE WHEN slow_above_ms IS NOT DISTINCT FROM $14 THEN slow_since END,
             slow_ms = CASE WHEN slow_above_ms IS NOT DISTINCT FROM $14 THEN slow_ms END,
             slow_limit_ms = CASE WHEN slow_above_ms IS NOT DISTINCT FROM $14 THEN slow_limit_ms END,
@@ -557,6 +928,24 @@ pub async fn update(
     .bind(&id)
     .bind(service.docker_host_id)
     .bind(service.slow_above_ms)
+    .bind(&service.http_method)
+    .bind(&service.http_headers)
+    .bind(&service.http_body)
+    .bind(&service.auth_type)
+    .bind(&service.auth_username)
+    .bind(&service.auth_secret)
+    .bind(service.ignore_tls)
+    .bind(service.timeout_seconds)
+    .bind(service.max_redirects)
+    .bind(service.upside_down)
+    .bind(service.down_after_checks)
+    .bind(service.retry_interval_seconds)
+    .bind(&service.json_path)
+    .bind(&service.json_expected)
+    .bind(&service.http_proxy)
+    .bind(&service.client_cert)
+    .bind(&service.client_key)
+    .bind(new_push_token())
     .execute(&state.db)
     .await?
     .rows_affected();
@@ -656,6 +1045,57 @@ pub async fn move_service(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Deserialize)]
+pub struct PauseBody {
+    paused: bool,
+}
+
+/// Pausing stops checks and alerts. The status page shows the service as
+/// paused, and the paused time doesn't count in its uptime.
+pub async fn pause(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<String>,
+    Json(body): Json<PauseBody>,
+) -> Result<StatusCode, ApiError> {
+    user.require("services.edit")?;
+    let changed: Option<(String,)> = if body.paused {
+        sqlx::query_as(
+            "UPDATE services SET paused_at = now() WHERE id = $1 AND paused_at IS NULL RETURNING name",
+        )
+        .bind(&id)
+        .fetch_optional(&state.db)
+        .await?
+    } else {
+        sqlx::query_as(
+            "UPDATE services SET paused_at = NULL, next_check_at = now(), push_started_at = CASE WHEN check_type = 'push' THEN now() END WHERE id = $1 AND paused_at IS NOT NULL RETURNING name",
+        )
+        .bind(&id)
+        .fetch_optional(&state.db)
+        .await?
+    };
+    let Some((name,)) = changed else {
+        let exists: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM services WHERE id = $1)")
+                .bind(&id)
+                .fetch_one(&state.db)
+                .await?;
+        if exists {
+            return Ok(StatusCode::NO_CONTENT);
+        }
+        return Err(ApiError::NotFound);
+    };
+    let action = if body.paused {
+        crate::notifications::after_pause(&state.db, &id).await;
+        "paused service"
+    } else {
+        crate::services::scheduler::wake();
+        "resumed service"
+    };
+    activity::record(&state.db, &user, PERMISSION, action, Some(id), &name, None).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 #[derive(Serialize, sqlx::FromRow)]
 pub struct CheckRow {
     checked_at: chrono::DateTime<chrono::Utc>,
@@ -704,20 +1144,19 @@ pub async fn test_now(
     Path(id): Path<String>,
 ) -> Result<Json<TestResult>, ApiError> {
     user.require("services.check")?;
-    let service: Option<CheckableService> = sqlx::query_as(
-        r#"
-        SELECT id, check_type, url, expected_status, keyword, keyword_absent, dns_record_type, dns_expected,
-               cert_warn_days, cert_checked_at,
-               (SELECT address FROM docker_hosts WHERE docker_hosts.id = services.docker_host_id) AS docker_address
-        FROM services WHERE id = $1
-        "#,
-    )
-    .bind(&id)
-    .fetch_optional(&state.db)
-    .await?;
+    let query = format!("SELECT {CHECK_COLUMNS} FROM services WHERE id = $1");
+    let service: Option<CheckableService> = sqlx::query_as(sqlx::AssertSqlSafe(query))
+        .bind(&id)
+        .fetch_optional(&state.db)
+        .await?;
     let Some(service) = service else {
         return Err(ApiError::NotFound);
     };
+    if service.check_type == "push" {
+        return Err(ApiError::BadRequest(
+            "A heartbeat check waits for your service to call its push URL, so there is nothing to test from here.".into(),
+        ));
+    }
     if let Some(wait) =
         cooldown_wait(&state, &format!("test-now:{id}"), TEST_NOW_COOLDOWN_SECONDS).await
     {
@@ -803,7 +1242,7 @@ pub async fn check_now(
             "All services were just checked. Try again in {wait} seconds."
         )));
     }
-    let result = sqlx::query("UPDATE services SET next_check_at = now()")
+    let result = sqlx::query("UPDATE services SET next_check_at = now() WHERE paused_at IS NULL")
         .execute(&state.db)
         .await?;
     crate::services::scheduler::wake();

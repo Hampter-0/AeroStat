@@ -22,7 +22,7 @@ function copyWithSelection(text: string): boolean {
   return copied
 }
 
-function CopyField({ label, value }: { label: string; value: string }) {
+export function CopyField({ label, value }: { label: string; value: string }) {
   const showToast = useToast()
 
   async function copy() {

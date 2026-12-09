@@ -8,7 +8,19 @@ use super::*;
 pub(super) type RecentCheck = (String, DateTime<Utc>, Option<i32>, Option<String>);
 
 pub async fn after_check(db: &PgPool, service_id: &str) {
-    let needed = crate::site_settings::down_after_checks(db).await.max(1) as usize;
+    let global = crate::site_settings::down_after_checks(db).await.max(1) as usize;
+    let own: Option<i32> =
+        sqlx::query_scalar("SELECT down_after_checks FROM services WHERE id = $1")
+            .bind(service_id)
+            .fetch_optional(db)
+            .await
+            .ok()
+            .flatten()
+            .flatten();
+    let needed = match own {
+        Some(count) => count.max(1) as usize,
+        None => global,
+    };
     let rows: Vec<RecentCheck> = match sqlx::query_as(
         "SELECT status, checked_at, status_code, error FROM metrics WHERE service_id = $1 ORDER BY checked_at DESC LIMIT $2",
     )
@@ -40,7 +52,7 @@ pub async fn after_check(db: &PgPool, service_id: &str) {
     if all_offline(0, needed) && (rows.len() <= needed || online(needed)) {
         let since = rows[needed - 1].1;
         if let Some(group) = group {
-            group_went_down(db, &group, service_id, needed, &rows[0], since).await;
+            group_went_down(db, &group, service_id, global, &rows[0], since).await;
             return;
         }
         notify(
@@ -54,11 +66,11 @@ pub async fn after_check(db: &PgPool, service_id: &str) {
         );
     } else if all_offline(0, needed) {
         if let Some(group) = group {
-            resend_if_due(db, &group, service_id, needed, &rows[0]).await;
+            resend_if_due(db, &group, service_id, global, &rows[0]).await;
         }
     } else if online(0) && all_offline(1, needed + 1) {
         if let Some(group) = group {
-            group_maybe_up(db, &group, needed).await;
+            group_maybe_up(db, &group, global).await;
             return;
         }
         let since: Option<(Option<DateTime<Utc>>,)> = sqlx::query_as(
@@ -110,7 +122,8 @@ pub(super) async fn together_group(db: &PgPool, service_id: &str) -> Option<Toge
     .flatten()
 }
 
-/// Services in the group whose last `needed` checks all failed.
+/// Services in the group whose last checks all failed: their own number of
+/// checks, or `needed` from the site setting. Paused services don't count.
 pub(super) async fn down_in_group(db: &PgPool, group_id: &str, needed: usize) -> Vec<String> {
     let rows: Vec<(String,)> = sqlx::query_as(
         r#"
@@ -119,10 +132,11 @@ pub(super) async fn down_in_group(db: &PgPool, group_id: &str, needed: usize) ->
             SELECT COUNT(*) AS checks, bool_and(status = 'offline') AS failed
             FROM (
                 SELECT status FROM metrics WHERE service_id = s.id
-                ORDER BY checked_at DESC LIMIT $2
+                ORDER BY checked_at DESC LIMIT COALESCE(s.down_after_checks, $2)
             ) recent
         ) r
-        WHERE s.group_id = $1 AND r.checks >= $2 AND r.failed
+        WHERE s.group_id = $1 AND s.paused_at IS NULL
+          AND r.checks >= COALESCE(s.down_after_checks, $2) AND r.failed
         ORDER BY s.sort_order, s.name
         "#,
     )
@@ -235,4 +249,14 @@ pub(super) async fn group_maybe_up(db: &PgPool, group: &TogetherGroup, needed: u
             },
         );
     }
+}
+
+/// A paused service no longer keeps its group down, so the group can send
+/// "up" when everything else in it works.
+pub async fn after_pause(db: &PgPool, service_id: &str) {
+    let Some(group) = together_group(db, service_id).await else {
+        return;
+    };
+    let global = crate::site_settings::down_after_checks(db).await.max(1) as usize;
+    group_maybe_up(db, &group, global).await;
 }
