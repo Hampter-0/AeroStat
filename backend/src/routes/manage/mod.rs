@@ -65,6 +65,7 @@ pub fn router() -> Router<AppState> {
         .route("/system", get(system::get))
         .route("/subscribers", get(subscribers::list))
         .route("/subscribers/settings", put(subscribers::save_settings))
+        .route("/subscribers/events", put(subscribers::save_events))
         .route("/subscribers/{id}", delete(subscribers::delete))
         .route("/deliveries", get(deliveries::list))
         .route("/deliveries/{id}", get(deliveries::get))

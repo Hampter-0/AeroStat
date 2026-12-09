@@ -4,6 +4,18 @@ What changed in each release. The GitHub release for a version shows its section
 
 Add a section per release, newest first, with the version as the heading (`## 1.2.3`). Use `###` headings inside it, for example New, Fixes and Changes.
 
+## 0.38.2
+
+### New
+
+- **Pick what subscribers get.** The **Subscribers** page has a new **What they get** block with a checkbox per kind of email: a service goes down, a service is back up, the three incident emails and the four maintenance emails. Incidents and maintenance stay on by default, like before. Turn on down and back up and subscribers hear about an outage before anyone posts. They get a short public version without the error or the check log, and no reminders while it stays down.
+
+### Changes
+
+- **A stop link in the confirmation email.** Someone who changes their mind right away can click **Stop these emails** at the bottom, like in every update. It cancels the sign-up before it starts. Mail apps like Gmail also show their own unsubscribe button for it.
+- **An email after confirming.** Right after clicking the link, visitors get a short email that says updates are on and what they picked, with the stop link at the bottom. Changing your choices later sends one too.
+- **Sign up instead of subscribe.** The last two places that said "subscribe again" now say "sign up again".
+
 ## 0.38.1
 
 ### Fixes

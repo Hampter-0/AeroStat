@@ -1,20 +1,99 @@
-//! Incident and maintenance emails to visitors who subscribed on the status
-//! page. Checks themselves never mail subscribers: they only hear what the
-//! team posts.
+//! Emails to visitors who signed up on the status page. The team picks which
+//! kinds they get: incidents and maintenance by default, and services going
+//! down or coming back when that is turned on.
 
 use super::*;
 
-/// The services an incident or maintenance is about. None for events that
-/// subscribers don't get.
-fn subscriber_services(event: &Event) -> Option<&[String]> {
+/// The services an event is about, or None when subscribers don't get it.
+/// Reminders while something stays down are never sent to them.
+async fn subscriber_services(db: &PgPool, event: &Event) -> Option<Vec<String>> {
     match event {
         Event::IncidentCreated { services, .. }
         | Event::IncidentUpdated { services, .. }
         | Event::MaintenanceScheduled { services, .. }
         | Event::MaintenanceStarted { services, .. }
         | Event::MaintenanceCompleted { services, .. }
-        | Event::MaintenanceCancelled { services, .. } => Some(services),
+        | Event::MaintenanceCancelled { services, .. } => Some(services.clone()),
+        Event::ServiceDown {
+            service_id, repeat, ..
+        } => (!repeat).then(|| vec![service_id.clone()]),
+        Event::ServiceUp { service_id, .. } => Some(vec![service_id.clone()]),
+        Event::GroupDown { down, repeat, .. } => (!repeat).then(|| down.clone()),
+        Event::GroupUp { group, .. } => sqlx::query_scalar(
+            "SELECT s.id FROM services s JOIN groups g ON g.id = s.group_id WHERE g.name = $1",
+        )
+        .bind(group)
+        .fetch_all(db)
+        .await
+        .ok(),
         _ => None,
+    }
+}
+
+/// Down and up emails for the public: what is down and since when, without
+/// the error, the check log or the team's own template.
+async fn public_service_content(db: &PgPool, event: &Event, times: &Times, content: &mut Content) {
+    let text = match event {
+        Event::ServiceDown {
+            service_id, since, ..
+        } => {
+            let name = service_names(db, std::slice::from_ref(service_id))
+                .await
+                .remove(0);
+            Some((
+                format!("{name} is down"),
+                format!(
+                    "{name} stopped working at {}. Our automatic checks found this.",
+                    times.format(*since)
+                ),
+            ))
+        }
+        Event::GroupDown {
+            group, down, since, ..
+        } => {
+            let names = service_names(db, down).await;
+            Some((
+                format!("{group} is down"),
+                format!(
+                    "{} stopped working at {}. Our automatic checks found this.",
+                    names.join(", "),
+                    times.format(*since)
+                ),
+            ))
+        }
+        Event::ServiceUp {
+            service_id,
+            down_since,
+        } => {
+            let name = service_names(db, std::slice::from_ref(service_id))
+                .await
+                .remove(0);
+            let seconds = (Utc::now() - *down_since).num_seconds().max(0);
+            Some((
+                format!("{name} is back up"),
+                format!(
+                    "{name} works again. It was down for {}.",
+                    duration_text(seconds)
+                ),
+            ))
+        }
+        Event::GroupUp { group, down_since } => {
+            let seconds = (Utc::now() - *down_since).num_seconds().max(0);
+            Some((
+                format!("{group} is back up"),
+                format!(
+                    "Everything in {group} works again. It was down for {}.",
+                    duration_text(seconds)
+                ),
+            ))
+        }
+        _ => None,
+    };
+    if let Some((title, description)) = text {
+        content.title = title;
+        content.description = description;
+        content.fields.clear();
+        content.email = notification_templates::EmailParts::default();
     }
 }
 
@@ -26,7 +105,14 @@ pub(super) async fn deliver(
     event: &Event,
     image: Option<String>,
 ) -> anyhow::Result<()> {
-    let Some(services) = subscriber_services(event) else {
+    if !crate::subscribers::events(db)
+        .await
+        .iter()
+        .any(|kind| kind == event.kind())
+    {
+        return Ok(());
+    }
+    let Some(services) = subscriber_services(db, event).await else {
         return Ok(());
     };
     if !crate::subscribers::available(db).await {
@@ -38,7 +124,7 @@ pub(super) async fn deliver(
     let groups: Vec<String> = sqlx::query_scalar(
         "SELECT DISTINCT COALESCE(group_id, $2) FROM services WHERE id = ANY($1)",
     )
-    .bind(services)
+    .bind(&services)
     .bind(crate::subscribers::OTHER)
     .fetch_all(db)
     .await?;
@@ -59,23 +145,23 @@ pub(super) async fn deliver(
 
     let site = site_name(db).await;
     let times = Times::Email(site_settings::timezone(db).await);
-    let content = content(db, settings, event, &times, image).await;
+    let mut content = content(db, settings, event, &times, image).await;
+    public_service_content(db, event, &times, &mut content).await;
     let brand = crate::email_layout::brand(db).await;
     let subject = content
         .email
         .subject
         .clone()
         .unwrap_or_else(|| content.title.clone());
-    let base = base.trim_end_matches('/').to_string();
     for (to, token) in recipients {
-        let page = format!("{base}/unsubscribe?token={token}");
+        let links = crate::subscribers::stop_links(&base, &token);
         let (html, text) = email_body(
             &site,
             &content,
             settings,
             &brand,
             &Footer::Subscriber {
-                unsubscribe: page.clone(),
+                unsubscribe: links.page,
             },
         );
         let email = mailer::Email {
@@ -84,7 +170,7 @@ pub(super) async fn deliver(
             html,
             text,
             site_name: site.clone(),
-            unsubscribe: Some(format!("{base}/api/unsubscribe/{token}")),
+            unsubscribe: Some(links.one_click),
         };
         send_logged_email(db, event.kind(), &content.title, email).await;
     }

@@ -63,6 +63,7 @@ pub async fn after_check(db: &PgPool, service_id: &str) {
                 status_code: rows[0].2,
                 error: rows[0].3.clone(),
                 since,
+                repeat: false,
             },
         );
     } else if all_offline(0, needed) {
@@ -147,6 +148,7 @@ async fn resend_service_if_due(db: &PgPool, service_id: &str, last: &RecentCheck
             status_code: last.2,
             error: last.3.clone(),
             since,
+            repeat: true,
         },
     );
 }
@@ -220,7 +222,7 @@ pub(super) async fn group_went_down(
     .map(|done| done.rows_affected() == 1)
     .unwrap_or(false);
     if claimed {
-        send_group_down(db, group, service_id, needed, last, since).await;
+        send_group_down(db, group, service_id, needed, last, since, false).await;
     }
 }
 
@@ -231,6 +233,7 @@ pub(super) async fn send_group_down(
     needed: usize,
     last: &RecentCheck,
     since: DateTime<Utc>,
+    repeat: bool,
 ) {
     let mut down = down_in_group(db, &group.id, needed).await;
     if !down.iter().any(|id| id == service_id) {
@@ -245,6 +248,7 @@ pub(super) async fn send_group_down(
             status_code: last.2,
             error: last.3.clone(),
             since,
+            repeat,
         },
     );
 }
@@ -275,7 +279,7 @@ pub(super) async fn resend_if_due(
     .ok()
     .flatten();
     if let Some((since,)) = due {
-        send_group_down(db, group, service_id, needed, last, since).await;
+        send_group_down(db, group, service_id, needed, last, since, true).await;
     }
 }
 

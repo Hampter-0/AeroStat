@@ -48,6 +48,8 @@ struct StoredRow {
 #[derive(Serialize)]
 pub struct SubscriberList {
     enabled: bool,
+    /// The kinds of updates subscribers get.
+    events: Vec<String>,
     /// Mail is set up, so confirm links and updates can be sent.
     mail_ready: bool,
     /// The status page address is set, so the links in emails work.
@@ -93,6 +95,7 @@ pub async fn list(
     let choices = subscribers::choices(&state.db).await?;
     Ok(Json(SubscriberList {
         enabled: subscribers::turned_on(&state.db).await,
+        events: subscribers::events(&state.db).await,
         mail_ready: mailer::config().is_some(),
         url_ready: site_settings::public_url(&state.db).await.is_some(),
         subscribers: rows
@@ -133,6 +136,36 @@ pub async fn save_settings(
             "turned off updates by email"
         };
         activity::record(&state.db, &user, "subscribers", action, None, "", None).await;
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+pub struct EventsBody {
+    events: Vec<String>,
+}
+
+pub async fn save_events(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Json(body): Json<EventsBody>,
+) -> Result<StatusCode, ApiError> {
+    user.require("subscribers.edit")?;
+    let before = subscribers::events(&state.db).await;
+    let value = subscribers::events_value(&body.events);
+    site_settings::store(&state.db, site_settings::SUBSCRIBE_EVENTS, &value).await?;
+    let after = subscribers::events(&state.db).await;
+    if before != after {
+        activity::record(
+            &state.db,
+            &user,
+            "subscribers",
+            "changed which updates subscribers get",
+            None,
+            "",
+            Some(json!({ "before": before, "after": after })),
+        )
+        .await;
     }
     Ok(StatusCode::NO_CONTENT)
 }

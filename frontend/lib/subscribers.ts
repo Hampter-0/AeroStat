@@ -6,8 +6,21 @@ export interface Subscriber {
   created_at: string
 }
 
+export const SUBSCRIBER_EVENTS = [
+  'service_down',
+  'service_up',
+  'incident_created',
+  'incident_updated',
+  'incident_resolved',
+  'maintenance_scheduled',
+  'maintenance_started',
+  'maintenance_completed',
+  'maintenance_cancelled',
+]
+
 export interface SubscriberList {
   enabled: boolean
+  events: string[]
   mail_ready: boolean
   url_ready: boolean
   subscribers: Subscriber[]

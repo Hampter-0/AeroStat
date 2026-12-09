@@ -41,7 +41,7 @@ export default function SubscribeSwitch({ enabled, ready, canEdit }: { enabled: 
         <h2>Updates by email</h2>
         <p>
           Shows an Updates by email button on the status page. Visitors pick everything or some groups and confirm with a
-          link. They get an email for every incident and maintenance you post, never for automatic checks.
+          link. Below you choose which updates they get.
         </p>
       </div>
       <div className="subscribe-setting-switch">
