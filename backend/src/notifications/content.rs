@@ -57,6 +57,7 @@ pub(super) async fn content(
             status_code,
             error,
             since,
+            ..
         } => {
             let name = service_names(db, std::slice::from_ref(service_id))
                 .await
@@ -101,6 +102,7 @@ pub(super) async fn content(
             status_code,
             error,
             since,
+            ..
         } => {
             let cause_name = service_names(db, std::slice::from_ref(cause))
                 .await

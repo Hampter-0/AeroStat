@@ -60,6 +60,8 @@ pub const ANALYTICS_PROVIDERS: [&str; 4] = ["plausible", "umami", "matomo", "goo
 /// "true" lets visitors subscribe to updates by email. Saved from the
 /// Subscribers page, so it is not in KEYS.
 pub const SUBSCRIBE_EMAIL: &str = "subscribe_email";
+/// Which kinds of updates subscribers get, comma separated.
+pub const SUBSCRIBE_EVENTS: &str = "subscribe_events";
 pub const THEMES: [&str; 3] = ["default", "nord", "hampternom"];
 pub const COLOR_TOKENS: [&str; 16] = [
     "background",

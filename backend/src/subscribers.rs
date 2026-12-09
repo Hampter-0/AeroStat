@@ -13,6 +13,95 @@ pub const CONFIRM_DAYS: i32 = 7;
 /// The group key for services without a group.
 pub const OTHER: &str = "other";
 
+/// The kinds of updates subscribers can get. Certificates and slow responses
+/// stay with the team.
+pub const EVENTS: [&str; 9] = [
+    "service_down",
+    "service_up",
+    "incident_created",
+    "incident_updated",
+    "incident_resolved",
+    "maintenance_scheduled",
+    "maintenance_started",
+    "maintenance_completed",
+    "maintenance_cancelled",
+];
+
+/// What subscribers get until it is changed: only what the team posts.
+const DEFAULT_EVENTS: [&str; 7] = [
+    "incident_created",
+    "incident_updated",
+    "incident_resolved",
+    "maintenance_scheduled",
+    "maintenance_started",
+    "maintenance_completed",
+    "maintenance_cancelled",
+];
+
+/// Stored when nothing is picked, because an empty value means the default.
+const NO_EVENTS: &str = "none";
+
+pub async fn events(db: &PgPool) -> Vec<String> {
+    let stored = site_settings::all(db)
+        .await
+        .ok()
+        .and_then(|mut values| values.remove(site_settings::SUBSCRIBE_EVENTS));
+    match stored {
+        None => DEFAULT_EVENTS.iter().map(|kind| kind.to_string()).collect(),
+        Some(value) => parse_events(&value),
+    }
+}
+
+fn parse_events(value: &str) -> Vec<String> {
+    EVENTS
+        .iter()
+        .filter(|kind| value.split(',').any(|part| part.trim() == **kind))
+        .map(|kind| kind.to_string())
+        .collect()
+}
+
+/// The value to store for these picks.
+pub fn events_value(picked: &[String]) -> String {
+    let known: Vec<&str> = EVENTS
+        .iter()
+        .copied()
+        .filter(|kind| picked.iter().any(|pick| pick == kind))
+        .collect();
+    if known.is_empty() {
+        NO_EVENTS.to_string()
+    } else {
+        known.join(",")
+    }
+}
+
+/// The links to stop the emails: the page a person opens, and the address the
+/// one-click Unsubscribe button in mail apps posts to.
+pub struct StopLinks {
+    pub page: String,
+    pub one_click: String,
+}
+
+pub fn stop_links(base: &str, token: &str) -> StopLinks {
+    let base = base.trim_end_matches('/');
+    StopLinks {
+        page: format!("{base}/unsubscribe?token={token}"),
+        one_click: format!("{base}/api/unsubscribe/{token}"),
+    }
+}
+
+/// The line at the bottom of every email to a subscriber, as HTML and as text.
+pub fn stop_footer(site: &str, page: &str) -> (String, String) {
+    let html = format!(
+        r#"You get this email because you signed up for updates from {}. <a href="{}" style="color:#64748b">Stop these emails</a>"#,
+        crate::email_layout::escape(site),
+        crate::email_layout::escape(page)
+    );
+    let text = format!(
+        "You get this email because you signed up for updates from {site}.\nStop these emails: {page}"
+    );
+    (html, text)
+}
+
 /// Subscribing is turned on, mail is set up and the status page address is
 /// known, so the links in the emails work.
 pub async fn available(db: &PgPool) -> bool {
@@ -138,5 +227,22 @@ mod tests {
         assert!(valid_token(&new_token()));
         assert!(!valid_token("abc"));
         assert!(!valid_token(&"z".repeat(64)));
+    }
+
+    #[test]
+    fn events_round_trip() {
+        let picked = vec![
+            "service_down".to_string(),
+            "bogus".to_string(),
+            "incident_created".to_string(),
+        ];
+        let value = events_value(&picked);
+        assert_eq!(value, "service_down,incident_created");
+        assert_eq!(
+            parse_events(&value),
+            vec!["service_down", "incident_created"]
+        );
+        assert_eq!(events_value(&[]), "none");
+        assert!(parse_events("none").is_empty());
     }
 }

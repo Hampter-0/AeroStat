@@ -187,15 +187,7 @@ pub(super) fn email_body(
                 None => (html, text),
             }
         }
-        Footer::Subscriber { unsubscribe } => (
-            format!(
-                r#"You get this email because you signed up for updates from {site_html}. <a href="{}" style="color:#64748b">Stop these emails</a>"#,
-                escape(unsubscribe)
-            ),
-            format!(
-                "You get this email because you signed up for updates from {site}.\nStop these emails: {unsubscribe}"
-            ),
-        ),
+        Footer::Subscriber { unsubscribe } => crate::subscribers::stop_footer(site, unsubscribe),
     };
 
     let intro = match &content.email.html {

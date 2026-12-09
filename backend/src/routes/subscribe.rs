@@ -82,7 +82,7 @@ pub async fn subscribe(
     }
 
     let confirm = subscribers::new_token();
-    let (existing,): (bool,) = sqlx::query_as(
+    let (existing, token): (bool, String) = sqlx::query_as(
         r#"
         INSERT INTO subscribers (email, token, pending_hash, pending_group_ids, pending_at)
         VALUES ($1, $2, $3, $4, now())
@@ -90,7 +90,7 @@ pub async fn subscribe(
             pending_hash = EXCLUDED.pending_hash,
             pending_group_ids = EXCLUDED.pending_group_ids,
             pending_at = now()
-        RETURNING subscribers.confirmed_at IS NOT NULL
+        RETURNING subscribers.confirmed_at IS NOT NULL, subscribers.token
         "#,
     )
     .bind(&email)
@@ -103,7 +103,7 @@ pub async fn subscribe(
     let db = state.db.clone();
     let labels = subscribers::labels(&groups, &choices);
     tokio::spawn(async move {
-        if let Err(e) = send_confirm(&db, &email, &confirm, labels, existing).await {
+        if let Err(e) = send_confirm(&db, &email, &confirm, &token, labels, existing).await {
             tracing::warn!("Could not send a subscribe confirmation to {email}: {e}");
         }
     });
@@ -157,25 +157,80 @@ async fn may_email(state: &AppState, email: &str) -> bool {
     result.unwrap_or(true)
 }
 
+/// What the visitor picked, in words.
+fn chosen(labels: &Option<Vec<String>>) -> String {
+    match labels {
+        None => "everything on the status page".to_string(),
+        Some(names) => names.join(", "),
+    }
+}
+
+/// One email to a subscriber: a heading, a line of text, a button and an
+/// optional note, with the Stop these emails line at the bottom like every
+/// update.
+struct SubscriberMail<'a> {
+    to: &'a str,
+    token: &'a str,
+    title: String,
+    intro: String,
+    button: (String, &'a str),
+    note: Option<String>,
+}
+
+async fn send_subscriber_mail(
+    db: &sqlx::PgPool,
+    base: &str,
+    mail: SubscriberMail<'_>,
+) -> anyhow::Result<()> {
+    let site = crate::notifications::site_name(db).await;
+    let links = subscribers::stop_links(base, mail.token);
+    let (stop_html, stop_text) = subscribers::stop_footer(&site, &links.page);
+    let brand = crate::email_layout::brand(db).await;
+    let (link, label) = &mail.button;
+    let mut body = crate::email_layout::heading(&mail.title);
+    body.push_str(&crate::email_layout::paragraph(&mail.intro));
+    body.push_str(&brand.button(link, label));
+    let mut text = format!("{}\n\n{}\n\n{label}: {link}\n\n", mail.title, mail.intro);
+    if let Some(note) = &mail.note {
+        body.push_str(&crate::email_layout::note(note));
+        text.push_str(note);
+        text.push_str("\n\n");
+    }
+    body.push_str(&format!(
+        r#"<p class="sub" style="margin:16px 0 0;font-size:12px;line-height:1.5;color:#64748b">{stop_html}</p>"#
+    ));
+    text.push_str("--\n");
+    text.push_str(&stop_text);
+    mailer::send(mailer::Email {
+        to: mail.to.to_string(),
+        subject: format!("[{site}] {}", mail.title),
+        html: brand.page(&body),
+        text,
+        site_name: site,
+        unsubscribe: Some(links.one_click),
+    })
+    .await
+}
+
+async fn status_page(db: &sqlx::PgPool) -> anyhow::Result<String> {
+    site_settings::public_url(db)
+        .await
+        .map(|url| url.trim_end_matches('/').to_string())
+        .ok_or_else(|| anyhow::anyhow!("The status page address is not set"))
+}
+
 async fn send_confirm(
     db: &sqlx::PgPool,
     to: &str,
+    confirm: &str,
     token: &str,
     labels: Option<Vec<String>>,
     existing: bool,
 ) -> anyhow::Result<()> {
-    let base = site_settings::public_url(db)
-        .await
-        .ok_or_else(|| anyhow::anyhow!("The status page address is not set"))?;
-    let link = format!(
-        "{}/subscribe/confirm?token={token}",
-        base.trim_end_matches('/')
-    );
+    let base = status_page(db).await?;
+    let link = format!("{base}/subscribe/confirm?token={confirm}");
     let site = crate::notifications::site_name(db).await;
-    let what = match &labels {
-        None => "everything on the status page".to_string(),
-        Some(names) => names.join(", "),
-    };
+    let what = chosen(&labels);
     let (title, intro, button) = if existing {
         (
             "Confirm your new choices".to_string(),
@@ -192,20 +247,56 @@ async fn send_confirm(
     let note = format!(
         "The link works for {CONFIRM_DAYS} days. If this wasn't you, ignore this email and nothing changes."
     );
-    let brand = crate::email_layout::brand(db).await;
-    let mut body = crate::email_layout::heading(&title);
-    body.push_str(&crate::email_layout::paragraph(&intro));
-    body.push_str(&brand.button(&link, button));
-    body.push_str(&crate::email_layout::note(&note));
-    let text = format!("{title}\n\n{intro}\n\n{button}: {link}\n\n{note}");
-    mailer::send(mailer::Email {
-        to: to.to_string(),
-        subject: format!("[{site}] {title}"),
-        html: brand.page(&body),
-        text,
-        site_name: site,
-        unsubscribe: None,
-    })
+    send_subscriber_mail(
+        db,
+        &base,
+        SubscriberMail {
+            to,
+            token,
+            title,
+            intro,
+            button: (link, button),
+            note: Some(note),
+        },
+    )
+    .await
+}
+
+/// Sent right after the link is clicked, so people know it worked and have
+/// the stop link at hand.
+async fn send_welcome(
+    db: &sqlx::PgPool,
+    to: &str,
+    token: &str,
+    labels: Option<Vec<String>>,
+    first_time: bool,
+) -> anyhow::Result<()> {
+    let base = status_page(db).await?;
+    let site = crate::notifications::site_name(db).await;
+    let what = chosen(&labels);
+    let (title, intro) = if first_time {
+        (
+            "You get updates by email".to_string(),
+            format!("You now get an email from {site} when an outage or maintenance is posted. Your choice: {what}."),
+        )
+    } else {
+        (
+            "Your new choices are saved".to_string(),
+            format!("You now get emails from {site} about: {what}."),
+        )
+    };
+    send_subscriber_mail(
+        db,
+        &base,
+        SubscriberMail {
+            to,
+            token,
+            title,
+            intro,
+            button: (base.clone(), "View the status page"),
+            note: None,
+        },
+    )
     .await
 }
 
@@ -229,33 +320,48 @@ pub async fn confirm(
     if !subscribers::valid_token(token) {
         return Err(expired());
     }
-    let row: Option<(String, Option<Vec<String>>)> = sqlx::query_as(
+    let row: Option<(String, Option<Vec<String>>, String, bool)> = sqlx::query_as(
         r#"
+        WITH found AS (
+            SELECT id, confirmed_at IS NULL AS first_time FROM subscribers
+            WHERE pending_hash = $1 AND pending_at > now() - make_interval(days => $2)
+            FOR UPDATE
+        )
         UPDATE subscribers SET
-            confirmed_at = COALESCE(confirmed_at, now()),
+            confirmed_at = COALESCE(subscribers.confirmed_at, now()),
             group_ids = pending_group_ids,
             pending_hash = NULL,
             pending_group_ids = NULL,
             pending_at = NULL
-        WHERE pending_hash = $1 AND pending_at > now() - make_interval(days => $2)
-        RETURNING email, group_ids
+        FROM found
+        WHERE subscribers.id = found.id
+        RETURNING subscribers.email, subscribers.group_ids, subscribers.token, found.first_time
         "#,
     )
     .bind(hash_token(token))
     .bind(CONFIRM_DAYS)
     .fetch_optional(&state.db)
     .await?;
-    let (email, groups) = row.ok_or_else(expired)?;
+    let (email, groups, token, first_time) = row.ok_or_else(expired)?;
     let choices = subscribers::choices(&state.db).await?;
+    let labels = subscribers::labels(&groups, &choices);
+    let db = state.db.clone();
+    let to = email.clone();
+    let picked = labels.clone();
+    tokio::spawn(async move {
+        if let Err(e) = send_welcome(&db, &to, &token, picked, first_time).await {
+            tracing::warn!("Could not send the welcome email to {to}: {e}");
+        }
+    });
     Ok(Json(Confirmed {
         email,
-        groups: subscribers::labels(&groups, &choices),
+        groups: labels,
     }))
 }
 
 fn expired() -> ApiError {
     ApiError::BadRequest(
-        "This link has expired or was already used. Subscribe again on the status page.".into(),
+        "This link has expired or was already used. Sign up again on the status page.".into(),
     )
 }
 
@@ -272,12 +378,11 @@ pub async fn lookup(
     if !subscribers::valid_token(&token) {
         return Err(ApiError::NotFound);
     }
-    let email: Option<String> = sqlx::query_scalar(
-        "SELECT email FROM subscribers WHERE token = $1 AND confirmed_at IS NOT NULL",
-    )
-    .bind(&token)
-    .fetch_optional(&state.db)
-    .await?;
+    let email: Option<String> =
+        sqlx::query_scalar("SELECT email FROM subscribers WHERE token = $1")
+            .bind(&token)
+            .fetch_optional(&state.db)
+            .await?;
     Ok(Json(Subscription {
         email: email.ok_or(ApiError::NotFound)?,
     }))

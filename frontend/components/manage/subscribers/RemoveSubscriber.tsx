@@ -13,7 +13,7 @@ export default function RemoveSubscriber({ id, email }: { id: number; email: str
   useResultToast(state)
   const confirmRemove = useConfirmedSubmit(formAction, {
     title: 'Remove ' + email + '?',
-    message: 'They get no more updates. They can subscribe again on the status page.',
+    message: 'They get no more updates. They can sign up again on the status page.',
     confirmText: 'Remove',
     danger: true,
   })

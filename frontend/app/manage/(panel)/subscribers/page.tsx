@@ -7,6 +7,7 @@ import SearchField from '@/components/manage/SearchField'
 import Table from '@/components/manage/Table'
 import RemoveSubscriber from '@/components/manage/subscribers/RemoveSubscriber'
 import SubscribeSwitch from '@/components/manage/subscribers/SubscribeSwitch'
+import SubscriberEvents from '@/components/manage/subscribers/SubscriberEvents'
 import { getSiteConfig } from '@/lib/branding'
 import { can, manageFetch, requireUser } from '@/lib/manage'
 import {
@@ -103,7 +104,7 @@ export default async function SubscribersPage({ searchParams }: { searchParams: 
     <div className="manage-page">
       <PageHeader
         title="Subscribers"
-        description="People who get incident and maintenance updates by email."
+        description="People who get updates from the status page by email."
         variant="activity-header"
         action={<SearchField value={query.q} params={kept} label="Search subscribers" />}
       />
@@ -118,6 +119,10 @@ export default async function SubscribersPage({ searchParams }: { searchParams: 
             {!data.url_ready && <Link href="/manage/settings?tab=general">Set the status page address</Link>}
           </p>
         )}
+      </section>
+
+      <section className="manage-panel">
+        <SubscriberEvents events={data.events} canEdit={can(user, 'subscribers.edit')} />
       </section>
 
       <section className="manage-panel activity-panel">

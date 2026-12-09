@@ -87,6 +87,8 @@ pub enum Event {
         /// Why the last check failed, in words.
         error: Option<String>,
         since: DateTime<Utc>,
+        /// A reminder while it stays down, not the first message.
+        repeat: bool,
     },
     CertificateExpiring {
         service_id: String,
@@ -105,6 +107,7 @@ pub enum Event {
         status_code: Option<i32>,
         error: Option<String>,
         since: DateTime<Utc>,
+        repeat: bool,
     },
     /// Everything in such a group works again.
     GroupUp {
