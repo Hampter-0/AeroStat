@@ -1,11 +1,30 @@
 name: aerostat
 
 services:
+  # Makes the database password and keys once, in the secrets volume.
+  # Values in .env win, so nothing changes for installs that set them.
+  init:
+    image: hampternom/aerostat-backend:${AEROSTAT_VERSION:-latest}
+    command: ["init-secrets"]
+    user: "0"
+    restart: "no"
+    environment:
+      DB_USER: ${DB_USER:-aerostat}
+      DB_PASSWORD: ${DB_PASSWORD:-}
+      DB_NAME: ${DB_NAME:-aerostat}
+    volumes:
+      - secrets:/secrets
+
   frontend:
     image: hampternom/aerostat-frontend:${AEROSTAT_VERSION:-latest}
     restart: unless-stopped
     depends_on:
-      - backend
+      init:
+        condition: service_completed_successfully
+      backend:
+        condition: service_started
+    volumes:
+      - secrets:/secrets:ro
     ports:
       - "${AEROSTAT_BIND:-0.0.0.0}:${AEROSTAT_PORT:-3000}:3000"
     environment:
@@ -14,12 +33,14 @@ services:
       CONTACT_URL: ${CONTACT_URL:-}
       PRIMARY_COLOR: ${PRIMARY_COLOR:-#1678c2}
       TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-1}
-      NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: ${NEXT_SERVER_ACTIONS_ENCRYPTION_KEY:?Set NEXT_SERVER_ACTIONS_ENCRYPTION_KEY in .env (openssl rand -base64 32)}
+      NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: ${NEXT_SERVER_ACTIONS_ENCRYPTION_KEY:-}
 
   backend:
     image: hampternom/aerostat-backend:${AEROSTAT_VERSION:-latest}
     restart: unless-stopped
     depends_on:
+      init:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
       postgres:
@@ -29,8 +50,9 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - backups:/data/backups
+      - secrets:/secrets:ro
     environment:
-      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
+      DATABASE_URL: ${DATABASE_URL:-}
       REDIS_URL: redis://redis:6379
       METRICS_RETENTION_DAYS: ${METRICS_RETENTION_DAYS:-60}
       SESSION_DAYS: ${SESSION_DAYS:-30}
@@ -76,12 +98,16 @@ services:
     image: postgres:17-alpine
     restart: unless-stopped
     profiles: ["postgres"]
+    depends_on:
+      init:
+        condition: service_completed_successfully
     environment:
       POSTGRES_USER: ${DB_USER:-aerostat}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-change_me}
+      POSTGRES_PASSWORD_FILE: /secrets/db_password
       POSTGRES_DB: ${DB_NAME:-aerostat}
     volumes:
       - postgres-data:/var/lib/postgresql/data
+      - secrets:/secrets:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 30s
@@ -90,6 +116,41 @@ services:
       start_period: 30s
       start_interval: 1s
 
+  # HTTPS with a free certificate, made and renewed by Caddy. Set
+  # AEROSTAT_DOMAIN and point its DNS to this server. Start it with:
+  # docker compose --profile caddy up -d
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    profiles: ["caddy"]
+    depends_on:
+      - frontend
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    command: ["caddy", "reverse-proxy", "--from", "${AEROSTAT_DOMAIN:-localhost}", "--to", "frontend:3000"]
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+
+  # Reach AeroStat through Cloudflare without opening ports. Make a tunnel
+  # in the Cloudflare dashboard with the service http://frontend:3000 and
+  # put its token in CLOUDFLARE_TUNNEL_TOKEN. Start it with:
+  # docker compose --profile tunnel up -d
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    profiles: ["tunnel"]
+    depends_on:
+      - frontend
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+
 volumes:
   postgres-data:
   backups:
+  secrets:
+  caddy-data:
+  caddy-config:

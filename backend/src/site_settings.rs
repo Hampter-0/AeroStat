@@ -48,6 +48,9 @@ pub const HIDE_POWERED_BY: &str = "hide_powered_by";
 /// "true" keeps checks away from private addresses like 192.168.x.x and
 /// localhost. Cloud metadata addresses are always blocked.
 pub const BLOCK_PRIVATE_CHECKS: &str = "block_private_checks";
+/// Proxies whose X-Forwarded-For is believed, one IP address or CIDR range
+/// per line. Empty keeps the TRUSTED_PROXY_HOPS behaviour.
+pub const TRUSTED_PROXIES: &str = "trusted_proxies";
 pub const THEMES: [&str; 3] = ["default", "nord", "hampternom"];
 pub const COLOR_TOKENS: [&str; 16] = [
     "background",
@@ -93,7 +96,7 @@ pub const NOTICE_KINDS: [&str; 5] = [
     "maintenance_planned",
 ];
 
-pub const KEYS: [&str; 20] = [
+pub const KEYS: [&str; 21] = [
     SITE_NAME,
     SITE_DESCRIPTION,
     CONTACT_URL,
@@ -114,6 +117,7 @@ pub const KEYS: [&str; 20] = [
     THEME_COLORS,
     HIDE_POWERED_BY,
     BLOCK_PRIVATE_CHECKS,
+    TRUSTED_PROXIES,
 ];
 
 /// The settings permission needed to change a key, one per tab in the panel.
@@ -181,6 +185,32 @@ async fn get(db: &PgPool, key: &str) -> anyhow::Result<Option<String>> {
 /// The status page address without a trailing slash, when it is set.
 pub async fn public_url(db: &PgPool) -> Option<String> {
     get(db, PUBLIC_URL).await.ok().flatten()
+}
+
+/// One IP address or CIDR range, like 10.0.0.0/8 or 2400:cb00::/32.
+pub fn valid_proxy(entry: &str) -> bool {
+    let (address, prefix) = match entry.split_once('/') {
+        Some((address, prefix)) => (address, Some(prefix)),
+        None => (entry, None),
+    };
+    let Ok(ip) = address.parse::<std::net::IpAddr>() else {
+        return false;
+    };
+    let max = if ip.is_ipv4() { 32 } else { 128 };
+    match prefix {
+        None => true,
+        Some(prefix) => prefix.parse::<u8>().is_ok_and(|bits| bits <= max),
+    }
+}
+
+/// The trusted proxies, one per line.
+pub async fn trusted_proxies(db: &PgPool) -> Vec<String> {
+    get(db, TRUSTED_PROXIES)
+        .await
+        .ok()
+        .flatten()
+        .map(|text| text.lines().map(str::to_string).collect())
+        .unwrap_or_default()
 }
 
 /// The site's timezone; UTC when unset or unreadable.
@@ -267,4 +297,19 @@ pub fn day_bounds(date: NaiveDate, tz: Tz) -> (DateTime<Utc>, DateTime<Utc>) {
 pub async fn apply_block_private(db: &PgPool) {
     let block = matches!(get(db, BLOCK_PRIVATE_CHECKS).await, Ok(Some(value)) if value == "true");
     crate::services::address_guard::set_block_private(block);
+}
+
+#[cfg(test)]
+mod proxy_tests {
+    use super::valid_proxy;
+
+    #[test]
+    fn proxies_are_addresses_or_ranges() {
+        assert!(valid_proxy("10.0.0.1"));
+        assert!(valid_proxy("173.245.48.0/20"));
+        assert!(valid_proxy("2400:cb00::/32"));
+        assert!(!valid_proxy("10.0.0.0/33"));
+        assert!(!valid_proxy("example.com"));
+        assert!(!valid_proxy("10.0.0/8"));
+    }
 }

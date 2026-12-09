@@ -160,6 +160,12 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
       postgresNote = 'AeroStat supports PostgreSQL 16 and newer. Update your database to keep getting new features and fixes'
     }
   }
+  let passwordValue = 'Changed'
+  let passwordNote = 'The database doesn’t use a password everyone knows'
+  if (health.default_db_password) {
+    passwordValue = 'change_me'
+    passwordNote = 'The database still uses the example password. Pick a new one, see Updating in the docs'
+  }
   const migrationsOk = health.migrations_applied === health.migrations_total
   let migrationsNote = 'Some migrations did not run. Check the backend logs'
   if (migrationsOk) {
@@ -338,6 +344,7 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
             />
             <HealthTile ok={postgresOk} label="PostgreSQL version" value={postgresTileValue} note={postgresNote} />
             <HealthTile ok={lastCheckOk} label="Last service check" value={lastCheckValue} note={lastCheckNote} />
+            <HealthTile ok={!health.default_db_password} label="Database password" value={passwordValue} note={passwordNote} />
           </div>
         </section>
       )}

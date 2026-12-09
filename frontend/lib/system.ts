@@ -31,6 +31,7 @@ export interface SystemInfo {
     database_ms: number | null
     redis_ms: number | null
     last_check_at: string | null
+    default_db_password: boolean
   }
   history: {
     version: string

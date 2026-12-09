@@ -1001,3 +1001,22 @@
     text-decoration: underline;
     cursor: pointer;
 }
+
+.trusted-proxies-ip {
+    margin: 0;
+    color: var(--muted);
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+
+.trusted-proxies-ip strong {
+    color: var(--text);
+    font-family: var(--font-mono, monospace);
+    font-weight: 500;
+}
+
+.trusted-proxies-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}

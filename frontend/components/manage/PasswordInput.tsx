@@ -10,6 +10,7 @@ export default function PasswordInput({
   autoFocus,
   minLength,
   inputRef,
+  optional,
 }: {
   name: string
   autoComplete: string
@@ -17,6 +18,7 @@ export default function PasswordInput({
   autoFocus?: boolean
   minLength?: number
   inputRef?: Ref<HTMLInputElement>
+  optional?: boolean
 }) {
   const [shown, setShown] = useState(false)
 
@@ -44,7 +46,7 @@ export default function PasswordInput({
         autoFocus={autoFocus}
         minLength={minLength}
         ref={inputRef}
-        required
+        required={!optional}
       />
       <button type="button" className="password-toggle" onClick={toggle} aria-label={label} title={label}>
         {icon}

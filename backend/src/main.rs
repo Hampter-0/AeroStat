@@ -16,6 +16,7 @@ mod notification_templates;
 mod notifications;
 mod passkeys;
 mod routes;
+mod secrets;
 mod security_mail;
 mod services;
 mod site_settings;
@@ -47,6 +48,12 @@ async fn main() -> anyhow::Result<()> {
         .with(filter)
         .with(tracing_subscriber::fmt::layer())
         .init();
+
+    if let Some(Commands::InitSecrets { dir }) = &cli.command {
+        let dir = dir.clone().unwrap_or_else(secrets::default_dir);
+        secrets::init(&dir)?;
+        return Ok(());
+    }
 
     let settings = config::Settings::load()?;
     let pool = db::connect(&settings.database_url).await?;
@@ -84,6 +91,7 @@ async fn main() -> anyhow::Result<()> {
             );
             return Ok(());
         }
+        Some(Commands::InitSecrets { .. }) => {}
         None => {}
     }
 
@@ -107,6 +115,7 @@ async fn main() -> anyhow::Result<()> {
     .execute(&pool)
     .await?;
 
+    routes::manage::setup::init(&pool).await?;
     site_settings::apply_block_private(&pool).await;
     services::spawn_all(pool.clone());
     tracing::info!("Service checker started");
