@@ -15,12 +15,12 @@
 
 **A self-hosted status page with uptime monitoring, incidents and maintenance.**
 
-AeroStat checks your services over HTTP(S), TCP and DNS, shows their uptime per day for the last 60 days,
+AeroStat checks your websites, servers, databases, mail and game servers, shows their uptime per day for the last 60 days,
 and lets you post incidents and planned maintenance from a small admin panel.
 
-Runs with Docker Compose next to Postgres and Redis, and is configured with a single `.env` file.
+Runs with Docker Compose next to Postgres and Redis. You set it up in the browser and change everything from the panel.
 
-**[Documentation](https://aerostatus.nl/docs/)** · **[Website](https://aerostatus.nl)** · **[Releases](https://github.com/Hampter-0/AeroStat/releases)**
+**[Documentation](https://aerostatus.nl/docs/)** - **[Website](https://aerostatus.nl)** - **[Releases](https://github.com/Hampter-0/AeroStat/releases)**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/status-page.png" />

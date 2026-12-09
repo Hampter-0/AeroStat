@@ -4,6 +4,18 @@ What changed in each release. The GitHub release for a version shows its section
 
 Add a section per release, newest first, with the version as the heading (`## 1.2.3`). Use `###` headings inside it, for example New, Fixes and Changes.
 
+## 0.38.1
+
+### Fixes
+
+- **The status page header fits again on tablets and small laptops.** With a long site name, a Contact link or the **Updates by email** button, the menu ran off the screen. The header now checks whether everything fits and switches to the menu button when it doesn't. A very long site name gets cut off with dots instead of pushing the rest away.
+- **No more sideways scrolling on phones.** The hidden tooltips of the uptime bars stuck out past the edge of the screen, so phones made the whole status page wider than the screen. They now stay inside the card.
+
+### Changes
+
+- **Plainer words for email updates.** Visitors no longer see "subscription", which sounded like something to pay for. The emails and pages now say **Confirm your email**, **Updates are on** and **Stop email updates**, and the link at the bottom of every update email says **Stop these emails**.
+- **README.** A new screenshot where everything is operational, a note that you set AeroStat up in the browser and the panel, and links split by dashes.
+
 ## 0.38.0
 
 ### New

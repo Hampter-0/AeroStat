@@ -1,7 +1,7 @@
 import { LinkGoneCard, UnsubscribeCard } from '@/components/status/SubscriptionCards'
 
 export const metadata = {
-  title: 'Unsubscribe',
+  title: 'Stop email updates',
   robots: { index: false },
 }
 
@@ -25,7 +25,7 @@ export default async function UnsubscribePage({ searchParams }: { searchParams: 
     email = await lookup(token)
   }
   if (!token || !email) {
-    return <LinkGoneCard title="Already unsubscribed" message="This link no longer belongs to a subscription. You get no more updates at this address." />
+    return <LinkGoneCard title="Updates already stopped" message="You get no more updates at this address." />
   }
   return <UnsubscribeCard token={token} email={email} />
 }

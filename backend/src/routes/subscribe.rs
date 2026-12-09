@@ -184,9 +184,9 @@ async fn send_confirm(
         )
     } else {
         (
-            "Confirm your subscription".to_string(),
+            "Confirm your email".to_string(),
             format!("Confirm that you want an email from {site} when an outage or maintenance is posted. Your choice: {what}."),
-            "Confirm subscription",
+            "Confirm my email",
         )
     };
     let note = format!(

@@ -189,11 +189,11 @@ pub(super) fn email_body(
         }
         Footer::Subscriber { unsubscribe } => (
             format!(
-                r#"You get this email because you subscribed to updates from {site_html}. <a href="{}" style="color:#64748b">Unsubscribe</a>"#,
+                r#"You get this email because you signed up for updates from {site_html}. <a href="{}" style="color:#64748b">Stop these emails</a>"#,
                 escape(unsubscribe)
             ),
             format!(
-                "You get this email because you subscribed to updates from {site}.\nUnsubscribe: {unsubscribe}"
+                "You get this email because you signed up for updates from {site}.\nStop these emails: {unsubscribe}"
             ),
         ),
     };

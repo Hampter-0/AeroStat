@@ -1,7 +1,7 @@
 import { ConfirmCard, LinkGoneCard } from '@/components/status/SubscriptionCards'
 
 export const metadata = {
-  title: 'Confirm your subscription',
+  title: 'Confirm your email',
   robots: { index: false },
 }
 

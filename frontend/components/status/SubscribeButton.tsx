@@ -138,7 +138,7 @@ export default function SubscribeButton() {
         <div className="activity-dialog-head">
           <div>
             <h2>Status updates by email</h2>
-            <p>We email you when we post an outage or planned maintenance. You confirm with a link first, and every email has an unsubscribe link.</p>
+            <p>We email you when we post an outage or planned maintenance. You confirm with a link first, and every update email has a link to stop them.</p>
           </div>
           <button type="button" className="icon-button" onClick={close} aria-label="Close">
             <X />
