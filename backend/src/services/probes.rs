@@ -10,9 +10,6 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpStream, UdpSocket};
 use tokio::time::timeout;
 
-const TIMEOUT: Duration = Duration::from_secs(10);
-const TIMEOUT_TEXT: &str = "It did not answer within 10 seconds.";
-
 /// Default port per check type, used when only a host is given.
 pub fn default_port(check_type: &str) -> Option<u16> {
     match check_type {
@@ -29,16 +26,16 @@ pub fn default_port(check_type: &str) -> Option<u16> {
     }
 }
 
-pub async fn run(check_type: &str, target: &str) -> Result<(), String> {
-    match timeout(TIMEOUT, probe(check_type, target)).await {
+pub async fn run(check_type: &str, target: &str, limit: Duration) -> Result<(), String> {
+    match timeout(limit, probe(check_type, target, limit)).await {
         Ok(result) => result,
-        Err(_) => Err(TIMEOUT_TEXT.to_string()),
+        Err(_) => Err(crate::services::checker::timeout_text(limit)),
     }
 }
 
-async fn probe(check_type: &str, target: &str) -> Result<(), String> {
+async fn probe(check_type: &str, target: &str, limit: Duration) -> Result<(), String> {
     match check_type {
-        "ping" => ping(target).await,
+        "ping" => ping(target, limit).await,
         "postgres" => postgres(target).await,
         "mysql" => mysql(target).await,
         "redis" => redis(target).await,
@@ -73,7 +70,7 @@ async fn connect(target: &str) -> Result<TcpStream, String> {
 
 /// Up when the host answers an ICMP echo. Uses an unprivileged ICMP socket,
 /// which Docker allows by default.
-async fn ping(host: &str) -> Result<(), String> {
+async fn ping(host: &str, limit: Duration) -> Result<(), String> {
     let ip: IpAddr = match host.trim_matches(['[', ']']).parse() {
         Ok(ip) => ip,
         Err(_) => resolve(&format!("{host}:0")).await?.ip(),
@@ -94,11 +91,11 @@ async fn ping(host: &str) -> Result<(), String> {
     let mut pinger = client
         .pinger(ip, surge_ping::PingIdentifier(rand::random()))
         .await;
-    pinger.timeout(TIMEOUT);
+    pinger.timeout(limit);
     match pinger.ping(surge_ping::PingSequence(0), &[0; 16]).await {
         Ok(_) => Ok(()),
         Err(surge_ping::SurgeError::Timeout { .. }) => {
-            Err("It did not answer the ping within 10 seconds.".to_string())
+            Err(crate::services::checker::timeout_text(limit).replace("answer", "answer the ping"))
         }
         Err(e) => Err(format!("The ping failed: {e}.")),
     }

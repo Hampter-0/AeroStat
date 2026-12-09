@@ -26,6 +26,22 @@ function parseStatuses(value: string): number[] | null {
   return statuses
 }
 
+function optionalNumber(formData: FormData, key: string): number | null {
+  const value = text(formData, key).trim()
+  if (value === '') {
+    return null
+  }
+  return Math.round(Number(value))
+}
+
+function numberOr(formData: FormData, key: string, fallback: number): number {
+  const value = optionalNumber(formData, key)
+  if (value === null) {
+    return fallback
+  }
+  return value
+}
+
 function intervalSeconds(formData: FormData): number {
   const amount = Number(text(formData, 'interval_amount'))
   let multiplier = 1
@@ -65,6 +81,14 @@ function serviceBody(formData: FormData) {
   if (certText !== '') {
     certDays = Math.round(Number(certText))
   }
+  let method = text(formData, 'http_method')
+  if (method === '') {
+    method = 'GET'
+  }
+  let authType = text(formData, 'auth_type')
+  if (authType === '') {
+    authType = 'none'
+  }
   return {
     name: text(formData, 'name'),
     check_type: checkType,
@@ -79,6 +103,23 @@ function serviceBody(formData: FormData) {
     docker_host_id: dockerHostId,
     slow_above_ms: slowAbove,
     check_interval_seconds: intervalSeconds(formData),
+    http_method: method,
+    http_headers: text(formData, 'http_headers'),
+    http_body: text(formData, 'http_body'),
+    auth_type: authType,
+    auth_username: text(formData, 'auth_username'),
+    auth_secret: text(formData, 'auth_secret'),
+    ignore_tls: formData.get('ignore_tls') === 'on',
+    timeout_seconds: numberOr(formData, 'timeout_seconds', 10),
+    max_redirects: numberOr(formData, 'max_redirects', 10),
+    upside_down: formData.get('upside_down') === 'on',
+    down_after_checks: optionalNumber(formData, 'down_after_checks'),
+    retry_interval_seconds: optionalNumber(formData, 'retry_interval_seconds'),
+    json_path: text(formData, 'json_path'),
+    json_expected: text(formData, 'json_expected'),
+    http_proxy: text(formData, 'http_proxy'),
+    client_cert: text(formData, 'client_cert'),
+    client_key: text(formData, 'client_key'),
   }
 }
 
@@ -127,6 +168,26 @@ export async function deleteService(_state: FormState, formData: FormData): Prom
   refreshAll()
   await flash('Service deleted')
   redirect('/manage/services')
+}
+
+export async function pauseService(_state: FormState, formData: FormData): Promise<FormState> {
+  const id = text(formData, 'id')
+  const paused = text(formData, 'paused') === 'true'
+  try {
+    await manageFetch('/services/' + encodeURIComponent(id) + '/pause', {
+      method: 'POST',
+      body: JSON.stringify({ paused: paused }),
+    })
+  } catch (error) {
+    return { error: errorMessage(error), success: null }
+  }
+  refreshAll()
+  revalidatePath('/manage/services/' + id)
+  revalidatePath('/', 'layout')
+  if (paused) {
+    return { error: null, success: 'Paused. No checks and no alerts until you resume it.' }
+  }
+  return { error: null, success: 'Resumed. It will be checked within a few seconds.' }
 }
 
 export async function moveService(_state: FormState, formData: FormData): Promise<FormState> {

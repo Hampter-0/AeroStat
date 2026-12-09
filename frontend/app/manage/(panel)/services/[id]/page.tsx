@@ -4,6 +4,8 @@ import DeleteForm from '@/components/manage/DeleteForm'
 import BadgeCard from '@/components/manage/services/BadgeCard'
 import ServiceChecks from '@/components/manage/services/ServiceChecks'
 import ServiceForm from '@/components/manage/services/ServiceForm'
+import PauseCard from '@/components/manage/services/PauseCard'
+import PushCard from '@/components/manage/services/PushCard'
 import type { DockerHostsResponse } from '@/lib/docker'
 import { getSiteConfig } from '@/lib/branding'
 import { can, manageFetch, requireUser } from '@/lib/manage'
@@ -50,6 +52,14 @@ export default async function EditServicePage({ params }: { params: Promise<{ id
   } catch {
     checks = []
   }
+  let lastPushText: string | null = null
+  if (service.last_push_at) {
+    lastPushText = formatDateTimeShort(service.last_push_at, timezone)
+  }
+  let pausedText: string | null = null
+  if (service.paused_at) {
+    pausedText = formatDateTimeShort(service.paused_at, timezone)
+  }
   let certificateText: string | null = null
   if (service.cert_expires_at) {
     certificateText = formatDateTimeShort(service.cert_expires_at, timezone)
@@ -94,6 +104,13 @@ export default async function EditServicePage({ params }: { params: Promise<{ id
         title={service.name}
         description={<>ID <code>{service.id}</code>. Used in links and the API, it doesn&apos;t change when you rename the service.</>}
       />
+      {can(user, 'services.edit') && <PauseCard serviceId={service.id} pausedText={pausedText} />}
+      {!can(user, 'services.edit') && pausedText && (
+        <section className="manage-panel">
+          <h2>Paused</h2>
+          <p className="field-hint">Paused since {pausedText}. No checks and no alerts until someone resumes it.</p>
+        </section>
+      )}
       {can(user, 'services.edit') && (
         <section className="manage-panel">
           <ServiceForm groups={data.groups} service={service} defaultGroupId="" certificateText={certificateText} dockerHosts={dockerHosts} />
@@ -106,10 +123,12 @@ export default async function EditServicePage({ params }: { params: Promise<{ id
               <dt>Check type</dt>
               <dd>{checkTypeLabel(service.check_type)}</dd>
             </div>
-            <div className="config-row">
-              <dt>{targetLabel}</dt>
-              <dd>{service.url}</dd>
-            </div>
+            {service.check_type !== 'push' && (
+              <div className="config-row">
+                <dt>{targetLabel}</dt>
+                <dd>{service.url}</dd>
+              </div>
+            )}
             {service.check_type === 'http' && (
               <div className="config-row">
                 <dt>Expected status codes</dt>
@@ -150,7 +169,10 @@ export default async function EditServicePage({ params }: { params: Promise<{ id
           </dl>
         </section>
       )}
-      <ServiceChecks serviceId={service.id} checks={checks} timezone={timezone} canTest={can(user, 'services.check')} />
+      {service.check_type === 'push' && service.push_token && (
+        <PushCard pushUrl={baseUrl + '/api/push/' + service.push_token} lastPushText={lastPushText} />
+      )}
+      <ServiceChecks serviceId={service.id} checks={checks} timezone={timezone} canTest={can(user, 'services.check') && service.check_type !== 'push'} />
       <BadgeCard serviceId={service.id} serviceName={service.name} baseUrl={baseUrl} />
       {can(user, 'services.delete') && (
         <section className="manage-panel danger">

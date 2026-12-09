@@ -128,11 +128,22 @@ impl reqwest::dns::Resolve for GuardedResolver {
     }
 }
 
-/// Follows up to 10 redirects, but never to a blocked IP address.
-pub fn redirect_policy() -> reqwest::redirect::Policy {
-    reqwest::redirect::Policy::custom(|attempt| {
-        if attempt.previous().len() >= 10 {
-            return attempt.error("Too many redirects.");
+/// Why a check failed after following its maximum number of redirects.
+pub const TOO_MANY_REDIRECTS: &str =
+    "It redirected more often than allowed. Raise Follow redirects, or check the address.";
+
+/// How many redirects a check follows unless the service says otherwise.
+pub const DEFAULT_REDIRECTS: usize = 10;
+
+/// Follows up to `max` redirects, but never to a blocked IP address. With 0
+/// the redirect itself is the answer, so its status code can be expected.
+pub fn redirect_policy(max: usize) -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(move |attempt| {
+        if max == 0 {
+            return attempt.stop();
+        }
+        if attempt.previous().len() >= max {
+            return attempt.error(TOO_MANY_REDIRECTS);
         }
         if check_url(attempt.url().as_str()).is_err() {
             return attempt.error(BLOCKED_MESSAGE);
@@ -145,12 +156,55 @@ pub fn redirect_policy() -> reqwest::redirect::Policy {
 /// opens a new connection, so the guard sees each one and the response time
 /// includes connecting, like for a real visitor.
 pub fn http_client(user_agent: &str) -> reqwest::Result<reqwest::Client> {
-    reqwest::Client::builder()
+    http_client_with(user_agent, ClientOptions::default())
+}
+
+/// A service's own choices for the HTTP client of its checks.
+pub struct ClientOptions {
+    pub ignore_tls: bool,
+    pub max_redirects: usize,
+    /// Like http://proxy:3128 or socks5://proxy:1080.
+    pub proxy: Option<String>,
+    /// A client certificate and key for mTLS.
+    pub identity: Option<reqwest::Identity>,
+    /// WebSocket handshakes only work over HTTP/1.1.
+    pub http1_only: bool,
+}
+
+impl Default for ClientOptions {
+    fn default() -> Self {
+        ClientOptions {
+            ignore_tls: false,
+            max_redirects: DEFAULT_REDIRECTS,
+            proxy: None,
+            identity: None,
+            http1_only: false,
+        }
+    }
+}
+
+/// The same client with a service's own options. A proxy host goes through
+/// the guarded resolver too.
+pub fn http_client_with(
+    user_agent: &str,
+    options: ClientOptions,
+) -> reqwest::Result<reqwest::Client> {
+    let mut builder = reqwest::Client::builder()
         .user_agent(user_agent)
         .pool_max_idle_per_host(0)
         .dns_resolver(std::sync::Arc::new(GuardedResolver))
-        .redirect(redirect_policy())
-        .build()
+        .redirect(redirect_policy(options.max_redirects))
+        .danger_accept_invalid_certs(options.ignore_tls);
+    if let Some(proxy) = options.proxy {
+        builder = builder.proxy(reqwest::Proxy::all(proxy)?);
+    }
+    if let Some(identity) = options.identity {
+        builder = builder.identity(identity);
+    }
+    if options.http1_only {
+        builder = builder.http1_only();
+    }
+    builder.build()
 }
 
 #[cfg(test)]

@@ -1,4 +1,4 @@
-export type GlyphKind = 'alert' | 'check' | 'x' | 'clock' | 'wrench' | 'pending' | 'gauge'
+export type GlyphKind = 'alert' | 'check' | 'x' | 'clock' | 'wrench' | 'pending' | 'gauge' | 'pause'
 
 export default function StatusGlyph({ kind, size }: { kind: GlyphKind; size?: number }) {
   let finalSize = size
@@ -32,6 +32,13 @@ export default function StatusGlyph({ kind, size }: { kind: GlyphKind; size?: nu
       <>
         <path d="m12 14 4-4" />
         <path d="M3.34 19a10 10 0 1 1 17.32 0" />
+      </>
+    )
+  } else if (kind === 'pause') {
+    inner = (
+      <>
+        <path d="M10 9v6" />
+        <path d="M14 9v6" />
       </>
     )
   } else if (kind === 'pending') {

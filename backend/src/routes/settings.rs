@@ -91,7 +91,7 @@ pub async fn get(State(state): State<AppState>) -> Result<Json<PublicSettings>, 
         theme_colors: values
             .remove(site_settings::THEME_COLORS)
             .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_else(|| serde_json::json!({})),
+            .unwrap_or(serde_json::Value::Null),
         custom_css: some(code.status.css),
         custom_header: some(code.status.header),
         custom_footer: some(code.status.footer),

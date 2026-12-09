@@ -9,9 +9,14 @@ pub struct ServiceStatus {
     name: String,
     group_id: Option<String>,
     group_name: Option<String>,
+    /// Empty while paused, so the last check before pausing doesn't count.
     status: Option<String>,
+    paused: bool,
     response_time_ms: Option<i32>,
     checked_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// The last check is much older than the interval, so the checker may be
+    /// stuck and the status out of date.
+    stale: bool,
     /// Set while the service answers slower than its limit.
     slow_ms: Option<i32>,
     slow_limit_ms: Option<i32>,
@@ -25,9 +30,11 @@ pub async fn get(State(state): State<AppState>) -> Json<Vec<ServiceStatus>> {
             s.name,
             s.group_id,
             g.name AS group_name,
-            m.status,
+            CASE WHEN s.paused_at IS NULL THEN m.status END AS status,
+            s.paused_at IS NOT NULL AS paused,
             m.response_time AS response_time_ms,
             m.checked_at,
+            (s.paused_at IS NULL AND m.checked_at < now() - make_interval(secs => s.check_interval_seconds * 3 + 120)) IS TRUE AS stale,
             s.slow_ms,
             s.slow_limit_ms
         FROM services s

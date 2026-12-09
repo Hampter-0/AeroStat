@@ -162,6 +162,11 @@
     overflow: auto;
 }
 
+.history-scroll .activity-table {
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
 .history-scroll thead th {
     position: sticky;
     top: 0;

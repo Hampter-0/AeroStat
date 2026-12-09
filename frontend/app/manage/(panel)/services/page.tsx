@@ -28,7 +28,7 @@ function targetText(service: ManageService): string {
     }
     text = 'DNS ' + record + ' ' + service.url
   }
-  return text
+  return text.trim()
 }
 
 interface ServiceStats {
@@ -59,7 +59,11 @@ function ServiceRows({
         let statusLabel = 'Not checked yet'
         let statusIcon = <StatusGlyph kind="pending" />
         const status = liveStatus.get(service.id)
-        if (status === 'online') {
+        if (service.paused_at) {
+          statusClass = 'event-icon tone-gray'
+          statusLabel = 'Paused'
+          statusIcon = <StatusGlyph kind="pause" />
+        } else if (status === 'online') {
           statusClass = 'event-icon tone-green'
           statusLabel = 'Online'
           statusIcon = <StatusGlyph kind="check" />
@@ -78,6 +82,7 @@ function ServiceRows({
               <strong>{service.name}</strong>
               <span>
                 {targetText(service)}, {intervalLabel(service.check_interval_seconds).toLowerCase()}
+                {service.paused_at && ', paused'}
               </span>
             </Link>
             <ServiceStatsCell stats={stats.get(service.id)} />
