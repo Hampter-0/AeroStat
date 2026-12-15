@@ -28,6 +28,40 @@ pub struct MaintenanceBody {
     scheduled_end: DateTime<Utc>,
     #[serde(default)]
     message: Option<String>,
+    /// "weekly", "monthly" or "cron". Empty doesn't repeat.
+    #[serde(default)]
+    repeat_kind: Option<String>,
+    #[serde(default)]
+    repeat_cron: Option<String>,
+    #[serde(default)]
+    repeat_timezone: Option<String>,
+}
+
+/// The repeat rule after checking: kind, cron schedule and timezone.
+type Repeat = (Option<String>, Option<String>, Option<String>);
+
+fn clean_repeat(body: &MaintenanceBody) -> Result<Repeat, ApiError> {
+    use crate::services::maintenance_repeat::{Cron, KINDS};
+    let Some(kind) = clean_optional(body.repeat_kind.clone()) else {
+        return Ok((None, None, None));
+    };
+    if !KINDS.contains(&kind.as_str()) {
+        return Err(ApiError::BadRequest(format!("Unknown repeat: {kind}")));
+    }
+    let timezone = clean_optional(body.repeat_timezone.clone()).unwrap_or_else(|| "UTC".into());
+    if timezone.parse::<chrono_tz::Tz>().is_err() {
+        return Err(ApiError::BadRequest(format!(
+            "Unknown timezone: {timezone}"
+        )));
+    }
+    let mut cron = None;
+    if kind == "cron" {
+        let text = clean_optional(body.repeat_cron.clone())
+            .ok_or_else(|| ApiError::BadRequest("Enter a cron schedule".into()))?;
+        Cron::parse(&text).map_err(ApiError::BadRequest)?;
+        cron = Some(text);
+    }
+    Ok((Some(kind), cron, Some(timezone)))
 }
 
 #[derive(Deserialize)]
@@ -165,14 +199,16 @@ pub async fn create(
     let title = clean_title(&body.title)?;
     check_window(body.scheduled_start, body.scheduled_end)?;
     check_services(&state.db, &body.affected_services).await?;
+    let (repeat_kind, repeat_cron, repeat_timezone) = clean_repeat(&body)?;
     let message =
         clean_optional(body.message).unwrap_or_else(|| DEFAULT_SCHEDULED_MESSAGE.to_string());
 
     let mut tx = state.db.begin().await?;
     let (id,): (i64,) = sqlx::query_as(
         r#"
-        INSERT INTO maintenance (title, description, status, affected_services, scheduled_start, scheduled_end)
-        VALUES ($1, $2, 'scheduled', $3, $4, $5)
+        INSERT INTO maintenance (title, description, status, affected_services, scheduled_start, scheduled_end,
+            repeat_kind, repeat_cron, repeat_timezone)
+        VALUES ($1, $2, 'scheduled', $3, $4, $5, $6, $7, $8)
         RETURNING id
         "#,
     )
@@ -181,6 +217,9 @@ pub async fn create(
     .bind(&body.affected_services)
     .bind(body.scheduled_start)
     .bind(body.scheduled_end)
+    .bind(&repeat_kind)
+    .bind(&repeat_cron)
+    .bind(&repeat_timezone)
     .fetch_one(&mut *tx)
     .await?;
 
@@ -226,13 +265,15 @@ pub async fn update(
     let title = clean_title(&body.title)?;
     check_window(body.scheduled_start, body.scheduled_end)?;
     check_services(&state.db, &body.affected_services).await?;
+    let (repeat_kind, repeat_cron, repeat_timezone) = clean_repeat(&body)?;
 
     sqlx::query(
         r#"
         UPDATE maintenance
         SET title = $1, description = $2, affected_services = $3, scheduled_start = $4, scheduled_end = $5,
             start_notified = start_notified AND $4 <= now(),
-            end_notified = end_notified AND $5 <= now()
+            end_notified = end_notified AND $5 <= now(),
+            repeat_kind = $7, repeat_cron = $8, repeat_timezone = $9
         WHERE id = $6
         "#,
     )
@@ -242,6 +283,9 @@ pub async fn update(
     .bind(body.scheduled_start)
     .bind(body.scheduled_end)
     .bind(id)
+    .bind(&repeat_kind)
+    .bind(&repeat_cron)
+    .bind(&repeat_timezone)
     .execute(&state.db)
     .await?;
 
@@ -426,9 +470,9 @@ fn check_new_status(new: &str, current: &str) -> Result<(), ApiError> {
     Ok(())
 }
 
-/// The status follows the schedule, so like Statuspage an update moves the
-/// schedule: "completed" ends it now and "in progress" starts it now. The
-/// maintenance watcher then sends the usual started or completed message.
+/// The status follows the schedule, so an update moves the schedule:
+/// "completed" ends it now and "in progress" starts it now. The maintenance
+/// watcher then sends the usual started or completed message.
 async fn move_schedule(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     id: i64,

@@ -3,13 +3,14 @@ import { ExternalLink } from '@/components/icons'
 import DeleteForm from '@/components/manage/DeleteForm'
 import CancelMaintenanceForm from '@/components/manage/maintenance/CancelMaintenanceForm'
 import MaintenanceForm from '@/components/manage/maintenance/MaintenanceForm'
+import { allTimezones } from '@/lib/time'
 import PostUpdateForm from '@/components/manage/updates/PostUpdateForm'
 import UpdateEntry from '@/components/manage/updates/UpdateEntry'
-import { getMaintenance, getStatus } from '@/lib/api'
+import { getMaintenance } from '@/lib/api'
 import { formatDateTime, formatStatus } from '@/lib/format'
 import { MAINTENANCE_HINTS, MAINTENANCE_UPDATE_STATUSES, maintenanceTone } from '@/lib/maintenance'
 import { getSiteConfig } from '@/lib/branding'
-import { can, requireUser } from '@/lib/manage'
+import { can, requireUser, getPanelStatus } from '@/lib/manage'
 import {
   deleteMaintenance,
   deleteMaintenanceUpdate,
@@ -35,7 +36,7 @@ export default async function ManageMaintenanceDetailPage({ params }: { params: 
   if (!maintenance) {
     notFound()
   }
-  const services = await getStatus()
+  const services = await getPanelStatus()
   const { timezone } = await getSiteConfig()
 
   let isCancelled = false
@@ -103,7 +104,7 @@ export default async function ManageMaintenanceDetailPage({ params }: { params: 
       {canEdit && (
         <section className="manage-panel">
           <h2>Details</h2>
-          <MaintenanceForm services={services} maintenance={maintenance} timezone={timezone} />
+          <MaintenanceForm services={services} maintenance={maintenance} timezone={timezone} timezones={allTimezones()} />
         </section>
       )}
 

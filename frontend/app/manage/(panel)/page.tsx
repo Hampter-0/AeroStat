@@ -5,16 +5,18 @@ import StatusGlyph, { type GlyphKind } from '@/components/StatusGlyph'
 import ActivityList from '@/components/manage/ActivityList'
 import CopyButton from '@/components/manage/CopyButton'
 import DismissBackupWarning from '@/components/manage/dashboard/DismissBackupWarning'
+import DismissNotice from '@/components/manage/dashboard/DismissNotice'
+import { readDismissed } from '@/lib/dismissed'
 import ResponseSparkline, { type HourPoint } from '@/components/manage/dashboard/ResponseSparkline'
 import type { ActivityResponse } from '@/lib/activity'
 import type { ManageService, ManageServicesResponse } from '@/lib/services'
 import { UPDATE_COMMAND, getVersionInfo } from '@/lib/version'
 import { affectedLabels } from '@/lib/affected'
-import { getAllMaintenance, getIncident, getIncidents, getStatus } from '@/lib/api'
+import { getAllMaintenance, getIncident, getIncidents } from '@/lib/api'
 import { getSiteConfig } from '@/lib/branding'
 import { formatStatus } from '@/lib/format'
 import { incidentTone } from '@/lib/incidents'
-import { can, manageFetch, requireUser } from '@/lib/manage'
+import { can, manageFetch, requireUser, getPanelStatus } from '@/lib/manage'
 import { currentTimeMs, formatDateTimeShort, formatDuration } from '@/lib/time'
 import type { IncidentDetail, MaintenanceWindow, ServiceStatus } from '@/lib/types'
 import PageHeader from '@/components/manage/PageHeader'
@@ -47,7 +49,7 @@ export default async function ManageOverviewPage() {
   const canMaintenance = can(user, 'maintenance.view')
   const canServices = can(user, 'services.view')
 
-  const services: ServiceStatus[] = await getStatus()
+  const services: ServiceStatus[] = await getPanelStatus()
   const dashboard = await manageFetch<DashboardData>('/dashboard')
   const version = await getVersionInfo()
   let activity: ActivityResponse | null = null
@@ -123,6 +125,31 @@ export default async function ManageOverviewPage() {
       return new Date(a.cert_expires_at || 0).getTime() - new Date(b.cert_expires_at || 0).getTime()
     })
   }
+
+  const dismissed = await readDismissed()
+  let updateKey = ''
+  if (version) {
+    updateKey = 'update-' + version.latest
+  }
+  const downKey =
+    'down-' +
+    unexplained
+      .map(function (service) {
+        return service.id
+      })
+      .sort()
+      .join(',')
+  const certKey =
+    'cert-' +
+    expiring
+      .map(function (service) {
+        return service.id + '@' + service.cert_expires_at
+      })
+      .sort()
+      .join(',')
+  const showUpdate = updateKey !== '' && !dismissed.includes(updateKey)
+  const showDown = unexplained.length > 0 && !dismissed.includes(downKey)
+  const showCerts = expiring.length > 0 && !dismissed.includes(certKey)
 
   let statusTone = 'green'
   let statusIcon = <Check size={22} />
@@ -215,7 +242,7 @@ export default async function ManageOverviewPage() {
     <div className="manage-page">
       <PageHeader title={<>Welcome, {user.username}</>} description="How your services are doing right now." />
 
-      {can(user, 'system.view') && version && version.update_available && (
+      {can(user, 'system.view') && version && version.update_available && showUpdate && (
         <section className="update-notice">
           <div>
             <strong>AeroStat v{version.latest} is available</strong>
@@ -233,6 +260,7 @@ export default async function ManageOverviewPage() {
               Version history
             </Link>
             <CopyButton text={UPDATE_COMMAND} label="Copy update command" />
+            <DismissNotice noticeKey={updateKey} />
           </div>
         </section>
       )}
@@ -318,7 +346,7 @@ export default async function ManageOverviewPage() {
         )}
       </section>
 
-      {can(user, 'incidents.create') && unexplained.length > 0 && (
+      {can(user, 'incidents.create') && showDown && (
         <section className="manage-panel dashboard-warning">
           <h2>
             <AlertTriangle size={16} /> Down without an incident
@@ -339,10 +367,13 @@ export default async function ManageOverviewPage() {
               )
             })}
           </div>
+          <div className="dashboard-warning-actions">
+            <DismissNotice noticeKey={downKey} />
+          </div>
         </section>
       )}
 
-      {expiring.length > 0 && (
+      {showCerts && (
         <section className="manage-panel dashboard-warning">
           <h2>
             <AlertTriangle size={16} /> Certificates run out soon
@@ -371,6 +402,9 @@ export default async function ManageOverviewPage() {
                 </Link>
               )
             })}
+          </div>
+          <div className="dashboard-warning-actions">
+            <DismissNotice noticeKey={certKey} />
           </div>
         </section>
       )}

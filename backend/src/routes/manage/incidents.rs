@@ -47,7 +47,7 @@ pub struct UpdateIncident {
 pub struct UpdateBody {
     status: String,
     message: String,
-    /// Moves an update to another time, like Statuspage's display time.
+    /// Shows the update at another time than when it was posted.
     created_at: Option<DateTime<Utc>>,
 }
 
@@ -551,5 +551,63 @@ pub async fn delete_update(
         activity::deleted(before),
     )
     .await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize, serde::Serialize)]
+pub struct Meeting {
+    url: Option<String>,
+}
+
+/// The call link of an incident, for the team only.
+pub async fn meeting(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<i64>,
+) -> Result<Json<Meeting>, ApiError> {
+    user.require("incidents.view")?;
+    let url: Option<Option<String>> =
+        sqlx::query_scalar("SELECT meeting_url FROM incidents WHERE id = $1")
+            .bind(id)
+            .fetch_optional(&state.db)
+            .await?;
+    let url = url.ok_or(ApiError::NotFound)?;
+    Ok(Json(Meeting { url }))
+}
+
+/// Sets or clears the call link. Only http and https links.
+pub async fn set_meeting(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<i64>,
+    Json(body): Json<Meeting>,
+) -> Result<StatusCode, ApiError> {
+    user.require("incidents.edit")?;
+    let incident = find_incident(&state.db, id).await?;
+    let url = body
+        .url
+        .map(|url| url.trim().to_string())
+        .filter(|url| !url.is_empty());
+    if let Some(url) = &url {
+        let parsed = reqwest::Url::parse(url).map_err(|_| {
+            ApiError::BadRequest("Enter a full link, like https://meet.jit.si/our-call".into())
+        })?;
+        if !matches!(parsed.scheme(), "http" | "https") || url.len() > 2000 {
+            return Err(ApiError::BadRequest(
+                "The link must start with https:// or http://".into(),
+            ));
+        }
+    }
+    sqlx::query("UPDATE incidents SET meeting_url = $2 WHERE id = $1")
+        .bind(id)
+        .bind(&url)
+        .execute(&state.db)
+        .await?;
+    let action = if url.is_some() {
+        "set the call link of incident"
+    } else {
+        "removed the call link of incident"
+    };
+    log(&state, &user, action, Some(id), &incident.title, None).await;
     Ok(StatusCode::NO_CONTENT)
 }

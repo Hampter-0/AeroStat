@@ -5,8 +5,8 @@ import AddGroupForm from '@/components/manage/services/AddGroupForm'
 import CheckNowButton from '@/components/manage/services/CheckNowButton'
 import GroupHeader from '@/components/manage/services/GroupHeader'
 import MoveButtons from '@/components/manage/services/MoveButtons'
-import { getStatus, getUptime } from '@/lib/api'
-import { can, manageFetch, requireUser } from '@/lib/manage'
+import { getUptime } from '@/lib/api'
+import { can, manageFetch, requireUser, getPanelStatus } from '@/lib/manage'
 import { checkTypeInfo, intervalLabel, type ManageService, type ManageServicesResponse } from '@/lib/services'
 import { moveService } from './actions'
 import PageHeader from '@/components/manage/PageHeader'
@@ -70,7 +70,7 @@ function ServiceRows({
         } else if (status === 'offline') {
           statusClass = 'event-icon tone-red'
           statusLabel = 'Down'
-          statusIcon = <StatusGlyph kind="x" />
+          statusIcon = <StatusGlyph kind="alert" />
         }
 
         return (
@@ -83,6 +83,7 @@ function ServiceRows({
               <span>
                 {targetText(service)}, {intervalLabel(service.check_interval_seconds).toLowerCase()}
                 {service.paused_at && ', paused'}
+                {!service.show_on_page && ', hidden from status page'}
               </span>
             </Link>
             <ServiceStatsCell stats={stats.get(service.id)} />
@@ -129,7 +130,7 @@ export default async function ManageServicesPage() {
   }
 
   const data = await manageFetch<ManageServicesResponse>('/services')
-  const status = await getStatus()
+  const status = await getPanelStatus()
   const canCreate = can(user, 'services.create')
   const canEdit = can(user, 'services.edit')
   const canEditGroups = can(user, 'groups.edit')
@@ -200,6 +201,8 @@ export default async function ManageServicesPage() {
               name={group.name}
               notifyTogether={group.notify_together}
               resendMinutes={group.resend_minutes}
+              showOnPage={group.show_on_page}
+              openByDefault={group.open_by_default}
               serviceCount={services.length}
               isFirst={index === 0}
               isLast={index === data.groups.length - 1}

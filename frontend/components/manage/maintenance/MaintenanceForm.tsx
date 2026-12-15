@@ -5,6 +5,7 @@ import DateTimeField from '@/components/manage/DateTimeField'
 import type { FormState } from '@/app/manage/actions'
 import { createMaintenance, updateMaintenance } from '@/app/manage/(panel)/maintenance/actions'
 import ServicePicker, { type PickerService } from '@/components/manage/ServicePicker'
+import RepeatFields from '@/components/manage/maintenance/RepeatFields'
 import { useResultToast } from '@/components/manage/toast/Toasts'
 import { toInputValue, zoneAbbreviation } from '@/lib/time'
 import { useFormSubmit, useKeepValuesSubmit } from '@/lib/use-form-submit'
@@ -18,16 +19,21 @@ interface ExistingMaintenance {
   affected_services: string[] | null
   scheduled_start: string
   scheduled_end: string
+  repeat_kind?: string | null
+  repeat_cron?: string | null
+  repeat_timezone?: string | null
 }
 
 export default function MaintenanceForm({
   services,
   maintenance,
   timezone,
+  timezones,
 }: {
   services: PickerService[]
   maintenance: ExistingMaintenance | null
   timezone: string
+  timezones: string[]
 }) {
   let action = createMaintenance
   if (maintenance) {
@@ -49,7 +55,19 @@ export default function MaintenanceForm({
   let selected: string[] = []
   let start = ''
   let end = ''
+  let repeatKind = ''
+  let repeatCron = ''
+  let repeatZone = timezone
   if (maintenance) {
+    if (maintenance.repeat_kind) {
+      repeatKind = maintenance.repeat_kind
+    }
+    if (maintenance.repeat_cron) {
+      repeatCron = maintenance.repeat_cron
+    }
+    if (maintenance.repeat_timezone) {
+      repeatZone = maintenance.repeat_timezone
+    }
     title = maintenance.title
     if (maintenance.description) {
       description = maintenance.description
@@ -90,6 +108,7 @@ export default function MaintenanceForm({
           <DateTimeField name="scheduled_end" defaultValue={end} required timezone={timezone} />
         </label>
       </div>
+      <RepeatFields kind={repeatKind} cron={repeatCron} timezone={repeatZone} timezones={timezones} />
       <ServicePicker services={services} selected={selected} />
 
       {!maintenance && (

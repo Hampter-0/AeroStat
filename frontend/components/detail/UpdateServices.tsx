@@ -14,6 +14,7 @@ export default function UpdateServices({
   kind: GlyphKind
 }) {
   const [open, setOpen] = useState(false)
+  const [up, setUp] = useState(false)
   const wrapRef = useRef<HTMLDivElement>(null)
 
   useEffect(
@@ -41,21 +42,36 @@ export default function UpdateServices({
     [open],
   )
 
+  function pickSide() {
+    const wrap = wrapRef.current
+    if (!wrap) {
+      return
+    }
+    const box = wrap.getBoundingClientRect()
+    const needed = 64 + services.length * 34
+    const below = window.innerHeight - box.bottom
+    setUp(below < needed && box.top > below)
+  }
+
   function toggle() {
     if (window.matchMedia('(hover: hover)').matches) {
       return
     }
+    pickSide()
     setOpen(!open)
   }
 
   let className = 'update-services'
   if (open) {
-    className = 'update-services open'
+    className = className + ' open'
+  }
+  if (up) {
+    className = className + ' up'
   }
 
   return (
     <div className={className} ref={wrapRef}>
-      <button type="button" className="update-services-button" aria-label="Affected services at this update" aria-expanded={open} onClick={toggle}>
+      <button type="button" className="update-services-button" aria-label="Affected services at this update" aria-expanded={open} onClick={toggle} onMouseEnter={pickSide} onFocus={pickSide}>
         <Info />
       </button>
       <div className="update-services-popover" role="tooltip">

@@ -1,0 +1,26 @@
+
+.invites-heading {
+    padding: 16px 18px 0;
+}
+
+.invites-heading h2 {
+    margin: 0;
+}
+
+.invite-email {
+    word-break: break-all;
+}
+
+.invite-result .copy-field {
+    margin-bottom: 16px;
+}
+
+.invite-result .copy-field-row code {
+    overflow-x: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.invite-result .form-actions {
+    justify-content: flex-start;
+}

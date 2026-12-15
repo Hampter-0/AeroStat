@@ -1,6 +1,7 @@
 mod activity;
 mod api_keys;
 mod backups;
+mod checks;
 pub mod code_themes;
 mod dashboard;
 mod deliveries;
@@ -8,6 +9,7 @@ mod docker;
 mod email;
 mod help;
 mod incidents;
+mod invites;
 mod maintenance;
 mod notifications;
 mod passkeys;
@@ -45,6 +47,8 @@ pub fn router() -> Router<AppState> {
         .route("/password-reset", post(password_reset::request))
         .route("/password-reset/check", get(password_reset::check))
         .route("/password-reset/confirm", post(password_reset::confirm))
+        .route("/invites/check", get(invites::check))
+        .route("/invites/accept", post(invites::accept))
         .route("/login/passkey/finish", post(passkeys::finish_login))
         .route("/logout", post(session::logout))
         .route("/me", get(session::me))
@@ -68,6 +72,8 @@ pub fn router() -> Router<AppState> {
         .route("/subscribers/events", put(subscribers::save_events))
         .route("/subscribers/{id}", delete(subscribers::delete))
         .route("/deliveries", get(deliveries::list))
+        .route("/checks", get(checks::list))
+        .route("/status", get(crate::routes::status::get_all))
         .route("/deliveries/{id}", get(deliveries::get))
         .route("/deliveries/{id}/retry", post(deliveries::retry))
         .route("/profile", patch(profile::update))
@@ -128,6 +134,8 @@ pub fn router() -> Router<AppState> {
         .route("/dashboard", get(dashboard::get))
         .route("/activity", get(activity::list))
         .route("/users", get(users::list).post(users::create))
+        .route("/users/invites", get(invites::list).post(invites::create))
+        .route("/users/invites/{id}", delete(invites::delete))
         .route("/roles", get(roles::list).post(roles::create))
         .route(
             "/roles/{id}",
@@ -145,12 +153,15 @@ pub fn router() -> Router<AppState> {
         )
         .route("/incidents/{id}/updates", post(incidents::add_update))
         .route(
+            "/incidents/{id}/meeting",
+            get(incidents::meeting).put(incidents::set_meeting),
+        )
+        .route(
             "/incidents/{id}/updates/{update_id}",
             patch(incidents::edit_update).delete(incidents::delete_update),
         )
         .route("/services", get(services::list).post(services::create))
         .route("/services/check-now", post(services::check_now))
-        .route("/services/{id}/checks", get(services::checks))
         .route("/services/{id}/test", post(services::test_now))
         .route(
             "/services/{id}",
@@ -165,10 +176,17 @@ pub fn router() -> Router<AppState> {
         )
         .route("/notifications/test", post(notifications::test))
         .route(
+            "/notifications/calendar",
+            post(notifications::new_calendar).delete(notifications::remove_calendar),
+        )
+        .route(
+            "/notifications/calendar/options",
+            put(notifications::calendar_options),
+        )
+        .route(
             "/notifications/channels/{channel}",
             put(notifications::set_channel),
         )
-        .route("/notifications/test-slow", post(notifications::test_slow))
         .route("/api-keys", get(api_keys::list).post(api_keys::create))
         .route("/api-keys/{id}", delete(api_keys::delete))
         .route(

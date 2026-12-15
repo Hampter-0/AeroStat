@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { DayHistory, ServiceStatus, UptimeStats } from '@/lib/types'
 import { Chevron } from '@/components/icons'
 import StatusGlyph, { type GlyphKind } from '@/components/StatusGlyph'
@@ -24,6 +24,33 @@ export default function ServiceSection({
   renderedAt: number
 }) {
   const [open, setOpen] = useState(defaultOpen)
+
+  useEffect(
+    function () {
+      function showTarget() {
+        const id = decodeURIComponent(window.location.hash.replace('#service-', ''))
+        const found = services.some(function (service) {
+          return service.id === id
+        })
+        if (!found) {
+          return
+        }
+        setOpen(true)
+        window.requestAnimationFrame(function () {
+          const card = document.getElementById('service-' + id)
+          if (card) {
+            card.scrollIntoView({ behavior: 'smooth', block: 'center' })
+          }
+        })
+      }
+      showTarget()
+      window.addEventListener('hashchange', showTarget)
+      return function () {
+        window.removeEventListener('hashchange', showTarget)
+      }
+    },
+    [services]
+  )
 
   let allOnline = true
   let downCount = 0
@@ -66,7 +93,7 @@ export default function ServiceSection({
       statusText = 'Outage'
     }
     dotClassName = 'live-check down'
-    statusKind = 'x'
+    statusKind = 'alert'
   }
 
   function toggleOpen() {

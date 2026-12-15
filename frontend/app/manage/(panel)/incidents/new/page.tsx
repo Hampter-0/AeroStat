@@ -1,8 +1,7 @@
 import { redirect } from 'next/navigation'
 import IncidentForm from '@/components/manage/incidents/IncidentForm'
-import { getStatus } from '@/lib/api'
 import { getSiteConfig } from '@/lib/branding'
-import { can, requireUser } from '@/lib/manage'
+import { can, requireUser, getPanelStatus } from '@/lib/manage'
 import PageHeader from '@/components/manage/PageHeader'
 import BackLink from '@/components/BackLink'
 
@@ -16,7 +15,7 @@ export default async function NewIncidentPage({ searchParams }: { searchParams: 
     redirect('/manage')
   }
 
-  const services = await getStatus()
+  const services = await getPanelStatus()
   const { timezone } = await getSiteConfig()
   const { service } = await searchParams
   const preselected: string[] = []

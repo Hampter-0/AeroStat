@@ -1,15 +1,46 @@
 'use client'
 
+import Link from 'next/link'
 import { useActionState, useEffect, useRef, useState } from 'react'
-import type { FormState } from '@/app/manage/actions'
-import { createUser, updateUser } from '@/app/manage/(panel)/users/actions'
+import { createUser, inviteUser, updateUser, type InviteState } from '@/app/manage/(panel)/users/actions'
 import PermissionTree from '@/components/manage/roles/PermissionTree'
+import { CopyField } from '@/components/manage/services/BadgeCard'
 import { useResultToast } from '@/components/manage/toast/Toasts'
 import type { PermissionGroup, PermissionUser, RoleSummary } from '@/lib/permissions'
 import { useKeepValuesSubmit } from '@/lib/use-form-submit'
 import { canGiveRole, roleDescription, type UserRecord } from '@/lib/users'
 
-const initialState: FormState = { error: null, success: null }
+const initialState: InviteState = { error: null, success: null }
+
+function InviteResult({ state, onAgain }: { state: InviteState; onAgain: () => void }) {
+  let link = state.link || ''
+  if (!link && state.path && typeof window !== 'undefined') {
+    link = window.location.origin + state.path
+  }
+
+  let intro = 'Email is not set up, so copy this link and send it to ' + state.email + ' yourself.'
+  if (state.emailed) {
+    intro = 'We emailed the link to ' + state.email + '. You can also copy it and send it yourself.'
+  }
+
+  return (
+    <section className="manage-panel invite-result">
+      <h2>Invite ready</h2>
+      <p className="panel-intro">
+        {intro} It works once, for 7 days. You only see it here, but you can always send a new invite.
+      </p>
+      {link && <CopyField label="Invite link" value={link} />}
+      <div className="form-actions">
+        <Link href="/manage/users" className="button-primary">
+          Back to users
+        </Link>
+        <button type="button" className="button-secondary" onClick={onAgain}>
+          Invite someone else
+        </button>
+      </div>
+    </section>
+  )
+}
 
 export default function UserForm({
   user,
@@ -17,16 +48,22 @@ export default function UserForm({
   groups,
   actor,
   isSelf,
+  invite = false,
+  emailReady = false,
 }: {
+  invite?: boolean
+  emailReady?: boolean
   user: UserRecord | null
   roles: RoleSummary[]
   groups: PermissionGroup[]
   actor: PermissionUser
   isSelf: boolean
 }) {
-  let action = createUser
+  let action: (state: InviteState, formData: FormData) => Promise<InviteState> = createUser
   if (user) {
     action = updateUser
+  } else if (invite) {
+    action = inviteUser
   }
   const [state, formAction, pending] = useActionState(action, initialState)
   const onSubmit = useKeepValuesSubmit(formAction)
@@ -56,6 +93,7 @@ export default function UserForm({
   const [directSuper, setDirectSuper] = useState(startSuper)
   const [required, setRequired] = useState(startRequired)
   const [suspended, setSuspended] = useState(startSuspended)
+  const [closedPath, setClosedPath] = useState('')
 
   function changeSuspended(event: React.ChangeEvent<HTMLInputElement>) {
     setSuspended(event.target.checked)
@@ -111,9 +149,33 @@ export default function UserForm({
   if (user) {
     saveText = 'Save changes'
     pendingText = 'Saving…'
+  } else if (invite && emailReady) {
+    saveText = 'Send invite'
+    pendingText = 'Sending…'
+  } else if (invite) {
+    saveText = 'Create invite link'
   }
   if (pending) {
     saveText = pendingText
+  }
+
+  function inviteAgain() {
+    setClosedPath(state.path || '')
+    setAssigned([])
+    setExtra([])
+    setDirectSuper(false)
+    setRequired(false)
+  }
+
+  if (invite && state.path && state.path !== closedPath) {
+    return <InviteResult state={state} onAgain={inviteAgain} />
+  }
+
+  let emailHint = 'For email notifications. They can change it on their profile.'
+  if (invite && emailReady) {
+    emailHint = 'The invite goes to this address. It becomes the email of their account.'
+  } else if (invite) {
+    emailHint = 'Email is not set up, so you get a link to send yourself. It becomes the email of their account.'
   }
 
   return (
@@ -121,7 +183,7 @@ export default function UserForm({
       <input type="hidden" name="id" value={userId} />
       <section className="manage-panel">
         <h2>Account</h2>
-        {!user && (
+        {!user && !invite && (
           <div className="form-row">
             <label>
               <span>Username</span>
@@ -136,8 +198,9 @@ export default function UserForm({
         )}
         <label>
           <span>Email</span>
-          <input name="email" type="email" autoComplete="off" defaultValue={email} placeholder="Optional" readOnly={isSelf} />
-          {!isSelf && <small className="field-hint">For email notifications. They can change it on their profile.</small>}
+          {invite && <input name="email" type="email" autoComplete="off" required maxLength={254} />}
+          {!invite && <input name="email" type="email" autoComplete="off" defaultValue={email} placeholder="Optional" readOnly={isSelf} />}
+          {!isSelf && <small className="field-hint">{emailHint}</small>}
           {isSelf && <small className="field-hint">Change your own email on your profile, where it asks for your password.</small>}
         </label>
         {user && !isSelf && (

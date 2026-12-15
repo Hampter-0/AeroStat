@@ -1,6 +1,7 @@
 pub mod address_guard;
 pub mod checker;
 mod cleanup_scheduler;
+pub mod maintenance_repeat;
 pub mod probes;
 mod rollup_scheduler;
 pub mod scheduler;

@@ -20,10 +20,31 @@ pub struct ServiceStatus {
     /// Set while the service answers slower than its limit.
     slow_ms: Option<i32>,
     slow_limit_ms: Option<i32>,
+    description: Option<String>,
+    /// Where the name links to, set in the panel.
+    link: Option<String>,
+    /// Whether the group starts open on the status page.
+    group_open: Option<bool>,
+    /// True when the service or its group is hidden from the status page.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    hidden: bool,
 }
 
 pub async fn get(State(state): State<AppState>) -> Json<Vec<ServiceStatus>> {
-    let rows: Vec<ServiceStatus> = sqlx::query_as(
+    Json(load(&state.db, false).await)
+}
+
+/// Every service, also those hidden from the status page, for the panel.
+pub async fn get_all(
+    State(state): State<AppState>,
+    user: crate::auth::CurrentUser,
+) -> Result<Json<Vec<ServiceStatus>>, crate::error::ApiError> {
+    user.require("services.view")?;
+    Ok(Json(load(&state.db, true).await))
+}
+
+async fn load(db: &sqlx::PgPool, hidden_too: bool) -> Vec<ServiceStatus> {
+    sqlx::query_as(
         r#"
         SELECT
             s.id,
@@ -36,7 +57,11 @@ pub async fn get(State(state): State<AppState>) -> Json<Vec<ServiceStatus>> {
             m.checked_at,
             (s.paused_at IS NULL AND m.checked_at < now() - make_interval(secs => s.check_interval_seconds * 3 + 120)) IS TRUE AS stale,
             s.slow_ms,
-            s.slow_limit_ms
+            s.slow_limit_ms,
+            s.description,
+            s.public_link AS link,
+            g.open_by_default AS group_open,
+            NOT (s.show_on_page AND (g.id IS NULL OR g.show_on_page)) AS hidden
         FROM services s
         LEFT JOIN groups g ON g.id = s.group_id
         LEFT JOIN LATERAL (
@@ -46,12 +71,12 @@ pub async fn get(State(state): State<AppState>) -> Json<Vec<ServiceStatus>> {
             ORDER BY checked_at DESC
             LIMIT 1
         ) m ON true
+        WHERE $1 OR (s.show_on_page AND (g.id IS NULL OR g.show_on_page))
         ORDER BY g.sort_order, s.sort_order
         "#,
     )
-    .fetch_all(&state.db)
+    .bind(hidden_too)
+    .fetch_all(db)
     .await
-    .unwrap_or_default();
-
-    Json(rows)
+    .unwrap_or_default()
 }

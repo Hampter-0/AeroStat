@@ -263,6 +263,12 @@ fn validate(key: &str, value: &str) -> Result<String, ApiError> {
                 ));
             }
         }
+        site_settings::REPLACE_HEADER => {
+            if value != "true" {
+                return Err(ApiError::BadRequest("This is either on or off".into()));
+            }
+            return Ok(value.to_string());
+        }
         site_settings::HIDE_POWERED_BY => {
             if value != "true" {
                 return Err(ApiError::BadRequest(
@@ -346,7 +352,8 @@ pub async fn get(
     for key in site_settings::KEYS {
         values.insert(key.to_string(), stored.get(key).cloned());
     }
-    let (logo_version, favicon_version) = asset_versions(&state.db).await?;
+    let versions = asset_versions(&state.db).await?;
+    let (logo_version, favicon_version) = (versions.logo, versions.favicon);
 
     Ok(Json(ManageSettings {
         values,

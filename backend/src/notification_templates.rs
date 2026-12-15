@@ -20,6 +20,18 @@ pub const ACCOUNT_COMMON: [(&str, &str, &str); 2] = [
     ("username", "Username of the person it goes to", "sam"),
 ];
 
+/// Variables every email to a subscriber has.
+pub const SUBSCRIBER_COMMON: [(&str, &str, &str); 2] = [
+    ("site", "Name of the status page", "Example Status"),
+    ("email", "The subscriber's email address", "sam@example.com"),
+];
+
+/// Variables of the invite email. The person has no username yet.
+pub const INVITE_COMMON: [(&str, &str, &str); 2] = [
+    ("site", "Name of the status page", "Example Status"),
+    ("email", "The address the invite goes to", "sam@example.com"),
+];
+
 /// Variables every notification has.
 pub const COMMON: [(&str, &str, &str); 3] = [
     ("site", "Name of the status page", "Example Status"),
@@ -47,7 +59,7 @@ pub struct Template {
     pub vars: &'static [(&'static str, &'static str, &'static str)],
 }
 
-pub const TEMPLATES: [Template; 18] = [
+pub const TEMPLATES: [Template; 21] = [
     Template {
         account: false,
         id: "service_down",
@@ -111,21 +123,21 @@ pub const TEMPLATES: [Template; 18] = [
     Template {
         account: false,
         id: "response_slow",
-        title: "{{ affected }} respond slowly",
+        title: "{{ affected }}: degraded performance",
         body: "{{ details }}",
-        label: "Slow responses",
+        label: "Degraded performance",
         vars: &[(
             "details",
             "One line per service with its response time and limit",
-            "API: 2400 ms, limit 2000 ms.",
+            "Responds slowly: 2400 ms, limit 2000 ms.",
         )],
     },
     Template {
         account: false,
         id: "response_normal",
-        title: "Response times are back to normal",
-        body: "They answer within their limit again.",
-        label: "Response times normal",
+        title: "{{ affected }}: performance back to normal",
+        body: "Response times are within the limit again.",
+        label: "Performance back to normal",
         vars: &[],
     },
     Template {
@@ -218,6 +230,14 @@ pub const TEMPLATES: [Template; 18] = [
     },
     Template {
         account: true,
+        id: "user_invite",
+        title: "You're invited to {{ site }}",
+        body: "# You're invited\n\n{{ inviter }} invited you to help run the {{ site }} status page. Use the button below to pick a username and password.",
+        label: "Invite",
+        vars: &[("inviter", "Username of the admin who sent the invite", "sam")],
+    },
+    Template {
+        account: true,
         id: "sign_in_code",
         title: "Your code is {{ code }}",
         body: "# Your code\n\nHi {{ username }}, here is your code to {{ purpose }}:",
@@ -254,12 +274,42 @@ pub const TEMPLATES: [Template; 18] = [
             ("when", "When it happened", "1 Dec 2026, 21:40 CET"),
         ],
     },
+    Template {
+        account: true,
+        id: "subscribe_confirm",
+        title: "{% if changing %}Confirm your new choices{% else %}Confirm your email{% endif %}",
+        body: "{% if changing %}# Confirm your new choices\n\nConfirm that you want to change which updates from {{ site }} you get by email. Your new choice: {{ choice }}.{% else %}# Confirm your email\n\nConfirm that you want an email from {{ site }} when an outage or maintenance is posted. Your choice: {{ choice }}.{% endif %}",
+        label: "Subscriber: confirm email",
+        vars: &[
+            ("choice", "What they picked", "everything on the status page"),
+            ("changing", "Set when an existing subscriber changes their choices", ""),
+        ],
+    },
+    Template {
+        account: true,
+        id: "subscribe_welcome",
+        title: "{% if changing %}Your new choices are saved{% else %}You get updates by email{% endif %}",
+        body: "{% if changing %}# Your new choices are saved\n\nYou now get emails from {{ site }} about: {{ choice }}.{% else %}# You get updates by email\n\nYou now get an email from {{ site }} when an outage or maintenance is posted. Your choice: {{ choice }}.{% endif %}",
+        label: "Subscriber: updates are on",
+        vars: &[
+            ("choice", "What they picked", "everything on the status page"),
+            ("changing", "Set when an existing subscriber changed their choices", ""),
+        ],
+    },
 ];
 
-/// Password reset links and sign-in codes are needed to get in, so they
-/// can't be turned off.
+/// Emails to subscribers on the status page instead of panel users.
+pub fn is_subscriber(template: &Template) -> bool {
+    template.id.starts_with("subscribe_")
+}
+
+/// Password reset links, sign-in codes and the subscriber's confirm link are
+/// needed to get in or sign up, so they can't be turned off.
 pub fn can_disable(template: &Template) -> bool {
-    !matches!(template.id, "password_reset" | "sign_in_code")
+    !matches!(
+        template.id,
+        "password_reset" | "sign_in_code" | "subscribe_confirm" | "user_invite"
+    )
 }
 
 /// Whether the message for `id` is sent. Every message is on until someone
@@ -397,7 +447,11 @@ pub fn check(source: &str) -> Result<(), String> {
 
 /// The sample values for a preview in the panel.
 pub fn common(template: &Template) -> &'static [(&'static str, &'static str, &'static str)] {
-    if template.account {
+    if is_subscriber(template) {
+        &SUBSCRIBER_COMMON
+    } else if template.id == "user_invite" {
+        &INVITE_COMMON
+    } else if template.account {
         &ACCOUNT_COMMON
     } else {
         &COMMON

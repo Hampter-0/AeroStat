@@ -112,14 +112,14 @@ pub(super) async fn event_card(db: &PgPool, event: &Event) -> Card {
             Card {
                 icon: "alert",
                 color: "amber",
-                headline: slow_headline(&labels, services.len()),
+                headline: slow_headline(&labels),
                 subline,
             }
         }
         Event::ResponseNormal { services } => Card {
             icon: "check",
             color: "green",
-            headline: "Response times are back to normal".to_string(),
+            headline: "Performance back to normal".to_string(),
             subline: affected_labels(db, services).await.join(", "),
         },
         Event::IncidentCreated {

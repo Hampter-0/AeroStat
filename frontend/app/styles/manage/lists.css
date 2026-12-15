@@ -253,3 +253,59 @@ a.button-secondary {
 .manage-form input[type="datetime-local"] {
     color-scheme: inherit;
 }
+
+.meeting-intro {
+    margin: 0 0 14px;
+    color: var(--muted);
+    font-size: 14px;
+}
+
+.meeting-current {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--field);
+}
+
+.meeting-url {
+    min-width: 0;
+    color: var(--text);
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+
+.meeting-buttons {
+    display: flex;
+    gap: 8px;
+}
+
+.meeting-buttons form {
+    margin: 0;
+}
+
+.meeting-form {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.meeting-form input {
+    flex: 1 1 260px;
+    min-width: 0;
+}
+
+@media (max-width: 640px) {
+    .meeting-form button,
+    .meeting-buttons,
+    .meeting-buttons a,
+    .meeting-buttons form,
+    .meeting-buttons button {
+        flex: 1 1 auto;
+        justify-content: center;
+    }
+}

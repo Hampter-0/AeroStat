@@ -21,8 +21,18 @@
 
 .badge-preview img {
     display: block;
-    height: 20px;
+    max-width: 100%;
     align-self: center;
+}
+
+.badge-options {
+    margin: 14px 0 18px;
+}
+
+@media (max-width: 640px) {
+    .badge-options .form-row {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }
 
 .badge-preview label {

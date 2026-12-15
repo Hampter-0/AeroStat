@@ -1,12 +1,13 @@
 'use client'
 
-import { useActionState, useRef, useState, useTransition } from 'react'
+import { useActionState, useRef, useState, useSyncExternalStore, useTransition } from 'react'
 import type { FormState } from '@/app/manage/actions'
-import { saveNotifications, sendTestNotification, sendTestSlow, toggleChannel } from '@/app/manage/(panel)/settings/actions'
+import { newCalendar, removeCalendar, saveNotifications, sendTestNotification, toggleChannel } from '@/app/manage/(panel)/settings/actions'
 import { Search } from '@/components/icons'
 import ChannelDialog from '@/components/manage/settings/ChannelDialog'
 import IntegrationCard from '@/components/manage/settings/IntegrationCard'
-import { DiscordIcon, EmailIcon, PushIcon, SlackIcon, WebhookIcon } from '@/components/manage/settings/IntegrationIcons'
+import CalendarDialog from '@/components/manage/settings/CalendarDialog'
+import { CalendarIcon, DiscordIcon, EmailIcon, PushIcon, SlackIcon, WebhookIcon } from '@/components/manage/settings/IntegrationIcons'
 import PushChannelDialog from '@/components/manage/settings/PushChannelDialog'
 import SecretField from '@/components/manage/settings/SecretField'
 import { useResultToast, useToast } from '@/components/manage/toast/Toasts'
@@ -22,17 +23,28 @@ const CATEGORIES = [
   { id: 'push', label: 'Push' },
   { id: 'webhooks', label: 'Webhooks' },
   { id: 'email', label: 'Email' },
+  { id: 'calendar', label: 'Calendar' },
 ]
 
-export default function NotificationsForm({ settings }: { settings: NotificationSettings }) {
+function subscribeNothing() {
+  return function () {}
+}
+
+function browserOrigin() {
+  return window.location.origin
+}
+
+function serverOrigin() {
+  return ''
+}
+
+export default function NotificationsForm({ settings, siteName }: { settings: NotificationSettings; siteName: string }) {
   const show = useToast()
   const [state, formAction, pending] = useActionState(saveNotifications, initialState)
   useResultToast(state)
   const { formRef, onSubmit } = useFormSubmit(formAction, state)
   const [testState, testAction, testing] = useActionState(sendTestNotification, initialState)
   useResultToast(testState)
-  const [slowState, slowAction, slowTesting] = useActionState(sendTestSlow, initialState)
-  useResultToast(slowState)
   const [category, setCategory] = useState('all')
   const [query, setQuery] = useState('')
   const [disabled, setDisabled] = useState(settings.disabled_channels || [])
@@ -40,22 +52,48 @@ export default function NotificationsForm({ settings }: { settings: Notification
   const discordRef = useRef<HTMLDialogElement>(null)
   const slackRef = useRef<HTMLDialogElement>(null)
   const webhookRef = useRef<HTMLDialogElement>(null)
+  const calendarRef = useRef<HTMLDialogElement>(null)
+  const origin = useSyncExternalStore(subscribeNothing, browserOrigin, serverOrigin)
   const pushRefs = useRef<Record<string, HTMLDialogElement | null>>({})
   const pushViews = settings.push || []
-
-  let anyChannel = false
-  if (settings.discord_configured || settings.slack_configured || settings.webhook_configured) {
-    anyChannel = true
-  }
-  for (const view of pushViews) {
-    if (view.configured) {
-      anyChannel = true
-    }
-  }
 
   let addressText = 'Messages have no links yet. Set the status page address under Settings → General.'
   if (settings.public_url) {
     addressText = 'Messages link to ' + settings.public_url + '. Change it under Settings → General.'
+  }
+
+  let calendarAddress: string | null = null
+  if (settings.calendar_token) {
+    let base = origin
+    if (settings.public_url) {
+      base = settings.public_url.replace(/\/+$/, '')
+    }
+    calendarAddress = base + '/calendar/' + settings.calendar_token + '.ics'
+  }
+
+  function toggleCalendar(_id: string, on: boolean) {
+    startBusy(async function () {
+      let result
+      if (on) {
+        result = await newCalendar()
+      } else {
+        result = await removeCalendar()
+      }
+      if (result.error) {
+        show(result.error, 'error')
+        return
+      }
+      show(result.success || 'Saved', 'success')
+      if (on && calendarRef.current) {
+        calendarRef.current.showModal()
+      }
+    })
+  }
+
+  function closeCalendar() {
+    if (calendarRef.current && calendarRef.current.open) {
+      calendarRef.current.close()
+    }
   }
 
   function toggle(id: string, on: boolean) {
@@ -170,6 +208,8 @@ export default function NotificationsForm({ settings }: { settings: Notification
   }
   const emailDescription = 'Everyone picks their own email notifications on their Profile. The switch only turns off these notification emails. Sign-in codes and password resets are always sent. Set up the mail server under Settings → Email.'
   const showEmail = matches('Email', emailDescription, 'email')
+  const calendarDescription = 'Planned maintenance in Google Calendar, Outlook or Apple Calendar for your team. Add the address once and changes show up by themselves.'
+  const showCalendar = matches('Calendar', calendarDescription, 'calendar')
   const shownCards = cards.filter(function (card) {
     return matches(card.name, card.description, card.category)
   })
@@ -181,10 +221,6 @@ export default function NotificationsForm({ settings }: { settings: Notification
   let testText = 'Send test message'
   if (testing) {
     testText = 'Sending…'
-  }
-  let slowText = 'Send test'
-  if (slowTesting) {
-    slowText = 'Sending…'
   }
 
   return (
@@ -249,7 +285,26 @@ export default function NotificationsForm({ settings }: { settings: Notification
               busy={busy}
             />
           )}
-          {shownCards.length === 0 && !showEmail && <p className="manage-empty">No integrations match your search.</p>}
+          {showCalendar && (
+            <IntegrationCard
+              id="calendar"
+              icon={<CalendarIcon />}
+              iconClass="is-calendar"
+              name="Calendar"
+              description={calendarDescription}
+              configured={true}
+              enabled={calendarAddress !== null}
+              configureText="Get address"
+              onToggle={toggleCalendar}
+              onConfigure={function () {
+                if (calendarRef.current) {
+                  calendarRef.current.showModal()
+                }
+              }}
+              busy={busy}
+            />
+          )}
+          {shownCards.length === 0 && !showEmail && !showCalendar && <p className="manage-empty">No integrations match your search.</p>}
         </div>
         <p className="field-hint notification-address">{addressText}</p>
 
@@ -336,14 +391,14 @@ export default function NotificationsForm({ settings }: { settings: Notification
         </div>
       </form>
 
-      {anyChannel && (
-        <form action={testAction} className="notification-test">
-          <span>Check that messages arrive on every channel that is on.</span>
-          <button type="submit" className="button-secondary" disabled={testing}>
-            {testText}
-          </button>
-        </form>
-      )}
+      <form action={testAction} className="notification-test">
+        <span>Check that messages arrive on every channel that is on, and by email to you.</span>
+        <button type="submit" className="button-secondary" disabled={testing}>
+          {testText}
+        </button>
+      </form>
+
+      <CalendarDialog dialogRef={calendarRef} address={calendarAddress} siteName={siteName} hiddenServices={settings.calendar_hidden_services === true} onClose={closeCalendar} />
 
       {PUSH_CHANNELS.map(function (channel) {
         function keep(node: HTMLDialogElement | null) {
@@ -360,13 +415,6 @@ export default function NotificationsForm({ settings }: { settings: Notification
         })
         return <PushChannelDialog dialogRef={keep} channel={channel} view={view} onClose={close} key={channel.kind} />
       })}
-
-      <form action={slowAction} className="notification-test">
-        <span>See how a slow response warning looks on your channels and by email to you.</span>
-        <button type="submit" className="button-secondary" disabled={slowTesting}>
-          {slowText}
-        </button>
-      </form>
     </>
   )
 }

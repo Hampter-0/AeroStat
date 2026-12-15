@@ -212,3 +212,7 @@
         height: 24px;
     }
 }
+
+.custom-header-subscribe {
+    display: inline-flex;
+}

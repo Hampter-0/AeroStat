@@ -360,7 +360,23 @@ pub async fn preview(
 fn account_extras(brand: &crate::email_layout::Brand, id: &str) -> String {
     match id {
         "password_reset" => brand.button("#", "Choose a new password"),
+        "user_invite" => {
+            let mut html = brand.button("#", super::invites::ACCEPT_BUTTON);
+            html.push_str(&crate::email_layout::note(&super::invites::invite_note()));
+            html
+        }
         "sign_in_code" => r#"<p style="margin:0 0 16px;font-size:32px;font-weight:700;letter-spacing:6px;color:#0f172a">482913</p>"#.to_string(),
+        "subscribe_confirm" => {
+            let mut html = brand.button("#", crate::routes::subscribe::confirm_label(false));
+            html.push_str(&crate::email_layout::note(&crate::routes::subscribe::confirm_note()));
+            html
+        }
+        "subscribe_welcome" => {
+            let mut html = brand.button("#", crate::routes::subscribe::WELCOME_BUTTON);
+            let (stop, _) = crate::subscribers::stop_footer("Example Status", "#");
+            html.push_str(&crate::subscribers::stop_paragraph(&stop));
+            html
+        }
         _ => String::new(),
     }
 }

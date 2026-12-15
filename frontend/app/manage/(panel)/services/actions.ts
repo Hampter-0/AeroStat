@@ -126,6 +126,9 @@ function serviceBody(formData: FormData) {
     client_key: text(formData, 'client_key'),
     notify_channels: notifyChannels,
     resend_minutes: optionalNumber(formData, 'resend_minutes'),
+    description: text(formData, 'description'),
+    public_link: text(formData, 'public_link'),
+    show_on_page: formData.get('show_on_page') === 'on',
   }
 }
 
@@ -250,6 +253,8 @@ export async function renameGroup(_state: FormState, formData: FormData): Promis
         name: text(formData, 'name'),
         notify_together: formData.get('notify_together') === 'on',
         resend_minutes: resend,
+        show_on_page: formData.get('show_on_page') === 'on',
+        open_by_default: formData.get('open_by_default') === 'on',
       }),
     })
   } catch (error) {

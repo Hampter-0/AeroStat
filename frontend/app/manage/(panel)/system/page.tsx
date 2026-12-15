@@ -5,10 +5,12 @@ import type { ReactNode } from 'react'
 import { AlertTriangle, Check, Clock, Cpu, Database, ExternalLink, Layers, MemoryChip, Package, Terminal } from '@/components/icons'
 import BackupsPanel from '@/components/manage/system/BackupsPanel'
 import ApiKeysPanel from '@/components/manage/system/ApiKeysPanel'
+import CheckLogPanel from '@/components/manage/system/CheckLogPanel'
 import DeliveriesPanel from '@/components/manage/system/DeliveriesPanel'
 import UpdateCheck from '@/components/manage/system/UpdateCheck'
 import type { ApiKey } from '@/lib/api-keys'
 import type { BackupsView } from '@/lib/backups'
+import { checkLogApiPath, readCheckLogQuery, type CheckLog } from '@/lib/checks'
 import { DELIVERY_DEFAULT_PER_PAGE, DELIVERY_PER_PAGE_OPTIONS, deliveriesApiPath, type DeliveryList, type DeliveryQuery } from '@/lib/deliveries'
 import { getSiteConfig } from '@/lib/branding'
 import { can, manageFetch, requireUser } from '@/lib/manage'
@@ -26,6 +28,7 @@ const TABS = [
   { id: 'updates', label: 'Updates' },
   { id: 'health', label: 'Health' },
   { id: 'backups', label: 'Backups' },
+  { id: 'checks', label: 'Check log' },
   { id: 'deliveries', label: 'Deliveries' },
   { id: 'api-keys', label: 'API keys' },
 ]
@@ -58,21 +61,38 @@ function HealthTile({ ok, label, value, note }: { ok: boolean; label: string; va
       <div>
         <span>{label}</span>
         <strong>{value}</strong>
-        <small>{note}</small>
+        {note && <small>{note}</small>}
       </div>
     </div>
   )
 }
 
-export default async function SystemPage({ searchParams }: { searchParams: Promise<{ tab?: string; channel?: string; failed?: string; page?: string; q?: string; per_page?: string }> }) {
+interface SystemParams {
+  tab?: string
+  channel?: string
+  failed?: string
+  page?: string
+  q?: string
+  per_page?: string
+  service?: string
+  status?: string
+  from?: string
+  to?: string
+}
+
+export default async function SystemPage({ searchParams }: { searchParams: Promise<SystemParams> }) {
   const user = await requireUser()
   if (!can(user, 'system.view')) {
     redirect('/manage')
   }
-  const { tab, channel, failed, page, q, per_page } = await searchParams
+  const params = await searchParams
+  const { tab, channel, failed, page, q, per_page } = params
   const tabs = []
   for (const option of TABS) {
     if (option.id === 'backups' && !can(user, 'system.backups')) {
+      continue
+    }
+    if (option.id === 'checks' && !can(user, 'services.view')) {
       continue
     }
     if (option.id === 'deliveries' && !can(user, 'system.deliveries')) {
@@ -113,6 +133,11 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
   let deliveries: DeliveryList | null = null
   if (activeTab === 'deliveries') {
     deliveries = await manageFetch<DeliveryList>(deliveriesApiPath(deliveryQuery))
+  }
+  const checkLogQuery = readCheckLogQuery(params)
+  let checkLog: CheckLog | null = null
+  if (activeTab === 'checks') {
+    checkLog = await manageFetch<CheckLog>(checkLogApiPath(checkLogQuery))
   }
   let apiKeys: ApiKey[] | null = null
   if (activeTab === 'api-keys') {
@@ -171,7 +196,7 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
     }
   }
   let passwordValue = 'Changed'
-  let passwordNote = 'The database doesn’t use a password everyone knows'
+  let passwordNote = ''
   if (health.default_db_password) {
     passwordValue = 'change_me'
     passwordNote = 'The database still uses the example password. Pick a new one, see Updating in the docs'
@@ -359,6 +384,8 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
         </section>
       )}
       {activeTab === 'backups' && backups && <BackupsPanel data={backups} timezone={timezone} isAdmin={user.is_admin} />}
+
+      {activeTab === 'checks' && checkLog && <CheckLogPanel data={checkLog} query={checkLogQuery} timezone={timezone} />}
 
       {activeTab === 'deliveries' && deliveries && (
         <DeliveriesPanel

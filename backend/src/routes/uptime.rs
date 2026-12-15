@@ -74,6 +74,16 @@ fn minutes_on_day(event: &EventRow, date: NaiveDate, tz: Tz) -> i64 {
     (to - from).num_minutes().max(0)
 }
 
+/// Like minutes_on_day, but a slow period that touches the day counts at
+/// least a minute, so the bar turns yellow as soon as the warning goes out.
+fn slow_minutes_on_day(event: &EventRow, date: NaiveDate, tz: Tz) -> i64 {
+    let (start, end) = site_settings::day_bounds(date, tz);
+    if event.starts_at >= end || event.ends_at < start {
+        return 0;
+    }
+    minutes_on_day(event, date, tz).max(1)
+}
+
 pub async fn get(
     State(state): State<AppState>,
     Path(service_id): Path<String>,
@@ -289,7 +299,7 @@ async fn day_history(
             avg_response_time_ms,
             slow_minutes: slow_periods
                 .iter()
-                .map(|period| minutes_on_day(period, *date, tz))
+                .map(|period| slow_minutes_on_day(period, *date, tz))
                 .sum(),
             events,
         });
@@ -423,4 +433,42 @@ fn parse_rollup(value: Option<&str>) -> (String, i64, Option<i64>) {
 fn covers_day(event: &EventRow, date: NaiveDate, tz: Tz) -> bool {
     event.starts_at.with_timezone(&tz).date_naive() <= date
         && event.ends_at.with_timezone(&tz).date_naive() >= date
+}
+
+/// Numbers for the badges of one service on the status page.
+#[derive(Serialize, sqlx::FromRow)]
+pub struct BadgeData {
+    uptime_1d: Option<f64>,
+    uptime_7d: Option<f64>,
+    uptime_30d: Option<f64>,
+    /// Average response time of working checks over the last day.
+    response_ms: Option<f64>,
+    cert_expires_at: Option<DateTime<Utc>>,
+}
+
+pub async fn badge_data(
+    State(state): State<AppState>,
+    Path(service_id): Path<String>,
+) -> Result<Json<BadgeData>, crate::error::ApiError> {
+    let data: Option<BadgeData> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        r#"
+        SELECT
+            (SELECT AVG((status = 'online')::int)::float8 * 100 FROM metrics
+                WHERE service_id = s.id AND checked_at > now() - interval '1 day') AS uptime_1d,
+            (SELECT AVG((status = 'online')::int)::float8 * 100 FROM metrics
+                WHERE service_id = s.id AND checked_at > now() - interval '7 days') AS uptime_7d,
+            (SELECT AVG((status = 'online')::int)::float8 * 100 FROM metrics
+                WHERE service_id = s.id AND checked_at > now() - interval '30 days') AS uptime_30d,
+            (SELECT AVG(response_time)::float8 FROM metrics
+                WHERE service_id = s.id AND status = 'online' AND checked_at > now() - interval '1 day') AS response_ms,
+            s.cert_expires_at
+        FROM services s
+        WHERE s.id = $1 AND {}
+        "#,
+        crate::subscribers::ON_PAGE
+    )))
+    .bind(&service_id)
+    .fetch_optional(&state.db)
+    .await?;
+    data.map(Json).ok_or(crate::error::ApiError::NotFound)
 }

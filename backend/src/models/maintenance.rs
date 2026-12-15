@@ -11,4 +11,8 @@ pub struct Maintenance {
     pub scheduled_start: DateTime<Utc>,
     pub scheduled_end: DateTime<Utc>,
     pub created_at: DateTime<Utc>,
+    /// "weekly", "monthly" or "cron" when the window comes back.
+    pub repeat_kind: Option<String>,
+    pub repeat_cron: Option<String>,
+    pub repeat_timezone: Option<String>,
 }

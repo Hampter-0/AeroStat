@@ -10,6 +10,10 @@ export interface ServiceStatus {
   stale: boolean
   slow_ms: number | null
   slow_limit_ms: number | null
+  description: string | null
+  link: string | null
+  group_open: boolean | null
+  hidden?: boolean
 }
 
 export interface MaintenanceWindow {
@@ -21,6 +25,11 @@ export interface MaintenanceWindow {
   scheduled_start: string
   scheduled_end: string
   created_at: string
+  repeat_kind?: string | null
+  repeat_cron?: string | null
+  repeat_timezone?: string | null
+  latest_update?: LatestUpdate | null
+  previous_updates?: number
 }
 
 export interface UptimeStats {
@@ -83,6 +92,14 @@ export interface Incident {
   affected_services: string[] | null
   created_at: string
   resolved_at: string | null
+  latest_update?: LatestUpdate | null
+  previous_updates?: number
+}
+
+export interface LatestUpdate {
+  status: string
+  message: string
+  created_at: string
 }
 
 export interface StatusUpdate {

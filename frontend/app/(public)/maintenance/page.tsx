@@ -1,38 +1,47 @@
-import Link from 'next/link'
 import RetryButton from '@/components/status/RetryButton'
-import { Check } from '@/components/icons'
-import { MaintenanceMarker } from '@/components/status/EventMarker'
+import { maintenanceGlyph } from '@/components/status/EventMarker'
+import HistoryMonth, { type HistoryItem } from '@/components/status/HistoryMonth'
 import RangePicker from '@/components/status/RangePicker'
 import { getAllMaintenance } from '@/lib/api'
 import { getDisplayTime } from '@/lib/visitor-time'
 import { currentMonth, isInMonth, monthStartIso, pageHref, rangeLabel, readPage, shiftMonth, type CalendarMonth } from '@/lib/months'
-import { formatWindow } from '@/lib/time'
+import { formatDateTimeLong } from '@/lib/time'
 import type { MaintenanceWindow } from '@/lib/types'
 import { maintenanceTone } from '@/lib/maintenance'
 import StateBadge from '@/components/StateBadge'
 import { formatStatus } from '@/lib/format'
 
-function MaintenanceEntry({ maintenanceWindow, timezone }: { maintenanceWindow: MaintenanceWindow; timezone: string }) {
-  const tagTone = maintenanceTone(maintenanceWindow.status)
-  const tagLabel = formatStatus(maintenanceWindow.status)
-
-  return (
-    <Link href={'/maintenance/' + maintenanceWindow.id} className="event-preview-link">
-      <div className="event-preview">
-        <MaintenanceMarker status={maintenanceWindow.status} />
-        <span className="event-title-row">
-          <strong>{maintenanceWindow.title}</strong>
-          <StateBadge tone={tagTone}>{tagLabel}</StateBadge>
-        </span>
-        {maintenanceWindow.description && (
-          <span className="event-description">{maintenanceWindow.description}</span>
-        )}
-        <span className="event-meta">
-          {formatWindow(maintenanceWindow.scheduled_start, maintenanceWindow.scheduled_end, timezone)}
-        </span>
-      </div>
-    </Link>
-  )
+function historyItem(maintenanceWindow: MaintenanceWindow, timezone: string): HistoryItem {
+  let update = {
+    label: formatStatus(maintenanceWindow.status),
+    time: formatDateTimeLong(maintenanceWindow.scheduled_start, timezone),
+    message: maintenanceWindow.description,
+    tone: maintenanceTone(maintenanceWindow.status),
+    kind: maintenanceGlyph(maintenanceWindow.status),
+  }
+  const latest = maintenanceWindow.latest_update
+  if (latest) {
+    update = {
+      label: formatStatus(latest.status),
+      time: formatDateTimeLong(latest.created_at, timezone),
+      message: latest.message,
+      tone: maintenanceTone(latest.status),
+      kind: maintenanceGlyph(latest.status),
+    }
+  }
+  let previous = 0
+  if (maintenanceWindow.previous_updates) {
+    previous = maintenanceWindow.previous_updates
+  }
+  return {
+    key: 'maintenance-' + maintenanceWindow.id,
+    href: '/maintenance/' + maintenanceWindow.id,
+    title: maintenanceWindow.title,
+    badge: <StateBadge tone={maintenanceTone(maintenanceWindow.status)}>{formatStatus(maintenanceWindow.status)}</StateBadge>,
+    at: maintenanceWindow.scheduled_start,
+    update: update,
+    previous: previous,
+  }
 }
 
 export default async function MaintenancePage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
@@ -104,19 +113,11 @@ export default async function MaintenancePage({ searchParams }: { searchParams: 
             return isInMonth(maintenanceWindow.scheduled_start, month, timezone)
           })
 
-          return (
-            <section className="month-card" key={monthLabel}>
-              <header>{monthLabel}</header>
-              {monthWindows.length === 0 && (
-                <div className="month-content empty-month">
-                  <Check size={15} /> <span>No maintenance scheduled</span>
-                </div>
-              )}
-              {monthWindows.map(function (maintenanceWindow) {
-                return <MaintenanceEntry maintenanceWindow={maintenanceWindow} timezone={timezone} key={maintenanceWindow.id} />
-              })}
-            </section>
-          )
+          const items = monthWindows.map(function (maintenanceWindow) {
+            return historyItem(maintenanceWindow, timezone)
+          })
+
+          return <HistoryMonth key={monthLabel} label={monthLabel} items={items} timezone={timezone} emptyText="No maintenance scheduled" one="maintenance" many="maintenance" />
         })}
       </div>
     </>

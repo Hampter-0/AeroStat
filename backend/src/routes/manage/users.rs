@@ -86,7 +86,7 @@ pub struct UpdateUser {
 
 /// Checks and completes permissions given straight to a user; nobody can hand
 /// out what they don't have themselves.
-fn direct_permissions(
+pub(super) fn direct_permissions(
     actor: &CurrentUser,
     permissions: &[String],
 ) -> Result<Vec<String>, ApiError> {
@@ -99,7 +99,7 @@ fn direct_permissions(
     Ok(permissions)
 }
 
-fn require_super_to_change(actor: &CurrentUser) -> Result<(), ApiError> {
+pub(super) fn require_super_to_change(actor: &CurrentUser) -> Result<(), ApiError> {
     if !actor.is_admin {
         return Err(ApiError::BadRequest(
             "Only an admin can make someone an admin".into(),
@@ -108,7 +108,7 @@ fn require_super_to_change(actor: &CurrentUser) -> Result<(), ApiError> {
     Ok(())
 }
 
-fn email_taken() -> ApiError {
+pub(super) fn email_taken() -> ApiError {
     ApiError::Conflict("That email address is already used by another account".into())
 }
 
@@ -133,7 +133,7 @@ pub(super) fn validate_password(password: &str) -> Result<(), ApiError> {
     Ok(())
 }
 
-async fn find_user(db: &PgPool, id: i64) -> Result<UserRow, ApiError> {
+pub(super) async fn find_user(db: &PgPool, id: i64) -> Result<UserRow, ApiError> {
     let query = format!("SELECT {USER_COLUMNS} FROM users u WHERE u.id = $1");
     let user: Option<UserRow> = sqlx::query_as(sqlx::AssertSqlSafe(query))
         .bind(id)
@@ -232,7 +232,7 @@ pub(super) async fn ensure_supers_kept(
 }
 
 /// Checks the roles exist and that the actor may hand them out.
-async fn assignable_roles(
+pub(super) async fn assignable_roles(
     db: &PgPool,
     actor: &CurrentUser,
     ids: &[i64],
@@ -255,7 +255,7 @@ async fn assignable_roles(
     Ok(unique)
 }
 
-async fn set_roles(
+pub(super) async fn set_roles(
     tx: &mut Transaction<'_, Postgres>,
     user_id: i64,
     role_ids: &[i64],

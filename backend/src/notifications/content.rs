@@ -176,17 +176,24 @@ pub(super) async fn content(
             let names = service_names(db, &ids).await;
             let mut lines: Vec<String> = Vec::new();
             for (service, name) in services.iter().zip(names.iter()).take(10) {
-                lines.push(format!(
-                    "{name}: {} ms, limit {} ms.",
-                    service.ms, service.limit_ms
-                ));
+                if services.len() == 1 {
+                    lines.push(format!(
+                        "Responds slowly: {} ms, limit {} ms.",
+                        service.ms, service.limit_ms
+                    ));
+                } else {
+                    lines.push(format!(
+                        "{name} responds slowly: {} ms, limit {} ms.",
+                        service.ms, service.limit_ms
+                    ));
+                }
             }
             if services.len() > 10 {
                 lines.push(format!("And {} more.", services.len() - 10));
             }
             var("details", lines.join("\n"));
             (
-                slow_headline(&affected_labels(db, &ids).await, ids.len()),
+                slow_headline(&affected_labels(db, &ids).await),
                 lines.join("\n"),
                 YELLOW,
                 link(settings, "/"),
@@ -194,8 +201,8 @@ pub(super) async fn content(
             )
         }
         Event::ResponseNormal { services } => (
-            "Response times are back to normal".to_string(),
-            "They answer within their limit again.".to_string(),
+            normal_headline(&affected_labels(db, services).await),
+            "Response times are within the limit again.".to_string(),
             GREEN,
             link(settings, "/"),
             services.clone(),

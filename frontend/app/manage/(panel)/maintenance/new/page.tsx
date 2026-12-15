@@ -1,8 +1,8 @@
 import { redirect } from 'next/navigation'
 import MaintenanceForm from '@/components/manage/maintenance/MaintenanceForm'
-import { getStatus } from '@/lib/api'
+import { allTimezones } from '@/lib/time'
 import { getSiteConfig } from '@/lib/branding'
-import { can, requireUser } from '@/lib/manage'
+import { can, requireUser, getPanelStatus } from '@/lib/manage'
 import PageHeader from '@/components/manage/PageHeader'
 import BackLink from '@/components/BackLink'
 
@@ -16,7 +16,7 @@ export default async function NewMaintenancePage() {
     redirect('/manage')
   }
 
-  const services = await getStatus()
+  const services = await getPanelStatus()
   const { timezone } = await getSiteConfig()
 
   return (
@@ -24,7 +24,7 @@ export default async function NewMaintenancePage() {
       <BackLink href="/manage/maintenance" label="Maintenance" />
       <PageHeader title="Schedule maintenance" description="It shows on the status page right away. The status follows the start and end time automatically." />
       <section className="manage-panel">
-        <MaintenanceForm services={services} maintenance={null} timezone={timezone} />
+        <MaintenanceForm services={services} maintenance={null} timezone={timezone} timezones={allTimezones()} />
       </section>
     </div>
   )

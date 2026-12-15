@@ -1,6 +1,7 @@
 import Script from 'next/script'
 import type { ReactNode } from 'react'
 import Analytics from '@/components/layout/Analytics'
+import CustomHeader from '@/components/layout/CustomHeader'
 import SiteHeader from '@/components/layout/SiteHeader'
 import PoweredBy from '@/components/layout/PoweredBy'
 import TimezonePicker from '@/components/layout/TimezonePicker'
@@ -19,12 +20,14 @@ export default async function PublicLayout({ children }: { children: ReactNode }
     label = zoneName
   }
   const zones = Intl.supportedValuesOf('timeZone')
+  const replaced = config.replaceHeader && config.customHeader !== null
 
   return (
     <>
       {config.customCss && <style id="custom-css" dangerouslySetInnerHTML={{ __html: config.customCss }} />}
-      <SiteHeader siteName={config.siteName} contactUrl={config.contactUrl} companyUrl={config.companyUrl} subscribe={config.subscribeEmail} />
-      {config.customHeader && <div id="custom-header" dangerouslySetInnerHTML={{ __html: config.customHeader }} />}
+      {replaced && config.customHeader && <CustomHeader html={config.customHeader} subscribe={config.subscribeEmail} />}
+      {!replaced && <SiteHeader siteName={config.siteName} contactUrl={config.contactUrl} companyUrl={config.companyUrl} subscribe={config.subscribeEmail} />}
+      {!replaced && config.customHeader && <CustomHeader html={config.customHeader} subscribe={false} />}
       <main>{children}</main>
       <footer className="public-footer">
         {config.customFooter && <div id="custom-footer" dangerouslySetInnerHTML={{ __html: config.customFooter }} />}

@@ -43,3 +43,18 @@ export function roleDescription(role: RoleSummary): string {
   }
   return role.permissions.length + ' permissions'
 }
+
+export interface InviteRecord {
+  id: number
+  email: string
+  role_names: string[]
+  super_user: boolean
+  invited_by_name: string
+  created_at: string
+  expires_at: string
+}
+
+export interface InviteList {
+  invites: InviteRecord[]
+  email_ready: boolean
+}

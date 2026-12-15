@@ -70,7 +70,9 @@ pub async fn get(
                ROUND(AVG(m.response_time))::int AS ms
         FROM services s
         JOIN metrics m ON m.service_id = s.id AND m.checked_at >= $1
+        LEFT JOIN groups g ON g.id = s.group_id
         WHERE m.status = 'online'
+          AND s.show_on_page AND (g.id IS NULL OR g.show_on_page)
           AND ($2::text IS NULL OR s.id = $2)
         GROUP BY 1
         ORDER BY 1

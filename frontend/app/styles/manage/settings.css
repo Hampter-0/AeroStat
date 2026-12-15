@@ -861,6 +861,21 @@
     color: var(--link);
 }
 
+.integration-icon.is-calendar {
+    color: var(--blue);
+}
+
+.calendar-hidden {
+    margin-top: 12px;
+}
+
+.calendar-apps {
+    margin: 14px 0 10px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
 .integration-card h3 {
     margin: 0;
     color: var(--text);
@@ -1029,4 +1044,10 @@
 
 .integration-icon.is-matrix {
     color: var(--text);
+}
+
+.integration-dialog .copy-field-row code {
+    overflow-x: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }

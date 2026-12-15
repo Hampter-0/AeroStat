@@ -30,6 +30,7 @@ export interface SiteConfig {
   panelJs: string | null
   subscribeEmail: boolean
   analytics: AnalyticsConfig | null
+  replaceHeader: boolean
 }
 
 interface PublicSettings {
@@ -56,6 +57,7 @@ interface PublicSettings {
   favicon_version: number | null
   subscribe_email?: boolean
   analytics?: AnalyticsConfig | null
+  replace_header?: boolean
 }
 
 export function defaultDescription(siteName: string): string {
@@ -101,6 +103,7 @@ export function envDefaults(): SiteConfig {
     panelJs: null,
     subscribeEmail: false,
     analytics: null,
+    replaceHeader: false,
   }
 }
 
@@ -184,6 +187,9 @@ export const getSiteConfig = cache(async function (): Promise<SiteConfig> {
   }
   if (settings.analytics) {
     config.analytics = settings.analytics
+  }
+  if (settings.replace_header) {
+    config.replaceHeader = true
   }
   if (settings.favicon_version) {
     config.faviconUrl = '/branding/favicon?v=' + settings.favicon_version

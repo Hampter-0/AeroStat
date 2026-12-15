@@ -168,7 +168,7 @@ export default function ServiceForm({
   let resendMinutes = ''
   if (service) {
     savedChannels = service.notify_channels
-    if (service.resend_minutes !== null) {
+    if (service.resend_minutes !== null && service.resend_minutes > 0) {
       resendMinutes = String(service.resend_minutes)
     }
   }
@@ -177,6 +177,15 @@ export default function ServiceForm({
     startNotifyMode = 'some'
   }
   const [notifyMode, setNotifyMode] = useState(startNotifyMode)
+  let description = ''
+  let publicLink = ''
+  let showOnPage = true
+  if (service) {
+    description = service.description || ''
+    publicLink = service.public_link || ''
+    showOnPage = service.show_on_page
+  }
+  const pageOpen = description !== '' || publicLink !== '' || !showOnPage
   let notifyOpen = false
   if (savedChannels !== null || resendMinutes !== '') {
     notifyOpen = true
@@ -583,6 +592,28 @@ export default function ServiceForm({
           Leave it empty for no slow warnings.
         </small>
       </label>
+      <details className="form-more" open={pageOpen}>
+        <summary>Status page</summary>
+        <div className="form-more-body">
+          <label className="check-row hint-row">
+            <input type="checkbox" name="show_on_page" defaultChecked={showOnPage} />
+            <span>
+              <strong>Show on status page</strong>
+              <small>When off, it is still checked and you still get notifications, but visitors and subscribers don’t see it.</small>
+            </span>
+          </label>
+          <label>
+            <span>Description</span>
+            <textarea name="description" rows={2} maxLength={500} defaultValue={description} placeholder="Optional, like: Our main website and blog" />
+            <small className="field-hint">Shown under the name on the status page.</small>
+          </label>
+          <label>
+            <span>Link</span>
+            <input name="public_link" type="url" maxLength={2000} defaultValue={publicLink} placeholder="Optional, like https://example.com" />
+            <small className="field-hint">Makes the name on the status page a link. The address that is checked is never shown.</small>
+          </label>
+        </div>
+      </details>
       <details className="form-more" open={notifyOpen}>
         <summary>Notifications</summary>
         <div className="form-more-body">

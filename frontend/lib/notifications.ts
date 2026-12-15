@@ -14,6 +14,8 @@ export interface NotificationSettings {
   disabled_channels?: string[]
   email_configured?: boolean
   push?: PushView[]
+  calendar_token?: string | null
+  calendar_hidden_services?: boolean
 }
 
 export const CHANNEL_OPTIONS = [
@@ -70,7 +72,7 @@ export const EVENT_GROUPS: { title: string; events: { id: string; label: string;
       },
       {
         id: 'service_slow',
-        label: 'Response times rise',
+        label: 'Degraded performance',
         hint: 'Slower than their limit, and when they are back to normal',
       },
     ],

@@ -2,13 +2,14 @@ import { notFound, redirect } from 'next/navigation'
 import { ExternalLink } from '@/components/icons'
 import DeleteForm from '@/components/manage/DeleteForm'
 import IncidentForm from '@/components/manage/incidents/IncidentForm'
+import MeetingPanel from '@/components/manage/incidents/MeetingPanel'
 import PostUpdateForm from '@/components/manage/updates/PostUpdateForm'
 import UpdateEntry from '@/components/manage/updates/UpdateEntry'
-import { getIncident, getStatus } from '@/lib/api'
+import { getIncident } from '@/lib/api'
 import { formatDateTime, formatStatus } from '@/lib/format'
 import { INCIDENT_STATUSES, STATUS_HINTS, incidentTone } from '@/lib/incidents'
 import { getSiteConfig } from '@/lib/branding'
-import { can, requireUser } from '@/lib/manage'
+import { can, requireUser, getPanelStatus, manageFetch } from '@/lib/manage'
 import { deleteIncident, deleteUpdate, editUpdate, postUpdate } from '../actions'
 import PageHeader from '@/components/manage/PageHeader'
 import StateBadge from '@/components/StateBadge'
@@ -29,8 +30,15 @@ export default async function ManageIncidentPage({ params }: { params: Promise<{
   if (!incident) {
     notFound()
   }
-  const services = await getStatus()
+  const services = await getPanelStatus()
   const { timezone } = await getSiteConfig()
+  let meetingUrl: string | null = null
+  try {
+    const meeting = await manageFetch<{ url: string | null }>('/incidents/' + encodeURIComponent(id) + '/meeting')
+    meetingUrl = meeting.url
+  } catch {
+    meetingUrl = null
+  }
 
   const canEdit = can(user, 'incidents.edit')
   let canDeleteUpdates = false
@@ -52,6 +60,13 @@ export default async function ManageIncidentPage({ params }: { params: Promise<{
           </a>
         }
       />
+
+      {(meetingUrl !== null || (canEdit && incident.status !== 'resolved')) && (
+        <section className="manage-panel">
+          <h2>Team call</h2>
+          <MeetingPanel incidentId={incident.id} url={meetingUrl} canEdit={canEdit} />
+        </section>
+      )}
 
       {can(user, 'incidents.update') && (
         <section className="manage-panel">

@@ -5,7 +5,7 @@ import Notice from '@/components/status/Notice'
 import PastIncidents, { PAST_DAYS } from '@/components/status/PastIncidents'
 import ResponseChart from '@/components/status/ResponseChart'
 import ServiceSection from '@/components/status/ServiceSection'
-import { AlertSmall, Check, Server, Tool, X } from '@/components/icons'
+import { AlertSmall, Check, Server, Tool } from '@/components/icons'
 import { getIncidents, getIncidentsBetween, getResponseTimes, getStatus, getAllMaintenance, getUptime } from '@/lib/api'
 import { getSiteConfig } from '@/lib/branding'
 import { getDisplayTime } from '@/lib/visitor-time'
@@ -145,7 +145,7 @@ export default async function Home() {
   if (!allOnline) {
     heroCheckClassName = 'operational-check down'
     heroText = 'Partial outage'
-    heroIcon = <X size={34} />
+    heroIcon = <AlertSmall size={34} />
     if (downCount === services.length) {
       heroText = 'Major outage'
     }
@@ -186,6 +186,10 @@ export default async function Home() {
     return typeof service.slow_ms === 'number' && service.status === 'online'
   })
   let slowNoticeText = ''
+  let slowNoticeHref = ''
+  if (slowServices.length > 0) {
+    slowNoticeHref = '#service-' + encodeURIComponent(slowServices[0].id)
+  }
   if (slowServices.length === 1) {
     slowNoticeText = slowServices[0].name + ' responds slowly, ' + slowServices[0].slow_ms + ' ms'
     if (typeof slowServices[0].slow_limit_ms === 'number') {
@@ -249,9 +253,9 @@ export default async function Home() {
         <ArrowLink href="/incidents">Incident history</ArrowLink>
       </section>
 
-      {showNotice('down') && downNoticeText && <Notice tone="red" kind="x" title="Service disruption" text={downNoticeText} />}
+      {showNotice('down') && downNoticeText && <Notice tone="red" kind="alert" title="Service disruption" text={downNoticeText} />}
 
-      {showNotice('slow') && slowNoticeText && <Notice tone="amber" kind="alert" title="Degraded performance" text={slowNoticeText} />}
+      {showNotice('slow') && slowNoticeText && <Notice tone="amber" kind="alert" title="Degraded performance" text={slowNoticeText} href={slowNoticeHref} />}
 
       {showNotice('stale') && staleNoticeText && <Notice tone="amber" kind="clock" title="Late checks" text={staleNoticeText} />}
 
@@ -307,9 +311,12 @@ export default async function Home() {
           {groupEntries.map(function (entry, index) {
             const groupName = entry[0]
             const groupServices = entry[1]
-            let isFirst = false
-            if (index === 0) {
-              isFirst = true
+            let open = false
+            const groupOpen = groupServices[0].group_open
+            if (groupOpen === null) {
+              open = index === 0
+            } else {
+              open = groupOpen
             }
 
             return (
@@ -318,7 +325,7 @@ export default async function Home() {
                 services={groupServices}
                 uptimeByServiceId={uptimeByServiceId}
                 maintenanceServiceIds={maintenanceServiceIds}
-                defaultOpen={isFirst}
+                defaultOpen={open}
                 dayNote={dayNote}
                 renderedAt={renderedAt}
                 key={groupName}
