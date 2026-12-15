@@ -13,6 +13,8 @@ const RANGES = [
   { id: 'month', label: 'Month' },
 ]
 
+const PANEL_RANGES = RANGES.concat([{ id: 'year', label: 'Year' }])
+
 const HOUR_MS = 60 * 60 * 1000
 
 interface ChartService {
@@ -79,8 +81,29 @@ function hourLabel(time: number, timezone: string): string {
   return new Date(time).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: timezone })
 }
 
+function monthTicks(from: number, to: number, timezone: string): Tick[] {
+  let noon = Math.ceil(from / HOUR_MS) * HOUR_MS
+  while (localParts(noon, timezone).hour !== 12 && noon < from + 25 * HOUR_MS) {
+    noon = noon + HOUR_MS
+  }
+  const ticks: Tick[] = []
+  while (noon <= to) {
+    if (localParts(noon, timezone).day === 1) {
+      const time = noon - 12 * HOUR_MS
+      if (time >= from) {
+        ticks.push({ time: time, label: new Date(noon).toLocaleDateString('en-GB', { month: 'short', timeZone: timezone }) })
+      }
+    }
+    noon = noon + 24 * HOUR_MS
+  }
+  return ticks
+}
+
 function timeTicks(from: number, to: number, timezone: string): Tick[] {
   const span = to - from
+  if (span > 60 * 24 * HOUR_MS) {
+    return monthTicks(from, to, timezone)
+  }
   if (span <= 3 * HOUR_MS) {
     let minuteStep = 30
     if (span <= 1.5 * HOUR_MS) {
@@ -131,21 +154,41 @@ function timeTicks(from: number, to: number, timezone: string): Tick[] {
   return ticks
 }
 
-function formatPoint(iso: string, timezone: string): string {
+function formatPoint(iso: string, timezone: string, daily?: boolean): string {
   const date = new Date(iso)
+  if (daily) {
+    return date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+  }
   const day = date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: timezone })
   const time = date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: timezone })
   return day + ', ' + time
+}
+
+function publicLoad(range: string, service: string): Promise<ResponseTimes | null> {
+  const params = new URLSearchParams({ range: range })
+  if (service) {
+    params.set('service', service)
+  }
+  return fetch('/api/response-times?' + params.toString()).then(function (res) {
+    if (!res.ok) {
+      return null
+    }
+    return res.json()
+  })
 }
 
 export default function ResponseChart({
   initial,
   services,
   timezone,
+  loader,
+  title = 'Response time',
 }: {
   initial: ResponseTimes
   services: ChartService[]
   timezone: string
+  loader?: (range: string, service: string) => Promise<ResponseTimes | null>
+  title?: string | null
 }) {
   const [data, setData] = useState<ResponseTimes>(initial)
   const [range, setRange] = useState(initial.range)
@@ -155,17 +198,11 @@ export default function ResponseChart({
 
   function load(nextRange: string, nextService: string) {
     setLoading(true)
-    const params = new URLSearchParams({ range: nextRange })
-    if (nextService) {
-      params.set('service', nextService)
+    let request = publicLoad(nextRange, nextService)
+    if (loader) {
+      request = loader(nextRange, nextService)
     }
-    fetch('/api/response-times?' + params.toString())
-      .then(function (res) {
-        if (!res.ok) {
-          return null
-        }
-        return res.json()
-      })
+    request
       .then(function (result: ResponseTimes | null) {
         setLoading(false)
         if (result) {
@@ -188,6 +225,11 @@ export default function ResponseChart({
     load(range, event.target.value)
   }
 
+  let ranges = RANGES
+  if (loader) {
+    ranges = PANEL_RANGES
+  }
+
   const bucketMs = data.bucket_seconds * 1000
   let from = new Date(data.from).getTime()
   const to = new Date(data.to).getTime()
@@ -196,7 +238,7 @@ export default function ResponseChart({
     const first = new Date(data.points[0].t).getTime()
     if (first - from > bucketMs * 2) {
       from = first + bucketMs / 2
-      sinceText = ', since ' + formatPoint(data.points[0].t, timezone)
+      sinceText = ', since ' + formatPoint(data.points[0].t, timezone, data.bucket_seconds >= 86400)
     }
   }
   const span = Math.max(1, to - from)
@@ -269,7 +311,7 @@ export default function ResponseChart({
       <>
         <span className="chart-dot" style={{ left: (item.x / WIDTH) * 100 + '%', top: (item.y / HEIGHT) * 100 + '%' }} />
         <div className={'chart-tooltip ' + side} style={{ left: (item.x / WIDTH) * 100 + '%' }}>
-          <span>{formatPoint(item.point.t, timezone)}</span>
+          <span>{formatPoint(item.point.t, timezone, data.bucket_seconds >= 86400)}</span>
           <strong>{item.point.ms} ms</strong>
         </div>
       </>
@@ -284,7 +326,7 @@ export default function ResponseChart({
   return (
     <section className="response-chart">
       <div className="response-chart-head">
-        <h2>Response time</h2>
+        {title && <h2>{title}</h2>}
         <div className="response-chart-controls">
           {services.length > 1 && (
             <select className="chart-select" value={service} onChange={chooseService} aria-label="Service">
@@ -299,7 +341,7 @@ export default function ResponseChart({
             </select>
           )}
           <div className="chart-tabs" role="tablist" aria-label="Time range">
-            {RANGES.map(function (option) {
+            {ranges.map(function (option) {
               let className = ''
               if (option.id === range) {
                 className = 'active'

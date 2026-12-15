@@ -7,7 +7,7 @@ import CopyButton from '@/components/manage/CopyButton'
 import DismissBackupWarning from '@/components/manage/dashboard/DismissBackupWarning'
 import DismissNotice from '@/components/manage/dashboard/DismissNotice'
 import { readDismissed } from '@/lib/dismissed'
-import ResponseSparkline, { type HourPoint } from '@/components/manage/dashboard/ResponseSparkline'
+import ResponseGroups, { type ResponseGroup } from '@/components/manage/dashboard/ResponseGroups'
 import type { ActivityResponse } from '@/lib/activity'
 import type { ManageService, ManageServicesResponse } from '@/lib/services'
 import { UPDATE_COMMAND, getVersionInfo } from '@/lib/version'
@@ -18,13 +18,13 @@ import { formatStatus } from '@/lib/format'
 import { incidentTone } from '@/lib/incidents'
 import { can, manageFetch, requireUser, getPanelStatus } from '@/lib/manage'
 import { currentTimeMs, formatDateTimeShort, formatDuration } from '@/lib/time'
-import type { IncidentDetail, MaintenanceWindow, ServiceStatus } from '@/lib/types'
+import type { IncidentDetail, MaintenanceWindow, ResponseTimes, ServiceStatus } from '@/lib/types'
 import PageHeader from '@/components/manage/PageHeader'
 import StateBadge from '@/components/StateBadge'
 import { IncidentIcon, MaintenanceIcon } from '@/components/status/EventMarker'
 
 interface DashboardData {
-  response_times: { service_id: string; points: HourPoint[] }[]
+  response_times: { service_id: string; points: { hour: string; avg_ms: number | null }[] }[]
   stats: { days: number; incidents: number; mean_minutes_to_resolve: number | null; downtime_minutes: number }
   backup_failure?: { at: string; description: string; error: string } | null
 }
@@ -233,10 +233,41 @@ export default async function ManageOverviewPage() {
     resolveText = 'resolved in ' + minutesText(dashboard.stats.mean_minutes_to_resolve) + ' on average'
   }
 
-  const names = new Map<string, string>()
+  const responseGroups: ResponseGroup[] = []
+  const otherGroup: ResponseGroup = { key: '', name: 'Other', services: [], initial: null }
   for (const service of services) {
-    names.set(service.id, service.name)
+    let group = otherGroup
+    if (service.group_id) {
+      let found: ResponseGroup | null = null
+      for (const candidate of responseGroups) {
+        if (candidate.key === service.group_id) {
+          found = candidate
+        }
+      }
+      if (!found) {
+        found = { key: service.group_id, name: service.group_name || service.group_id, services: [], initial: null }
+        responseGroups.push(found)
+      }
+      group = found
+    }
+    group.services.push({ id: service.id, name: service.name })
   }
+  if (otherGroup.services.length > 0) {
+    responseGroups.push(otherGroup)
+  }
+  await Promise.all(
+    responseGroups.map(async function (group) {
+      const ids = group.services.map(function (service) {
+        return service.id
+      })
+      const params = new URLSearchParams({ ids: ids.join(','), range: 'day' })
+      try {
+        group.initial = await manageFetch<ResponseTimes>('/response-times?' + params.toString())
+      } catch {
+        group.initial = null
+      }
+    }),
+  )
 
   return (
     <div className="manage-page">
@@ -492,23 +523,12 @@ export default async function ManageOverviewPage() {
 
       <section className="manage-panel">
         <div className="panel-heading">
-          <h2>Response time, last 24 hours</h2>
+          <h2>Response time</h2>
           {canServices && (
             <ArrowLink href="/manage/services">Services</ArrowLink>
           )}
         </div>
-        <div className="sparkline-grid">
-          {dashboard.response_times.map(function (series) {
-            return (
-              <ResponseSparkline
-                key={series.service_id}
-                name={names.get(series.service_id) || series.service_id}
-                points={series.points}
-                timezone={timezone}
-              />
-            )
-          })}
-        </div>
+        <ResponseGroups groups={responseGroups} timezone={timezone} />
       </section>
 
       {activity && (

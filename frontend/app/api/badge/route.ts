@@ -26,7 +26,7 @@ function escapeXml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 }
 
-const STYLES = ['flat', 'flat-square', 'plastic', 'for-the-badge']
+const STYLES = ['flat', 'flat-square', 'for-the-badge']
 
 function textWidth(text: string, style: string): number {
   if (style === 'for-the-badge') {
@@ -47,10 +47,6 @@ function badge(rawLabel: string, rawMessage: string, color: string, style: strin
   if (style === 'flat-square') {
     radius = 0
     shine = ''
-  } else if (style === 'plastic') {
-    height = 18
-    radius = 4
-    shine = '<linearGradient id="s" x2="0" y2="100%"><stop offset="0" stop-color="#fff" stop-opacity=".7"/><stop offset=".1" stop-color="#aaa" stop-opacity=".1"/><stop offset=".9" stop-opacity=".3"/><stop offset="1" stop-opacity=".5"/></linearGradient>'
   } else if (style === 'for-the-badge') {
     height = 28
     radius = 0

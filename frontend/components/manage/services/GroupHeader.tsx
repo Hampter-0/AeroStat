@@ -1,11 +1,11 @@
 'use client'
 
-import { useActionState, useState } from 'react'
+import { useActionState, useState, type ReactNode } from 'react'
 import type { FormState } from '@/app/manage/actions'
-import { deleteGroup, moveGroup, renameGroup } from '@/app/manage/(panel)/services/actions'
-import MoveButtons from './MoveButtons'
+import { deleteGroup, renameGroup } from '@/app/manage/(panel)/services/actions'
 import { useConfirmedSubmit } from '@/components/manage/confirm/Confirm'
 import { useFormSubmit } from '@/lib/use-form-submit'
+import BoardHeading from './BoardHeading'
 import { useResultToast } from '@/components/manage/toast/Toasts'
 
 const initialState: FormState = { error: null, success: null }
@@ -18,10 +18,14 @@ export default function GroupHeader({
   showOnPage,
   openByDefault,
   serviceCount,
-  isFirst,
-  isLast,
   canEdit,
   canDelete,
+  handle,
+  onGrab,
+  lead,
+  status,
+  open,
+  onToggle,
 }: {
   id: string
   name: string
@@ -30,10 +34,14 @@ export default function GroupHeader({
   showOnPage: boolean
   openByDefault: boolean
   serviceCount: number
-  isFirst: boolean
-  isLast: boolean
   canEdit: boolean
   canDelete: boolean
+  handle: ReactNode
+  onGrab: Record<string, unknown> | undefined
+  lead: ReactNode
+  status: ReactNode
+  open: boolean
+  onToggle: () => void
 }) {
   const [editing, setEditing] = useState(false)
   const [together, setTogether] = useState(notifyTogether)
@@ -79,17 +87,47 @@ export default function GroupHeader({
     resendValue = String(resendMinutes)
   }
 
+  let actions = null
+  if (!editing && (canEdit || canDelete)) {
+    actions = (
+      <span className="group-header-actions">
+        {canEdit && (
+          <button type="button" className="link-button" onClick={startEditing}>
+            Edit
+          </button>
+        )}
+        {canDelete && (
+          <form action={deleteAction} onSubmit={confirmDelete}>
+            <input type="hidden" name="id" value={id} />
+            <button type="submit" className="link-button danger" disabled={deleting}>
+              Delete
+            </button>
+          </form>
+        )}
+      </span>
+    )
+  }
+
   return (
-    <div className="group-header">
-      {!editing && (
-        <h2>
-          {name}
-          {notifyTogether && <span className="group-notify-badge">Notifies as a group</span>}
-          {!showOnPage && <span className="group-notify-badge">Hidden from status page</span>}
-        </h2>
-      )}
+    <>
+      <BoardHeading
+        name={name}
+        badges={
+          <>
+            {notifyTogether && <span className="group-notify-badge">Notifies as a group</span>}
+            {!showOnPage && <span className="group-notify-badge">Hidden from status page</span>}
+          </>
+        }
+        lead={lead}
+        status={status}
+        actions={actions}
+        handle={handle}
+        onGrab={onGrab}
+        open={open}
+        onToggle={onToggle}
+      />
       {editing && (
-        <form ref={renameFormRef} action={renameAction} onSubmit={renameSubmit} className="group-edit-form manage-form">
+        <form ref={renameFormRef} action={renameAction} onSubmit={renameSubmit} className="group-edit-form board-edit manage-form">
           <input type="hidden" name="id" value={id} />
           <div className="form-row">
             <label>
@@ -149,24 +187,6 @@ export default function GroupHeader({
           </div>
         </form>
       )}
-      {!editing && (canEdit || canDelete) && (
-        <div className="group-header-actions">
-          {canEdit && (
-            <button type="button" className="link-button" onClick={startEditing}>
-              Edit
-            </button>
-          )}
-          {canDelete && (
-            <form action={deleteAction} onSubmit={confirmDelete}>
-              <input type="hidden" name="id" value={id} />
-              <button type="submit" className="link-button danger" disabled={deleting}>
-                Delete
-              </button>
-            </form>
-          )}
-          {canEdit && <MoveButtons id={id} label={name} isFirst={isFirst} isLast={isLast} action={moveGroup} />}
-        </div>
-      )}
-    </div>
+    </>
   )
 }

@@ -4,6 +4,22 @@ What changed in each release. The GitHub release for a version shows its section
 
 Add a section per release, newest first, with the version as the heading (`## 1.2.3`). Use `###` headings inside it, for example New, Fixes and Changes.
 
+## 0.40.0
+
+### New
+
+- **Drag to sort.** Grab a service or group anywhere with the mouse, or by its handle on a phone, and drag it to a new place, also into another group. The card follows the pointer and the others slide out of the way. Press Escape to cancel. On the keyboard, focus the handle, press Space and use the arrow keys. The up and down buttons are gone.
+- **Select more services at once.** Tick services, or a whole group, then move them to a group, pause, resume or delete them in one go. Ctrl-click (Cmd on a Mac) a service to add it to the selection, Shift-click picks a range. Drag a selection to move it all together.
+- **A page per service.** Opening a service shows its uptime over 24 hours, 30 days and a year, its average response time, a response-time graph from a day to a year, its checks and its events: going down, coming back, slow periods, incidents and maintenance. The settings moved to the **Settings** tab.
+- **Clone a service.** **Clone** on a service makes a copy with the same settings, secrets included.
+- **Clear check history.** Starts a service fresh, without its old checks, uptime days and slow periods. Incidents and maintenance stay.
+
+### Changes
+
+- **Lists fold in.** Groups on the services page look like the status page, with their status, and fold with a click. **Collapse all** and **Expand all** do them all. The lists on the incidents and maintenance pages fold too, and long lists show the first 10. Lists across the panel use the same blocks as the status page. The panel remembers it in your browser.
+- **Response times per group on the dashboard.** Each group has the same graph as the status page, with a day, week, month or year range and a pick of one service. The first group is open, the others open with a click.
+- The plastic badge style is gone. Flat, flat-square and for-the-badge stay.
+
 ## 0.39.0
 
 ### New

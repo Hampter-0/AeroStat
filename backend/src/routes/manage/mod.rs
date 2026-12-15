@@ -16,6 +16,7 @@ mod passkeys;
 mod password_reset;
 mod profile;
 mod roles;
+mod service_tools;
 mod services;
 mod session;
 mod sessions;
@@ -162,12 +163,24 @@ pub fn router() -> Router<AppState> {
         )
         .route("/services", get(services::list).post(services::create))
         .route("/services/check-now", post(services::check_now))
+        .route("/services/order", put(service_tools::order))
+        .route("/services/bulk", post(service_tools::bulk))
+        .route("/services/{id}/clone", post(service_tools::clone))
+        .route(
+            "/services/{id}/history",
+            delete(service_tools::clear_history),
+        )
+        .route("/services/{id}/overview", get(service_tools::overview))
+        .route(
+            "/services/{id}/response-times",
+            get(service_tools::response_times),
+        )
+        .route("/response-times", get(service_tools::many_response_times))
         .route("/services/{id}/test", post(services::test_now))
         .route(
             "/services/{id}",
             patch(services::update).delete(services::delete),
         )
-        .route("/services/{id}/move", post(services::move_service))
         .route("/services/{id}/pause", post(services::pause))
         .route("/settings", get(settings::get).patch(settings::update))
         .route(
@@ -234,7 +247,7 @@ pub fn router() -> Router<AppState> {
             "/groups/{id}",
             patch(services::update_group).delete(services::delete_group),
         )
-        .route("/groups/{id}/move", post(services::move_group))
+        .route("/groups/order", put(service_tools::group_order))
         .route("/maintenance", post(maintenance::create))
         .route(
             "/maintenance/{id}",

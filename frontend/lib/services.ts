@@ -52,6 +52,26 @@ export interface ManageService {
   show_on_page: boolean
 }
 
+export interface ServiceEvent {
+  kind: 'up' | 'down' | 'slow' | 'incident' | 'maintenance'
+  at: string
+  ended_at: string | null
+  title: string | null
+  link_id: number | null
+}
+
+export interface ServiceOverview {
+  uptime: {
+    uptime_day: number | null
+    uptime_month: number | null
+    uptime_year: number | null
+    avg_ms_day: number | null
+    checks_day: number
+    first_check: string | null
+  }
+  events: ServiceEvent[]
+}
+
 export const HTTP_METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
 
 export interface CheckTest {

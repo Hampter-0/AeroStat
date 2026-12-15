@@ -237,17 +237,12 @@ pub struct GroupBody {
     open_by_default: Option<bool>,
 }
 
-#[derive(Deserialize)]
-pub struct MoveBody {
-    direction: String,
-}
-
 #[derive(Serialize)]
 pub struct Created {
     id: String,
 }
 
-fn clean_name(name: &str) -> Result<String, ApiError> {
+pub(super) fn clean_name(name: &str) -> Result<String, ApiError> {
     let name = name.trim();
     if name.is_empty() || name.chars().count() > 100 {
         return Err(ApiError::BadRequest("Name must be 1-100 characters".into()));
@@ -697,7 +692,7 @@ async fn check_client_key(
 }
 
 /// The secret part of a push URL.
-fn new_push_token() -> String {
+pub(super) fn new_push_token() -> String {
     let mut bytes = [0u8; 16];
     rand::fill(&mut bytes[..]);
     hex::encode(bytes)
@@ -759,15 +754,6 @@ fn check_interval(seconds: i32) -> Result<(), ApiError> {
     Ok(())
 }
 
-fn check_direction(direction: &str) -> Result<(), ApiError> {
-    if direction == "up" || direction == "down" {
-        return Ok(());
-    }
-    Err(ApiError::BadRequest(
-        "Direction must be 'up' or 'down'".into(),
-    ))
-}
-
 /// Turns a name into a URL-safe id, e.g. "Main Website!" -> "main-website".
 fn slugify(name: &str) -> String {
     let mut slug = String::new();
@@ -782,7 +768,7 @@ fn slugify(name: &str) -> String {
 }
 
 /// Picks a free id in `table`, adding -2, -3, … when the slug is taken.
-async fn unique_id(
+pub(super) async fn unique_id(
     db: &PgPool,
     table: &str,
     name: &str,
@@ -825,7 +811,7 @@ async fn check_docker_host(db: &PgPool, host_id: Option<i64>) -> Result<(), ApiE
     Ok(())
 }
 
-async fn check_group(db: &PgPool, group_id: &Option<String>) -> Result<(), ApiError> {
+pub(super) async fn check_group(db: &PgPool, group_id: &Option<String>) -> Result<(), ApiError> {
     if let Some(id) = group_id {
         let (exists,): (bool,) =
             sqlx::query_as("SELECT EXISTS(SELECT 1 FROM groups WHERE id = $1)")
@@ -1072,15 +1058,21 @@ pub async fn delete(
     Path(id): Path<String>,
 ) -> Result<StatusCode, ApiError> {
     user.require("services.delete")?;
+    remove(&state, &user, &id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
 
-    let before = activity::snapshot(&state.db, "services", &id).await;
+/// Deletes a service and takes it out of incidents and maintenance.
+pub(super) async fn remove(state: &AppState, user: &CurrentUser, id: &str) -> Result<(), ApiError> {
+    let before = activity::snapshot(&state.db, "services", id).await;
     let mut tx = state.db.begin().await?;
     let deleted: Option<(String,)> =
         sqlx::query_as("DELETE FROM services WHERE id = $1 RETURNING name")
-            .bind(&id)
+            .bind(id)
             .fetch_optional(&mut *tx)
             .await?;
     let (name,) = deleted.ok_or(ApiError::NotFound)?;
+    let id = id.to_string();
     sqlx::query("UPDATE incidents SET affected_services = array_remove(affected_services, $1) WHERE $1 = ANY(affected_services)")
         .bind(&id)
         .execute(&mut *tx)
@@ -1104,7 +1096,7 @@ pub async fn delete(
 
     activity::record(
         &state.db,
-        &user,
+        user,
         PERMISSION,
         "deleted service",
         None,
@@ -1112,35 +1104,7 @@ pub async fn delete(
         activity::deleted(before),
     )
     .await;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-pub async fn move_service(
-    State(state): State<AppState>,
-    user: CurrentUser,
-    Path(id): Path<String>,
-    Json(body): Json<MoveBody>,
-) -> Result<StatusCode, ApiError> {
-    user.require("services.edit")?;
-    check_direction(&body.direction)?;
-
-    let row: Option<(Option<String>,)> =
-        sqlx::query_as("SELECT group_id FROM services WHERE id = $1")
-            .bind(&id)
-            .fetch_optional(&state.db)
-            .await?;
-    let (group_id,) = row.ok_or(ApiError::NotFound)?;
-
-    let siblings: Vec<(String,)> = sqlx::query_as(
-        "SELECT id FROM services WHERE group_id IS NOT DISTINCT FROM $1 ORDER BY sort_order, name",
-    )
-    .bind(&group_id)
-    .fetch_all(&state.db)
-    .await?;
-    let ids: Vec<String> = siblings.into_iter().map(|(id,)| id).collect();
-
-    save_order(&state.db, "services", reorder(ids, &id, &body.direction)).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -1157,41 +1121,60 @@ pub async fn pause(
     Json(body): Json<PauseBody>,
 ) -> Result<StatusCode, ApiError> {
     user.require("services.edit")?;
-    let changed: Option<(String,)> = if body.paused {
+    set_paused(&state, &user, &id, body.paused).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(super) async fn set_paused(
+    state: &AppState,
+    user: &CurrentUser,
+    id: &str,
+    paused: bool,
+) -> Result<(), ApiError> {
+    let changed: Option<(String,)> = if paused {
         sqlx::query_as(
             "UPDATE services SET paused_at = now() WHERE id = $1 AND paused_at IS NULL RETURNING name",
         )
-        .bind(&id)
+        .bind(id)
         .fetch_optional(&state.db)
         .await?
     } else {
         sqlx::query_as(
             "UPDATE services SET paused_at = NULL, next_check_at = now(), push_started_at = CASE WHEN check_type = 'push' THEN now() END WHERE id = $1 AND paused_at IS NOT NULL RETURNING name",
         )
-        .bind(&id)
+        .bind(id)
         .fetch_optional(&state.db)
         .await?
     };
     let Some((name,)) = changed else {
         let exists: bool =
             sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM services WHERE id = $1)")
-                .bind(&id)
+                .bind(id)
                 .fetch_one(&state.db)
                 .await?;
         if exists {
-            return Ok(StatusCode::NO_CONTENT);
+            return Ok(());
         }
         return Err(ApiError::NotFound);
     };
-    let action = if body.paused {
-        crate::notifications::after_pause(&state.db, &id).await;
+    let action = if paused {
+        crate::notifications::after_pause(&state.db, id).await;
         "paused service"
     } else {
         crate::services::scheduler::wake();
         "resumed service"
     };
-    activity::record(&state.db, &user, PERMISSION, action, Some(id), &name, None).await;
-    Ok(StatusCode::NO_CONTENT)
+    activity::record(
+        &state.db,
+        user,
+        PERMISSION,
+        action,
+        Some(id.to_string()),
+        &name,
+        None,
+    )
+    .await;
+    Ok(())
 }
 
 #[derive(Serialize)]
@@ -1475,40 +1458,8 @@ pub async fn delete_group(
     Ok(StatusCode::NO_CONTENT)
 }
 
-pub async fn move_group(
-    State(state): State<AppState>,
-    user: CurrentUser,
-    Path(id): Path<String>,
-    Json(body): Json<MoveBody>,
-) -> Result<StatusCode, ApiError> {
-    user.require("groups.edit")?;
-    check_direction(&body.direction)?;
-
-    let rows: Vec<(String,)> = sqlx::query_as("SELECT id FROM groups ORDER BY sort_order, name")
-        .fetch_all(&state.db)
-        .await?;
-    let ids: Vec<String> = rows.into_iter().map(|(id,)| id).collect();
-    if !ids.contains(&id) {
-        return Err(ApiError::NotFound);
-    }
-
-    save_order(&state.db, "groups", reorder(ids, &id, &body.direction)).await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-fn reorder(mut ids: Vec<String>, id: &str, direction: &str) -> Vec<String> {
-    if let Some(index) = ids.iter().position(|item| item == id) {
-        if direction == "up" && index > 0 {
-            ids.swap(index, index - 1);
-        } else if direction == "down" && index + 1 < ids.len() {
-            ids.swap(index, index + 1);
-        }
-    }
-    ids
-}
-
 /// Rewrites sort_order as 0, 1, 2, … in the given order.
-async fn save_order(db: &PgPool, table: &str, ids: Vec<String>) -> Result<(), ApiError> {
+pub(super) async fn save_order(db: &PgPool, table: &str, ids: Vec<String>) -> Result<(), ApiError> {
     let query = format!(
         "UPDATE {table} t SET sort_order = o.position - 1 FROM unnest($1::text[]) WITH ORDINALITY AS o(id, position) WHERE t.id = o.id"
     );

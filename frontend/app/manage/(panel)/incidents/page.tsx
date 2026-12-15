@@ -6,6 +6,7 @@ import { incidentTone } from '@/lib/incidents'
 import { getSiteConfig } from '@/lib/branding'
 import { can, requireUser } from '@/lib/manage'
 import type { Incident } from '@/lib/types'
+import CollapsiblePanel from '@/components/manage/CollapsiblePanel'
 import PageHeader from '@/components/manage/PageHeader'
 import StateBadge from '@/components/StateBadge'
 import { IncidentIcon } from '@/components/status/EventMarker'
@@ -14,34 +15,21 @@ export const metadata = {
   title: 'Incidents',
 }
 
-function IncidentList({
-  incidents,
-  labelsOf,
-  timezone,
-}: {
-  incidents: Incident[]
-  labelsOf: (affected: string[] | null) => string[]
-  timezone: string
-}) {
-  return (
-    <div className="manage-list">
-      {incidents.map(function (incident) {
-        const names = labelsOf(incident.affected_services)
-        return (
-          <Link href={'/manage/incidents/' + incident.id} className="manage-list-row" key={incident.id}>
-            <IncidentIcon status={incident.status} severity={incident.severity} />
-            <div>
-              <strong>{incident.title}</strong>
-              <span>
-                {names.join(', ')}, {formatDateTime(incident.created_at, timezone)}
-              </span>
-            </div>
-            <StateBadge tone={incidentTone(incident.status, incident.severity)}>{formatStatus(incident.status)}</StateBadge>
-          </Link>
-        )
-      })}
-    </div>
-  )
+function incidentRows(incidents: Incident[], labelsOf: (affected: string[] | null) => string[], timezone: string) {
+  return incidents.map(function (incident) {
+    const names = labelsOf(incident.affected_services)
+    const meta = names.concat([formatDateTime(incident.created_at, timezone)]).join(', ')
+    return (
+      <Link href={'/manage/incidents/' + incident.id} className="manage-list-row" key={incident.id}>
+        <IncidentIcon status={incident.status} severity={incident.severity} />
+        <div>
+          <strong>{incident.title}</strong>
+          <span>{meta}</span>
+        </div>
+        <StateBadge tone={incidentTone(incident.status, incident.severity)}>{formatStatus(incident.status)}</StateBadge>
+      </Link>
+    )
+  })
 }
 
 export default async function ManageIncidentsPage() {
@@ -78,17 +66,20 @@ export default async function ManageIncidentsPage() {
         }
       />
 
-      <section className="manage-panel">
-        <h2>Ongoing</h2>
-        {ongoing.length === 0 && <p className="manage-empty">No ongoing incidents. All good!</p>}
-        {ongoing.length > 0 && <IncidentList incidents={ongoing} labelsOf={labelsOf} timezone={timezone} />}
-      </section>
-
-      <section className="manage-panel">
-        <h2>Resolved</h2>
-        {resolved.length === 0 && <p className="manage-empty">Nothing resolved yet.</p>}
-        {resolved.length > 0 && <IncidentList incidents={resolved} labelsOf={labelsOf} timezone={timezone} />}
-      </section>
+      <div className="live-service-list board-list">
+        <CollapsiblePanel
+          id="incidents-ongoing"
+          title="Ongoing"
+          items={incidentRows(ongoing, labelsOf, timezone)}
+          empty="No ongoing incidents. All good!"
+        />
+        <CollapsiblePanel
+          id="incidents-resolved"
+          title="Resolved"
+          items={incidentRows(resolved, labelsOf, timezone)}
+          empty="Nothing resolved yet."
+        />
+      </div>
     </div>
   )
 }
