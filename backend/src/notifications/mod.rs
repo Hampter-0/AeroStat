@@ -244,9 +244,19 @@ pub struct NotificationSettings {
     pub push: Vec<PushChannel>,
 }
 
-pub const CHANNELS: [&str; 11] = [
-    "discord", "slack", "webhook", "email", "telegram", "teams", "ntfy", "gotify", "pushover",
-    "matrix", "signal",
+pub const CHANNELS: [&str; 12] = [
+    "discord",
+    "slack",
+    "webhook",
+    "email",
+    "telegram",
+    "teams",
+    "ntfy",
+    "gotify",
+    "pushover",
+    "matrix",
+    "signal",
+    "pagerduty",
 ];
 
 impl NotificationSettings {

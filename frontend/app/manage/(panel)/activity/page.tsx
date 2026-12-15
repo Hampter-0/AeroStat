@@ -134,7 +134,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
     <div className="manage-page">
       <PageHeader
         title="Activity"
-        description="Who changed what in the panel, kept for a year."
+        description={'Who changed what in the panel, kept for ' + data.keep_days + ' days.'}
         variant="activity-header"
         action={<SearchField value={query.q} params={searchParamsKept} label="Search activity" />}
       />

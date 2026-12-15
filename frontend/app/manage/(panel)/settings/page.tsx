@@ -96,9 +96,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   }
 
   let seenIp: string | null = null
+  let privatePage: { enabled: boolean; has_password: boolean } | null = null
   if (activeTab === 'general') {
     const store = await headers()
     seenIp = await clientIp(store.get('x-forwarded-for'), store.get('x-aerostat-peer'))
+    privatePage = await manageFetch<{ enabled: boolean; has_password: boolean }>('/settings/private-page')
   }
 
   let dockerHosts: DockerHostsResponse | null = null
@@ -165,7 +167,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         })}
       </nav>
 
-      {activeTab === 'general' && <GeneralTab settings={settings} defaults={defaults} isAdmin={user.is_admin} seenIp={seenIp} />}
+      {activeTab === 'general' && <GeneralTab settings={settings} defaults={defaults} isAdmin={user.is_admin} seenIp={seenIp} privatePage={privatePage} />}
 
       {activeTab === 'appearance' && <AppearanceTab settings={settings} defaults={defaults} logoPreview={logoPreview} faviconPreview={faviconPreview} codeThemes={codeThemes} />}
 

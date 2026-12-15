@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import Logo from '@/components/layout/Logo'
 import Avatar from '@/components/manage/Avatar'
 import ThemeSwitcher from '@/components/layout/ThemeSwitcher'
+import { stopViewAs } from '@/app/manage/view-as/actions'
 import {
   Activity,
   AlertTriangle,
@@ -149,12 +150,22 @@ function AccountMenu({ user }: { user: ManageUser }) {
             <User />
             Profile
           </Link>
-          <form action={logout}>
-            <button type="submit" role="menuitem">
-              <LogOut />
-              Sign out
-            </button>
-          </form>
+          {user.impersonated_by && (
+            <form action={stopViewAs}>
+              <button type="submit" role="menuitem" className="account-stop">
+                <LogOut />
+                Stop viewing
+              </button>
+            </form>
+          )}
+          {!user.impersonated_by && (
+            <form action={logout}>
+              <button type="submit" role="menuitem">
+                <LogOut />
+                Sign out
+              </button>
+            </form>
+          )}
         </div>
       )}
     </div>

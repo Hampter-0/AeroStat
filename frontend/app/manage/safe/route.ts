@@ -5,7 +5,7 @@ const COOKIE_OPTIONS = { path: '/manage', httpOnly: true, sameSite: 'lax' as con
 
 export async function GET(request: Request) {
   const url = new URL(request.url)
-  const response = NextResponse.redirect(new URL('/manage/settings?tab=code', url))
+  const response = new NextResponse(null, { status: 307, headers: { location: '/manage/settings?tab=code' } })
   if (url.searchParams.get('off') === '1') {
     response.cookies.set(SAFE_COOKIE, '', { ...COOKIE_OPTIONS, maxAge: 0 })
   } else {

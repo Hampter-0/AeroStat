@@ -19,7 +19,7 @@ struct MenuItem {
     description: &'static str,
 }
 
-const MENU: [MenuItem; 16] = [
+const MENU: [MenuItem; 19] = [
     MenuItem {
         number: "1",
         name: "help",
@@ -48,7 +48,7 @@ const MENU: [MenuItem; 16] = [
     MenuItem {
         number: "6",
         name: "unblock",
-        description: "Lift a sign-in block for an account or IP",
+        description: "Lift a sign-in block for an account or IP, or all of them",
     },
     MenuItem {
         number: "7",
@@ -96,6 +96,21 @@ const MENU: [MenuItem; 16] = [
         description: "Let a suspended account sign in again",
     },
     MenuItem {
+        number: "16",
+        name: "clear-logs",
+        description: "Delete the activity log, deliveries or check details",
+    },
+    MenuItem {
+        number: "17",
+        name: "clear-cache",
+        description: "Rebuild the cached uptime and response times",
+    },
+    MenuItem {
+        number: "18",
+        name: "logout-all",
+        description: "Sign everyone out of the panel",
+    },
+    MenuItem {
         number: "0",
         name: "exit",
         description: "Leave the CLI",
@@ -118,6 +133,9 @@ enum Action {
     Restore,
     SetOwner,
     Unsuspend,
+    ClearLogs,
+    ClearCache,
+    LogoutAll,
     Exit,
 }
 
@@ -138,6 +156,9 @@ fn parse_action(input: &str) -> Option<Action> {
         "13" | "restore" => Some(Action::Restore),
         "14" | "set-owner" => Some(Action::SetOwner),
         "15" | "unsuspend" => Some(Action::Unsuspend),
+        "16" | "clear-logs" => Some(Action::ClearLogs),
+        "17" | "clear-cache" => Some(Action::ClearCache),
+        "18" | "logout-all" => Some(Action::LogoutAll),
         "0" | "exit" | "quit" | "q" => Some(Action::Exit),
         _ => None,
     }
@@ -193,6 +214,9 @@ pub async fn run(pool: &PgPool, redis: &RedisPool) -> anyhow::Result<()> {
             Action::Restore => restore_backup().await,
             Action::SetOwner => set_owner(pool).await,
             Action::Unsuspend => unsuspend(pool).await,
+            Action::ClearLogs => clear_logs(pool).await,
+            Action::ClearCache => clear_cache(pool, redis).await,
+            Action::LogoutAll => logout_all(pool).await,
             Action::Exit => break,
         };
 
@@ -292,7 +316,18 @@ async fn reset_password(pool: &PgPool, redis: &RedisPool) -> anyhow::Result<()> 
 }
 
 async fn unblock(pool: &PgPool, redis: &RedisPool) -> anyhow::Result<()> {
-    let input = ask("Username, email or IP")?;
+    let input = ask("Username, email or IP, or all")?;
+    if input.eq_ignore_ascii_case("all") {
+        let removed = login_guard::unblock_all(redis).await?;
+        log_system(
+            pool,
+            "lifted every sign-in block",
+            json!({ "keys": removed }),
+        )
+        .await;
+        success(&format!("Every sign-in block lifted ({removed} removed)"));
+        return Ok(());
+    }
     let removed = login_guard::unblock(pool, redis, &input).await?;
     if removed == 0 {
         success(&format!(
@@ -465,6 +500,118 @@ async fn find_user(pool: &PgPool, input: &str) -> anyhow::Result<(i64, String)> 
 fn confirm(question: &str) -> anyhow::Result<bool> {
     let answer = read_line(&format!("  {question} [y/N]: "))?.unwrap_or_default();
     Ok(matches!(answer.trim().to_lowercase().as_str(), "y" | "yes"))
+}
+
+/// A system line in the activity log for something done on the server.
+async fn log_system(pool: &PgPool, action: &str, details: serde_json::Value) {
+    let mut details = details;
+    details["via"] = json!("command line");
+    let result = sqlx::query(
+        "INSERT INTO activity_log (username, category, action, details) VALUES ('command line', 'system', $1, $2::jsonb)",
+    )
+    .bind(action)
+    .bind(details.to_string())
+    .execute(pool)
+    .await;
+    if let Err(e) = result {
+        println!(
+            "  {} Could not write to the activity log: {e}",
+            "!".yellow().bold()
+        );
+    }
+}
+
+const LOGS: [(&str, &str); 3] = [
+    ("activity", "the activity log"),
+    ("deliveries", "the deliveries"),
+    ("details", "the check details"),
+];
+
+async fn clear_logs(pool: &PgPool) -> anyhow::Result<()> {
+    let which = ask("Which log: activity, deliveries, details or all")?.to_lowercase();
+    let logs: Vec<(&str, &str)> = LOGS
+        .iter()
+        .copied()
+        .filter(|(name, _)| which == "all" || which == *name)
+        .collect();
+    if logs.is_empty() {
+        anyhow::bail!("Unknown log '{which}'. Pick activity, deliveries, details or all");
+    }
+    let age = read_line("  Only entries older than how many days? Empty clears everything: ")?
+        .unwrap_or_default();
+    let age = age.trim();
+    let days: i32 = if age.is_empty() {
+        0
+    } else {
+        age.parse()
+            .ok()
+            .filter(|days| *days >= 1)
+            .ok_or_else(|| anyhow::anyhow!("Enter a whole number of days, 1 or more"))?
+    };
+    let what = if days == 0 {
+        "every entry".to_string()
+    } else if days == 1 {
+        "entries older than 1 day".to_string()
+    } else {
+        format!("entries older than {days} days")
+    };
+    let names: Vec<&str> = logs.iter().map(|(_, label)| *label).collect();
+    println!("  This deletes {what} from {}.", names.join(", "));
+    let typed = read_line(&format!("  Type {} to confirm: ", which.bold()))?.unwrap_or_default();
+    if typed.trim().to_lowercase() != which {
+        anyhow::bail!("Cancelled, nothing was deleted");
+    }
+
+    let mut counts = serde_json::Map::new();
+    for (name, label) in &logs {
+        let removed = match *name {
+            "activity" => activity::cleanup(pool, days).await?,
+            "deliveries" => crate::deliveries::cleanup(pool, days).await?,
+            _ => sqlx::query(
+                "UPDATE metrics SET details = NULL WHERE details IS NOT NULL AND checked_at < now() - make_interval(days => $1)",
+            )
+            .bind(days)
+            .execute(pool)
+            .await?
+            .rows_affected(),
+        };
+        println!("  {removed} removed from {label}");
+        counts.insert(name.to_string(), json!(removed));
+    }
+    let mut details = json!({ "logs": counts });
+    if days > 0 {
+        details["older_than_days"] = json!(days);
+    }
+    log_system(pool, "cleared logs", details).await;
+    success("Logs cleared");
+    Ok(())
+}
+
+async fn clear_cache(pool: &PgPool, redis: &RedisPool) -> anyhow::Result<()> {
+    let removed = db::clear_cache(redis).await?;
+    println!("  {removed} cached values removed, rebuilding the uptime history…");
+    db::backfill(pool, redis).await?;
+    log_system(pool, "cleared the cache", json!({ "keys": removed })).await;
+    success("Cache rebuilt. Response times fill in again on the next visit");
+    Ok(())
+}
+
+async fn logout_all(pool: &PgPool) -> anyhow::Result<()> {
+    let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM sessions WHERE expires_at > now()")
+        .fetch_one(pool)
+        .await?;
+    if !confirm(&format!("Sign out all {count} session(s), yours included?"))? {
+        anyhow::bail!("Cancelled, nobody was signed out");
+    }
+    let removed = sqlx::query("DELETE FROM sessions")
+        .execute(pool)
+        .await?
+        .rows_affected();
+    log_system(pool, "signed everyone out", json!({ "sessions": removed })).await;
+    success(&format!(
+        "{removed} session(s) signed out. Everyone has to sign in again"
+    ));
+    Ok(())
 }
 
 /// Writes a line to the activity log so admins see what was changed on the server.

@@ -3,6 +3,9 @@ export interface ManageSettings {
   defaults: {
     timezone: string
     metrics_retention_days: number
+    activity_retention_days: number
+    delivery_retention_days: number
+    details_retention_days: number
     down_after_checks: number
     slow_checks: number
     slow_window: number

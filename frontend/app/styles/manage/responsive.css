@@ -80,7 +80,8 @@
         padding: 24px 14px 88px;
     }
 
-    .form-row {
+    .form-row,
+    .form-row.form-row-3 {
         grid-template-columns: 1fr;
     }
 }

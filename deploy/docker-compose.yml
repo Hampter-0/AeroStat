@@ -50,6 +50,7 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - backups:/data/backups
+      - updates:/data/updates
       - secrets:/secrets:ro
     environment:
       DATABASE_URL: ${DATABASE_URL:-}
@@ -81,6 +82,42 @@ services:
       CONTAINERS: 1
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
+
+  # Installs updates when an admin presses Update now in the panel, with
+  # docker compose pull and up -d for this project and its compose files.
+  # It has full access to Docker, so it is off by default. Start it with:
+  # docker compose --profile updater up -d
+  updater:
+    image: docker:27-cli
+    restart: unless-stopped
+    profiles: ["updater"]
+    working_dir: ${PWD}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${PWD}:${PWD}
+      - updates:/updates
+    command:
+      - sh
+      - -c
+      - |
+        chown 10001 /updates
+        label() { docker inspect "$$HOSTNAME" --format "{{ index .Config.Labels \"com.docker.compose.$$1\" }}"; }
+        project=$$(label project)
+        files=$$(label project.config_files | sed 's/^/-f /; s/,/ -f /g')
+        while true; do
+          touch /updates/alive
+          if [ -f /updates/request ]; then
+            rm -f /updates/request
+            echo "running $$(date -u +%Y-%m-%dT%H:%M:%SZ)" > /updates/status
+            if docker compose -p "$$project" $$files pull --ignore-buildable > /updates/log 2>&1 \
+              && docker compose -p "$$project" $$files up -d >> /updates/log 2>&1; then
+              echo "done $$(date -u +%Y-%m-%dT%H:%M:%SZ)" > /updates/status
+            else
+              echo "failed $$(date -u +%Y-%m-%dT%H:%M:%SZ)" > /updates/status
+            fi
+          fi
+          sleep 5
+        done
 
   redis:
     image: redis:7-alpine
@@ -151,6 +188,7 @@ services:
 volumes:
   postgres-data:
   backups:
+  updates:
   secrets:
   caddy-data:
   caddy-config:

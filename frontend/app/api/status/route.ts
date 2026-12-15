@@ -11,7 +11,7 @@ export async function GET(request: Request) {
 
   let status = null
   try {
-    status = await getPublicStatus()
+    status = await getPublicStatus(true)
   } catch {
     status = null
   }

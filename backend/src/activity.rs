@@ -38,6 +38,16 @@ pub async fn record(
     target_label: &str,
     details: Option<Value>,
 ) {
+    let details = match &user.impersonated_by {
+        Some(admin) => {
+            let mut details = details.unwrap_or_else(|| serde_json::json!({}));
+            if let Some(map) = details.as_object_mut() {
+                map.insert("viewed_as_by".into(), serde_json::json!(admin.username));
+            }
+            Some(details)
+        }
+        None => details,
+    };
     let result = sqlx::query(
         r#"
         INSERT INTO activity_log (user_id, username, category, action, target_id, target_label, details, ip)

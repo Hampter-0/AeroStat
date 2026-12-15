@@ -54,7 +54,7 @@ pub async fn clone(
         r#"
         INSERT INTO services (id, name, {COPY_COLUMNS}, push_token, push_started_at, sort_order)
         SELECT $1, $2, {COPY_COLUMNS},
-            CASE WHEN check_type = 'push' THEN $3 END,
+            CASE WHEN check_type IN ('push', 'alert') THEN $3 END,
             CASE WHEN check_type = 'push' THEN now() END,
             (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM services WHERE group_id IS NOT DISTINCT FROM $5)
         FROM services WHERE id = $4

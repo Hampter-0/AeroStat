@@ -4,13 +4,12 @@ use sqlx::PgPool;
 
 use crate::site_settings;
 
-const ACTIVITY_RETENTION_DAYS: i32 = 365;
 /// Pictures in old notifications; long after anyone looks at them.
 const CARD_RETENTION_DAYS: i32 = 365;
 
 /// Runs metrics cleanup once a day. The retention comes from the panel
 /// settings, with the METRICS_RETENTION_DAYS env value as fallback. The
-/// activity log is kept for a year.
+/// other logs have their own retention in the panel settings.
 pub fn spawn(pool: PgPool, default_retention_days: i32) {
     tokio::spawn(async move {
         let interval = Duration::from_secs(24 * 60 * 60);
@@ -26,7 +25,8 @@ pub fn spawn(pool: PgPool, default_retention_days: i32) {
                 Ok(_) => {}
                 Err(e) => tracing::error!("Metrics cleanup failed: {e}"),
             }
-            let details = sqlx::query("UPDATE metrics SET details = NULL WHERE details IS NOT NULL AND checked_at < now() - interval '7 days'")
+            let details = sqlx::query("UPDATE metrics SET details = NULL WHERE details IS NOT NULL AND checked_at < now() - make_interval(days => $1)")
+                .bind(site_settings::details_days(&pool).await)
                 .execute(&pool)
                 .await;
             if let Err(e) = details {
@@ -35,10 +35,14 @@ pub fn spawn(pool: PgPool, default_retention_days: i32) {
             if let Err(e) = crate::subscribers::cleanup(&pool).await {
                 tracing::error!("Subscriber cleanup failed: {e}");
             }
-            if let Err(e) = crate::deliveries::cleanup(&pool).await {
+            if let Err(e) =
+                crate::deliveries::cleanup(&pool, site_settings::delivery_days(&pool).await).await
+            {
                 tracing::error!("Delivery log cleanup failed: {e}");
             }
-            if let Err(e) = crate::activity::cleanup(&pool, ACTIVITY_RETENTION_DAYS).await {
+            if let Err(e) =
+                crate::activity::cleanup(&pool, site_settings::activity_days(&pool).await).await
+            {
                 tracing::error!("Activity log cleanup failed: {e}");
             }
             let cards = sqlx::query(

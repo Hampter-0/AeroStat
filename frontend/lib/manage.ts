@@ -5,6 +5,7 @@ import { clientIp } from '@/lib/client-ip'
 import type { ServiceStatus } from '@/lib/types'
 
 export const SESSION_COOKIE = 'aerostat_session'
+export const ADMIN_COOKIE = 'aerostat_admin_session'
 
 export interface ManageUser {
   id: number
@@ -18,6 +19,7 @@ export interface ManageUser {
   avatar_version: number | null
   two_factor_setup_required: boolean
   owner: boolean
+  impersonated_by: { id: number; username: string } | null
 }
 
 export class ManageApiError extends Error {
@@ -116,6 +118,10 @@ export async function getCurrentUser(): Promise<ManageUser | null> {
 export async function requireUser(allowBeforeSetup: boolean = false): Promise<ManageUser> {
   const user = await getCurrentUser()
   if (!user) {
+    const store = await cookies()
+    if (store.get(ADMIN_COOKIE)) {
+      redirect('/manage/view-as/end')
+    }
     redirect('/manage/login')
   }
   if (user.two_factor_setup_required && !allowBeforeSetup) {

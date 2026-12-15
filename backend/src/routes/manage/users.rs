@@ -802,3 +802,98 @@ fn error_text(error: ApiError) -> String {
         other => format!("{other:?}"),
     }
 }
+
+#[derive(Serialize)]
+pub struct ViewAs {
+    token: String,
+    expires_at: DateTime<Utc>,
+}
+
+/// Opens a session as a lower-ranked user so an admin sees the panel the way
+/// they do: admins view everyone but admins and the owner, the owner also
+/// views admins. The session ends after an hour.
+pub async fn view_as(
+    State(state): State<AppState>,
+    actor: CurrentUser,
+    Path(id): Path<i64>,
+) -> Result<Json<ViewAs>, ApiError> {
+    if !actor.is_admin || actor.impersonated_by.is_some() {
+        return Err(ApiError::Forbidden);
+    }
+    let target = find_user(&state.db, id).await?;
+    if target.id == actor.id {
+        return Err(ApiError::BadRequest("You are already yourself".into()));
+    }
+    if target.owner {
+        return Err(ApiError::BadRequest(
+            "Nobody can view the panel as the owner".into(),
+        ));
+    }
+    if target.is_admin && !actor.owner {
+        return Err(ApiError::BadRequest(
+            "Only the owner can view the panel as another admin".into(),
+        ));
+    }
+    if target.suspended {
+        return Err(ApiError::BadRequest(
+            "This account is suspended, so there is nothing to see".into(),
+        ));
+    }
+    let (token, token_hash) = crate::auth::new_session_token();
+    let (expires_at,): (DateTime<Utc>,) = sqlx::query_as(
+        r#"
+        INSERT INTO sessions (token_hash, user_id, expires_at, ip, impersonator_id)
+        VALUES ($1, $2, now() + interval '1 hour', $3, $4)
+        RETURNING expires_at
+        "#,
+    )
+    .bind(&token_hash)
+    .bind(target.id)
+    .bind(&actor.ip)
+    .bind(actor.id)
+    .fetch_one(&state.db)
+    .await?;
+    activity::record(
+        &state.db,
+        &actor,
+        "users",
+        "started viewing the panel as",
+        Some(target.id.to_string()),
+        &target.username,
+        None,
+    )
+    .await;
+    Ok(Json(ViewAs { token, expires_at }))
+}
+
+/// Ends a view-as session. The panel then puts the admin's own session back.
+pub async fn stop_view_as(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    headers: axum::http::HeaderMap,
+) -> Result<StatusCode, ApiError> {
+    let Some(admin) = &user.impersonated_by else {
+        return Err(ApiError::BadRequest(
+            "You are not viewing the panel as someone else".into(),
+        ));
+    };
+    if let Some(token) = crate::auth::bearer_token(&headers) {
+        sqlx::query("DELETE FROM sessions WHERE token_hash = $1 AND impersonator_id IS NOT NULL")
+            .bind(crate::auth::hash_token(&token))
+            .execute(&state.db)
+            .await?;
+    }
+    let mut actor = crate::auth::load_user(&state.db, admin.id).await?;
+    actor.ip = user.ip.clone();
+    activity::record(
+        &state.db,
+        &actor,
+        "users",
+        "stopped viewing the panel as",
+        Some(user.id.to_string()),
+        &user.username,
+        None,
+    )
+    .await;
+    Ok(StatusCode::NO_CONTENT)
+}

@@ -1006,6 +1006,18 @@
     gap: 6px 12px;
 }
 
+.view-as-banner {
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.view-as-banner svg {
+    flex: 0 0 auto;
+    margin-top: 2px;
+}
+
 .safe-mode-banner button {
     padding: 0;
     border: 0;

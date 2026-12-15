@@ -6,7 +6,7 @@ import { errorMessage, manageFetch } from '@/lib/manage'
 import { hiddenFromForm } from '@/lib/notices'
 import type { CodeTheme } from '@/lib/code-themes'
 
-const KEYS = ['site_name', 'site_description', 'contact_url', 'company_name', 'company_url', 'public_url', 'primary_color', 'timezone', 'metrics_retention_days', 'down_after_checks', 'slow_checks', 'slow_window', 'backup_schedule', 'backup_keep', 'backup_before_update', 'hidden_notices', 'theme', 'theme_colors', 'hide_powered_by', 'replace_header', 'block_private_checks', 'trusted_proxies', 'analytics_provider', 'analytics_id', 'analytics_url']
+const KEYS = ['site_name', 'site_description', 'contact_url', 'company_name', 'company_url', 'public_url', 'primary_color', 'timezone', 'metrics_retention_days', 'activity_retention_days', 'delivery_retention_days', 'details_retention_days', 'down_after_checks', 'slow_checks', 'slow_window', 'backup_schedule', 'backup_keep', 'backup_before_update', 'hidden_notices', 'theme', 'theme_colors', 'hide_powered_by', 'replace_header', 'block_private_checks', 'trusted_proxies', 'analytics_provider', 'analytics_id', 'analytics_url']
 const ASSETS = ['logo', 'favicon']
 
 function refreshEverything() {
@@ -385,4 +385,30 @@ export async function testPushChannel(kind: string): Promise<FormState> {
     return { error: errorMessage(error), success: null }
   }
   return { error: null, success: 'Sent to ' + sent.join(', ') + '.' }
+}
+
+export async function savePrivatePage(_state: FormState, formData: FormData): Promise<FormState> {
+  const enabled = formData.get('private_page') === 'true'
+  const password = String(formData.get('page_password') || '')
+  try {
+    await manageFetch('/settings/private-page', { method: 'PUT', body: JSON.stringify({ enabled: enabled, password: password }) })
+  } catch (error) {
+    return { error: errorMessage(error), success: null }
+  }
+  refreshEverything()
+  let message = 'The status page is public'
+  if (enabled) {
+    message = 'The status page is private'
+  }
+  return { error: null, success: message }
+}
+
+export async function startUpdate(): Promise<FormState> {
+  try {
+    await manageFetch('/system/update', { method: 'POST' })
+  } catch (error) {
+    return { error: errorMessage(error), success: null }
+  }
+  revalidatePath('/manage/system')
+  return { error: null, success: 'Update started. AeroStat restarts in a minute or two.' }
 }

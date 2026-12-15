@@ -1,8 +1,18 @@
 import SettingsForm from '@/components/manage/settings/SettingsForm'
 import { value, type ManageSettings } from '@/lib/settings'
 
+function DaysField({ settings, name, label, min, max }: { settings: ManageSettings; name: 'activity_retention_days' | 'delivery_retention_days' | 'details_retention_days'; label: string; min: number; max: number }) {
+  return (
+    <label>
+      <span>{label}</span>
+      <input key={name + '-' + value(settings, name)} name={name} type="number" min={min} max={max} defaultValue={value(settings, name)} placeholder={String(settings.defaults[name])} />
+    </label>
+  )
+}
+
 export default function MonitoringTab({ settings }: { settings: ManageSettings }) {
   return (
+    <>
       <section className="manage-panel">
         <h2>Monitoring</h2>
         <SettingsForm>
@@ -81,5 +91,20 @@ export default function MonitoringTab({ settings }: { settings: ManageSettings }
           </label>
         </SettingsForm>
       </section>
+      <section className="manage-panel">
+        <h2>Logs</h2>
+        <SettingsForm>
+          <div className="form-row form-row-3">
+            <DaysField settings={settings} name="activity_retention_days" label="Activity log (days)" min={7} max={3650} />
+            <DaysField settings={settings} name="delivery_retention_days" label="Deliveries (days)" min={1} max={365} />
+            <DaysField settings={settings} name="details_retention_days" label="Check details (days)" min={1} max={90} />
+          </div>
+          <small className="field-hint">
+            How long each log is kept. Older entries are deleted once a day. Check details are the status code, error and headers of
+            a single check. The check itself stays as long as the check history above.
+          </small>
+        </SettingsForm>
+      </section>
+    </>
   )
 }

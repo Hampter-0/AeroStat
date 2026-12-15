@@ -102,6 +102,16 @@ export const PUSH_CHANNELS: PushChannel[] = [
       { id: 'device', label: 'Device (optional)', placeholder: 'phone', hint: 'Leave empty to send to all your devices.', secret: false },
     ],
   },
+  {
+    kind: 'pagerduty',
+    name: 'PagerDuty',
+    category: 'push',
+    description: 'Page your on-call team when a service goes down, and resolve the alert when it is back.',
+    intro: 'In PagerDuty, open a service, go to Integrations and add Events API V2. Copy its integration key. Only down, up and incident messages go to PagerDuty.',
+    fields: [
+      { id: 'routing_key', label: 'Integration key', placeholder: 'R0123456789abcdef…', hint: 'The Events API V2 integration key of the service.', secret: true },
+    ],
+  },
 ]
 
 export function pushName(kind: string): string {

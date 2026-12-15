@@ -51,24 +51,41 @@ pub async fn get_daily_statuses(
 
 /// Removes every cached day of a service, after the service is deleted.
 pub async fn delete_daily_statuses(pool: &Pool, service_id: &str) -> anyhow::Result<()> {
+    delete_matching(pool, &format!("uptime:{service_id}:*")).await?;
+    Ok(())
+}
+
+/// Deletes the keys matching a pattern with SCAN, never KEYS or FLUSHALL, so
+/// Redis keeps serving and other data in it stays. Returns how many went.
+pub async fn delete_matching(pool: &Pool, pattern: &str) -> anyhow::Result<usize> {
     let mut conn = pool.get().await?;
-    let pattern = format!("uptime:{service_id}:*");
     let mut cursor: u64 = 0;
+    let mut removed = 0;
     loop {
         let (next, keys): (u64, Vec<String>) = deadpool_redis::redis::cmd("SCAN")
             .arg(cursor)
             .arg("MATCH")
-            .arg(&pattern)
+            .arg(pattern)
             .arg("COUNT")
             .arg(500)
             .query_async(&mut conn)
             .await?;
         if !keys.is_empty() {
+            removed += keys.len();
             conn.del::<_, ()>(keys).await?;
         }
         if next == 0 {
-            return Ok(());
+            return Ok(removed);
         }
         cursor = next;
     }
+}
+
+/// Drops the cached uptime days and response times. The caller rebuilds the
+/// days, response times fill in again on the next request.
+pub async fn clear_cache(pool: &Pool) -> anyhow::Result<usize> {
+    Ok(
+        delete_matching(pool, "uptime:*").await?
+            + delete_matching(pool, "response-times:*").await?,
+    )
 }

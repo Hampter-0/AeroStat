@@ -11,6 +11,7 @@ import ServiceResponseChart from '@/components/manage/services/ServiceResponseCh
 import ServiceChecks from '@/components/manage/services/ServiceChecks'
 import ServiceForm from '@/components/manage/services/ServiceForm'
 import PauseCard from '@/components/manage/services/PauseCard'
+import AlertCard from '@/components/manage/services/AlertCard'
 import PushCard from '@/components/manage/services/PushCard'
 import type { DockerHostsResponse } from '@/lib/docker'
 import { getSiteConfig } from '@/lib/branding'
@@ -240,7 +241,7 @@ export default async function EditServicePage({
         </div>
       )}
       {activeTab === 'overview' && (
-        <ServiceChecks serviceId={service.id} logHref={logHref} canTest={can(user, 'services.check') && service.check_type !== 'push'} />
+        <ServiceChecks serviceId={service.id} logHref={logHref} canTest={can(user, 'services.check') && service.check_type !== 'push' && service.check_type !== 'alert'} />
       )}
       {activeTab === 'overview' && overview && (
         <ServiceEvents
@@ -270,7 +271,7 @@ export default async function EditServicePage({
               <dt>Check type</dt>
               <dd>{checkTypeLabel(service.check_type)}</dd>
             </div>
-            {service.check_type !== 'push' && (
+            {service.check_type !== 'push' && service.check_type !== 'alert' && (
               <div className="config-row">
                 <dt>{targetLabel}</dt>
                 <dd>{service.url}</dd>
@@ -318,6 +319,9 @@ export default async function EditServicePage({
       )}
       {activeTab === 'settings' && service.check_type === 'push' && service.push_token && (
         <PushCard pushUrl={baseUrl + '/api/push/' + service.push_token} lastPushText={lastPushText} />
+      )}
+      {activeTab === 'settings' && service.check_type === 'alert' && service.push_token && (
+        <AlertCard alertUrl={baseUrl + '/api/push/' + service.push_token} lastText={lastPushText} />
       )}
       {activeTab === 'settings' && (
         <BadgeCard serviceId={service.id} serviceName={service.name} baseUrl={baseUrl} hidden={!service.show_on_page || hiddenGroup} hasCert={service.cert_expires_at !== null} />

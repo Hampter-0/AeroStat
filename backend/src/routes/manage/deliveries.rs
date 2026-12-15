@@ -95,7 +95,7 @@ pub async fn list(
         total,
         page,
         per_page,
-        keep_days: deliveries::KEEP_DAYS,
+        keep_days: crate::site_settings::delivery_days(&state.db).await,
     }))
 }
 

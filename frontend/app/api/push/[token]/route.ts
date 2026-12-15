@@ -6,10 +6,16 @@ const HEADERS = {
 
 async function forward(request: Request, token: string) {
   const query = new URL(request.url).search
+  let body = ''
+  if (request.method === 'POST') {
+    body = (await request.text()).slice(0, 262144)
+  }
   let res: Response
   try {
     res = await fetch(process.env.API_URL + '/api/push/' + encodeURIComponent(token) + query, {
       method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: body,
       cache: 'no-store',
     })
   } catch {
@@ -17,6 +23,9 @@ async function forward(request: Request, token: string) {
   }
   if (res.status === 404) {
     return NextResponse.json({ ok: false, message: 'Unknown push URL.' }, { status: 404, headers: HEADERS })
+  }
+  if (res.status === 400) {
+    return NextResponse.json(await res.json(), { status: 400, headers: HEADERS })
   }
   if (!res.ok) {
     return NextResponse.json({ ok: false, message: 'The heartbeat could not be saved.' }, { status: 502, headers: HEADERS })

@@ -88,6 +88,7 @@ interface BadgeData {
   uptime_1d: number | null
   uptime_7d: number | null
   uptime_30d: number | null
+  uptime_90d: number | null
   response_ms: number | null
   cert_expires_at: string | null
 }
@@ -118,10 +119,7 @@ function uptimeColor(percent: number): string {
 }
 
 function percentText(percent: number): string {
-  if (percent >= 99.995) {
-    return '100%'
-  }
-  return (Math.floor(percent * 100) / 100).toString() + '%'
+  return String(percent) + '%'
 }
 
 function numberBadge(kind: string, period: string, data: BadgeData, label: string, style: string): string {
@@ -163,6 +161,8 @@ function numberBadge(kind: string, period: string, data: BadgeData, label: strin
     percent = data.uptime_1d
   } else if (period === '30d') {
     percent = data.uptime_30d
+  } else if (period === '90d') {
+    percent = data.uptime_90d
   }
   const defaultLabel = 'uptime ' + period
   if (percent === null) {
@@ -192,7 +192,7 @@ export async function GET(request: Request) {
   }
   const kind = params.get('type') || 'status'
   let period = params.get('period') || '7d'
-  if (!['1d', '7d', '30d'].includes(period)) {
+  if (!['1d', '7d', '30d', '90d'].includes(period)) {
     period = '7d'
   }
 

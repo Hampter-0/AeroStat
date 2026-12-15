@@ -5,7 +5,6 @@ use serde_json::Value;
 use sqlx::PgPool;
 
 pub use crate::notifications::CHANNELS;
-pub const KEEP_DAYS: i32 = 30;
 
 pub struct Delivery<'a> {
     pub channel: &'static str,
@@ -46,10 +45,10 @@ pub async fn record(
     }
 }
 
-pub async fn cleanup(db: &PgPool) -> anyhow::Result<u64> {
+pub async fn cleanup(db: &PgPool, days: i32) -> anyhow::Result<u64> {
     let result =
         sqlx::query("DELETE FROM deliveries WHERE created_at < now() - make_interval(days => $1)")
-            .bind(KEEP_DAYS)
+            .bind(days)
             .execute(db)
             .await?;
     Ok(result.rows_affected())

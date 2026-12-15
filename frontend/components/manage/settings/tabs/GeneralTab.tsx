@@ -1,4 +1,5 @@
 import AnalyticsForm from '@/components/manage/settings/AnalyticsForm'
+import PrivatePageForm from '@/components/manage/settings/PrivatePageForm'
 import SettingsForm from '@/components/manage/settings/SettingsForm'
 import TrustedProxiesForm from '@/components/manage/settings/TrustedProxiesForm'
 import { defaultDescription, type SiteConfig } from '@/lib/branding'
@@ -9,11 +10,13 @@ export default function GeneralTab({
   defaults,
   isAdmin,
   seenIp,
+  privatePage,
 }: {
   settings: ManageSettings
   defaults: SiteConfig
   isAdmin: boolean
   seenIp: string | null
+  privatePage: { enabled: boolean; has_password: boolean } | null
 }) {
   return (
     <>
@@ -95,6 +98,12 @@ export default function GeneralTab({
           </label>
         </SettingsForm>
       </section>
+      {privatePage && (
+        <section className="manage-panel">
+          <h2>Private status page</h2>
+          <PrivatePageForm key={String(privatePage.enabled) + '|' + String(privatePage.has_password)} enabled={privatePage.enabled} hasPassword={privatePage.has_password} />
+        </section>
+      )}
       <section className="manage-panel">
         <h2>Visitor statistics</h2>
         <AnalyticsForm key={value(settings, 'analytics_provider') + '|' + value(settings, 'analytics_id') + '|' + value(settings, 'analytics_url')} provider={value(settings, 'analytics_provider')} id={value(settings, 'analytics_id')} url={value(settings, 'analytics_url')} />

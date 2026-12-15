@@ -85,7 +85,7 @@ async fn claim_due(pool: &PgPool) -> anyhow::Result<Vec<CheckableService>> {
         r#"
         UPDATE services
         SET next_check_at = now() + make_interval(secs => GREATEST(check_interval_seconds, 1))
-        WHERE next_check_at <= now() AND paused_at IS NULL
+        WHERE next_check_at <= now() AND paused_at IS NULL AND check_type <> 'alert'
         RETURNING {CHECK_COLUMNS}
         "#
     );

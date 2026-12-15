@@ -115,6 +115,7 @@ pub async fn available(db: &PgPool) -> bool {
     turned_on(db).await
         && mailer::config().is_some()
         && site_settings::public_url(db).await.is_some()
+        && !crate::page_access::is_private(db).await
 }
 
 pub async fn turned_on(db: &PgPool) -> bool {

@@ -68,6 +68,10 @@ pub fn router() -> Router<AppState> {
         .route("/backups/{id}/restore", post(backups::restore))
         .route("/version/check", post(version::check))
         .route("/system", get(system::get))
+        .route(
+            "/system/update",
+            get(system::update_state).post(system::start_update),
+        )
         .route("/subscribers", get(subscribers::list))
         .route("/subscribers/settings", put(subscribers::save_settings))
         .route("/subscribers/events", put(subscribers::save_events))
@@ -143,6 +147,8 @@ pub fn router() -> Router<AppState> {
             get(roles::get).patch(roles::update).delete(roles::delete),
         )
         .route("/users/{id}", patch(users::update).delete(users::delete))
+        .route("/users/{id}/view-as", post(users::view_as))
+        .route("/view-as/stop", post(users::stop_view_as))
         .route(
             "/users/{id}/reset-two-factor",
             post(users::reset_two_factor),
@@ -183,6 +189,10 @@ pub fn router() -> Router<AppState> {
         )
         .route("/services/{id}/pause", post(services::pause))
         .route("/settings", get(settings::get).patch(settings::update))
+        .route(
+            "/settings/private-page",
+            get(crate::page_access::overview).put(crate::page_access::update),
+        )
         .route(
             "/notifications",
             get(notifications::get).put(notifications::update),

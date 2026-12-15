@@ -57,6 +57,7 @@ pub struct ActivityResponse {
     total: i64,
     page: i64,
     per_page: i64,
+    keep_days: i32,
 }
 
 /// Escapes LIKE wildcards so a search for "50%" means the literal text.
@@ -175,5 +176,6 @@ pub async fn list(
         total,
         page,
         per_page,
+        keep_days: crate::site_settings::activity_days(&state.db).await,
     }))
 }

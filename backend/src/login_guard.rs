@@ -408,6 +408,15 @@ pub async fn unblock(db: &PgPool, redis: &Pool, input: &str) -> anyhow::Result<u
     Ok(removed)
 }
 
+/// Removes every failed sign-in counter, for accounts and addresses alike.
+pub async fn unblock_all(redis: &Pool) -> anyhow::Result<usize> {
+    let mut removed = 0;
+    for pattern in ["login:fail:*", "password:fail:*", "twofactor:fail:*"] {
+        removed += crate::db::delete_matching(redis, pattern).await?;
+    }
+    Ok(removed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{limit_address, memory_bump, memory_get, memory_give_back};
