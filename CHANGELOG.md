@@ -36,6 +36,7 @@ Add a section per release, newest first, with the version as the heading (`## 1.
 ### Fixes
 
 - A service with **Resend every** set to 0 in the database couldn't be saved anymore.
+- Security updates for the mail library (lettre 0.11.26) and the passkey signing libraries (ecdsa 0.17.1, p521 0.14.1).
 
 ## 0.38.2
 
