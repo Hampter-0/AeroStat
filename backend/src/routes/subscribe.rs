@@ -2,6 +2,8 @@
 //! counts after the confirm link in the email is used, and every answer is the
 //! same whether an address is known or not.
 
+use std::collections::BTreeMap;
+
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::Json;
@@ -11,6 +13,7 @@ use crate::auth::hash_token;
 use crate::error::ApiError;
 use crate::login_guard;
 use crate::mailer;
+use crate::notification_templates;
 use crate::site_settings;
 use crate::state::AppState;
 use crate::subscribers::{self, Choice, CONFIRM_DAYS};
@@ -82,7 +85,7 @@ pub async fn subscribe(
     }
 
     let confirm = subscribers::new_token();
-    let (existing, token): (bool, String) = sqlx::query_as(
+    let (existing,): (bool,) = sqlx::query_as(
         r#"
         INSERT INTO subscribers (email, token, pending_hash, pending_group_ids, pending_at)
         VALUES ($1, $2, $3, $4, now())
@@ -90,7 +93,7 @@ pub async fn subscribe(
             pending_hash = EXCLUDED.pending_hash,
             pending_group_ids = EXCLUDED.pending_group_ids,
             pending_at = now()
-        RETURNING subscribers.confirmed_at IS NOT NULL, subscribers.token
+        RETURNING subscribers.confirmed_at IS NOT NULL
         "#,
     )
     .bind(&email)
@@ -103,7 +106,7 @@ pub async fn subscribe(
     let db = state.db.clone();
     let labels = subscribers::labels(&groups, &choices);
     tokio::spawn(async move {
-        if let Err(e) = send_confirm(&db, &email, &confirm, &token, labels, existing).await {
+        if let Err(e) = send_confirm(&db, &email, &confirm, labels, existing).await {
             tracing::warn!("Could not send a subscribe confirmation to {email}: {e}");
         }
     });
@@ -165,51 +168,18 @@ fn chosen(labels: &Option<Vec<String>>) -> String {
     }
 }
 
-/// One email to a subscriber: a heading, a line of text, a button and an
-/// optional note, with the Stop these emails line at the bottom like every
-/// update.
-struct SubscriberMail<'a> {
-    to: &'a str,
-    token: &'a str,
-    title: String,
-    intro: String,
-    button: (String, &'a str),
-    note: Option<String>,
-}
-
-async fn send_subscriber_mail(
-    db: &sqlx::PgPool,
-    base: &str,
-    mail: SubscriberMail<'_>,
-) -> anyhow::Result<()> {
-    let site = crate::notifications::site_name(db).await;
-    let links = subscribers::stop_links(base, mail.token);
-    let (stop_html, stop_text) = subscribers::stop_footer(&site, &links.page);
-    let brand = crate::email_layout::brand(db).await;
-    let (link, label) = &mail.button;
-    let mut body = crate::email_layout::heading(&mail.title);
-    body.push_str(&crate::email_layout::paragraph(&mail.intro));
-    body.push_str(&brand.button(link, label));
-    let mut text = format!("{}\n\n{}\n\n{label}: {link}\n\n", mail.title, mail.intro);
-    if let Some(note) = &mail.note {
-        body.push_str(&crate::email_layout::note(note));
-        text.push_str(note);
-        text.push_str("\n\n");
-    }
-    body.push_str(&format!(
-        r#"<p class="sub" style="margin:16px 0 0;font-size:12px;line-height:1.5;color:#64748b">{stop_html}</p>"#
-    ));
-    text.push_str("--\n");
-    text.push_str(&stop_text);
-    mailer::send(mailer::Email {
-        to: mail.to.to_string(),
-        subject: format!("[{site}] {}", mail.title),
-        html: brand.page(&body),
-        text,
-        site_name: site,
-        unsubscribe: Some(links.one_click),
-    })
-    .await
+/// The variables of the subscriber templates.
+fn template_vars(
+    to: &str,
+    labels: &Option<Vec<String>>,
+    changing: bool,
+) -> BTreeMap<String, String> {
+    let mut vars = BTreeMap::new();
+    vars.insert("email".to_string(), to.to_string());
+    vars.insert("choice".to_string(), chosen(labels));
+    let flag = if changing { "yes" } else { "" };
+    vars.insert("changing".to_string(), flag.to_string());
+    vars
 }
 
 async fn status_page(db: &sqlx::PgPool) -> anyhow::Result<String> {
@@ -219,47 +189,50 @@ async fn status_page(db: &sqlx::PgPool) -> anyhow::Result<String> {
         .ok_or_else(|| anyhow::anyhow!("The status page address is not set"))
 }
 
+/// The confirm email. It has no stop link: nothing is sent before the link
+/// is clicked, and an unused sign-up is removed after a while.
 async fn send_confirm(
     db: &sqlx::PgPool,
     to: &str,
     confirm: &str,
-    token: &str,
     labels: Option<Vec<String>>,
-    existing: bool,
+    changing: bool,
 ) -> anyhow::Result<()> {
     let base = status_page(db).await?;
     let link = format!("{base}/subscribe/confirm?token={confirm}");
     let site = crate::notifications::site_name(db).await;
-    let what = chosen(&labels);
-    let (title, intro, button) = if existing {
-        (
-            "Confirm your new choices".to_string(),
-            format!("Confirm that you want to change which updates from {site} you get by email. Your new choice: {what}."),
-            "Confirm my choices",
-        )
-    } else {
-        (
-            "Confirm your email".to_string(),
-            format!("Confirm that you want an email from {site} when an outage or maintenance is posted. Your choice: {what}."),
-            "Confirm my email",
-        )
-    };
-    let note = format!(
-        "The link works for {CONFIRM_DAYS} days. If this wasn't you, ignore this email and nothing changes."
-    );
-    send_subscriber_mail(
-        db,
-        &base,
-        SubscriberMail {
-            to,
-            token,
-            title,
-            intro,
-            button: (link, button),
-            note: Some(note),
-        },
-    )
+    let vars = template_vars(to, &labels, changing);
+    let mail = notification_templates::account_email(db, "subscribe_confirm", vars, &site).await;
+    let label = confirm_label(changing);
+    let note = confirm_note();
+    let brand = crate::email_layout::brand(db).await;
+    let mut body = brand.content(&mail.html);
+    body.push_str(&brand.button(&link, label));
+    body.push_str(&crate::email_layout::note(&note));
+    let text = format!("{}\n\n{label}: {link}\n\n{note}", mail.text);
+    mailer::send(mailer::Email {
+        to: to.to_string(),
+        subject: format!("[{site}] {}", mail.subject),
+        html: brand.page(&body),
+        text,
+        site_name: site,
+        unsubscribe: None,
+    })
     .await
+}
+
+pub fn confirm_label(changing: bool) -> &'static str {
+    if changing {
+        "Confirm my choices"
+    } else {
+        "Confirm my email"
+    }
+}
+
+pub fn confirm_note() -> String {
+    format!(
+        "The link works for {CONFIRM_DAYS} days. If this wasn't you, ignore this email and nothing changes."
+    )
 }
 
 /// Sent right after the link is clicked, so people know it worked and have
@@ -271,34 +244,35 @@ async fn send_welcome(
     labels: Option<Vec<String>>,
     first_time: bool,
 ) -> anyhow::Result<()> {
+    if !notification_templates::account_enabled(db, "subscribe_welcome").await {
+        return Ok(());
+    }
     let base = status_page(db).await?;
     let site = crate::notifications::site_name(db).await;
-    let what = chosen(&labels);
-    let (title, intro) = if first_time {
-        (
-            "You get updates by email".to_string(),
-            format!("You now get an email from {site} when an outage or maintenance is posted. Your choice: {what}."),
-        )
-    } else {
-        (
-            "Your new choices are saved".to_string(),
-            format!("You now get emails from {site} about: {what}."),
-        )
-    };
-    send_subscriber_mail(
-        db,
-        &base,
-        SubscriberMail {
-            to,
-            token,
-            title,
-            intro,
-            button: (base.clone(), "View the status page"),
-            note: None,
-        },
-    )
+    let vars = template_vars(to, &labels, !first_time);
+    let mail = notification_templates::account_email(db, "subscribe_welcome", vars, &site).await;
+    let links = subscribers::stop_links(&base, token);
+    let (stop_html, stop_text) = subscribers::stop_footer(&site, &links.page);
+    let brand = crate::email_layout::brand(db).await;
+    let mut body = brand.content(&mail.html);
+    body.push_str(&brand.button(&base, WELCOME_BUTTON));
+    body.push_str(&subscribers::stop_paragraph(&stop_html));
+    let text = format!(
+        "{}\n\n{WELCOME_BUTTON}: {base}\n\n--\n{stop_text}",
+        mail.text
+    );
+    mailer::send(mailer::Email {
+        to: to.to_string(),
+        subject: format!("[{site}] {}", mail.subject),
+        html: brand.page(&body),
+        text,
+        site_name: site,
+        unsubscribe: Some(links.one_click),
+    })
     .await
 }
+
+pub const WELCOME_BUTTON: &str = "View the status page";
 
 #[derive(Deserialize)]
 pub struct ConfirmBody {

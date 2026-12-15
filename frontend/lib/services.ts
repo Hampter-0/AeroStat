@@ -4,6 +4,8 @@ export interface ManageGroup {
   sort_order: number
   notify_together: boolean
   resend_minutes: number | null
+  show_on_page: boolean
+  open_by_default: boolean
 }
 
 export interface ManageService {
@@ -45,20 +47,15 @@ export interface ManageService {
   last_push_at: string | null
   notify_channels: string[] | null
   resend_minutes: number | null
+  description: string | null
+  public_link: string | null
+  show_on_page: boolean
 }
 
 export const HTTP_METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
 
-export interface CheckEntry {
-  checked_at: string
-  status: string
-  response_time: number
-  status_code: number | null
-  error: string | null
-  details: string | null
-}
-
 export interface CheckTest {
+  saved: boolean
   status: string
   response_time: number
   status_code: number | null

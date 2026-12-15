@@ -36,7 +36,7 @@ export default function ServiceCard({
     checkClassName = 'live-check down'
     labelClassName = 'down'
     statusText = 'Down'
-    kind = 'x'
+    kind = 'alert'
   } else if (service.status === null) {
     checkClassName = 'live-check pending'
     labelClassName = 'pending'
@@ -60,14 +60,19 @@ export default function ServiceCard({
   }
 
   return (
-    <article className="live-service-card">
+    <article className="live-service-card" id={'service-' + service.id}>
       <div className="live-service-heading">
         <div className="live-service-name">
           <span className="live-service-title">
             <span className={checkClassName} title={statusText}>
               <StatusGlyph kind={kind} size={20} />
             </span>
-            <strong>{service.name}</strong>
+            {service.link && (
+              <a href={service.link} className="live-service-link" target="_blank" rel="noopener noreferrer">
+                <strong>{service.name}</strong>
+              </a>
+            )}
+            {!service.link && <strong>{service.name}</strong>}
           </span>
           <span className="sr-only">{statusText}</span>
           {service.paused && <small className="live-response">Paused</small>}
@@ -80,6 +85,7 @@ export default function ServiceCard({
         </div>
         <span className={'live-uptime ' + labelClassName}>{uptimeText}</span>
       </div>
+      {service.description && <p className="live-service-description">{service.description}</p>}
       <UptimeBars days={days} dayNote={dayNote} />
     </article>
   )

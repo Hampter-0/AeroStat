@@ -1,13 +1,55 @@
-import { Check } from '@/components/icons'
 import RetryButton from '@/components/status/RetryButton'
 import HistoryTabs from '@/components/status/HistoryTabs'
-import IncidentEntry from '@/components/status/IncidentEntry'
+import HistoryMonth, { type HistoryItem } from '@/components/status/HistoryMonth'
+import StateBadge from '@/components/StateBadge'
+import type { GlyphKind } from '@/components/StatusGlyph'
+import { formatStatus } from '@/lib/format'
+import { incidentTone } from '@/lib/incidents'
 import RangePicker from '@/components/status/RangePicker'
 import { getIncidentsBetween, hasIncidentsBefore } from '@/lib/api'
 import { getDisplayTime } from '@/lib/visitor-time'
 import { currentMonth, isInMonth, monthStartIso, pageHref, rangeLabel, readPage, shiftMonth, type CalendarMonth } from '@/lib/months'
-import { formatDayLong } from '@/lib/time'
+import { formatDateTimeLong } from '@/lib/time'
 import type { Incident } from '@/lib/types'
+
+function historyItem(incident: Incident, timezone: string): HistoryItem {
+  const open = incidentTone('open', incident.severity)
+  let update = {
+    label: 'Reported',
+    time: formatDateTimeLong(incident.created_at, timezone),
+    message: incident.description,
+    tone: open,
+    kind: 'alert' as GlyphKind,
+  }
+  if (incident.latest_update) {
+    let tone = open
+    let kind: GlyphKind = 'alert'
+    if (incident.latest_update.status === 'resolved') {
+      tone = 'green'
+      kind = 'check'
+    }
+    update = {
+      label: formatStatus(incident.latest_update.status),
+      time: formatDateTimeLong(incident.latest_update.created_at, timezone),
+      message: incident.latest_update.message,
+      tone: tone,
+      kind: kind,
+    }
+  }
+  let previous = 0
+  if (incident.previous_updates) {
+    previous = incident.previous_updates
+  }
+  return {
+    key: 'incident-' + incident.id,
+    href: '/incidents/' + incident.id,
+    title: incident.title,
+    badge: <StateBadge tone={incidentTone(incident.status, incident.severity)}>{formatStatus(incident.status)}</StateBadge>,
+    at: incident.created_at,
+    update: update,
+    previous: previous,
+  }
+}
 
 export default async function IncidentsPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
   const { timezone } = await getDisplayTime()
@@ -75,21 +117,11 @@ export default async function IncidentsPage({ searchParams }: { searchParams: Pr
             return isInMonth(incident.created_at, month, timezone)
           })
 
-          return (
-            <section className="month-card" key={monthLabel}>
-              <header>{monthLabel}</header>
-              {monthIncidents.length === 0 && (
-                <div className="month-content empty-month">
-                  <Check size={15} /> <span>No incidents reported</span>
-                </div>
-              )}
-              {monthIncidents.map(function (incident) {
-                return (
-                  <IncidentEntry incident={incident} meta={'Reported on ' + formatDayLong(incident.created_at, timezone)} key={incident.id} />
-                )
-              })}
-            </section>
-          )
+          const items = monthIncidents.map(function (incident) {
+            return historyItem(incident, timezone)
+          })
+
+          return <HistoryMonth key={monthLabel} label={monthLabel} items={items} timezone={timezone} emptyText="No incidents reported" one="incident" many="incidents" />
         })}
       </div>
     </>

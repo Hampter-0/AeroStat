@@ -69,6 +69,22 @@ export default function AppearanceTab({
           <CodeThemeNotice themes={codeThemes} />
           <ThemeForm savedTheme={value(settings, 'theme')} savedColors={savedThemeColors(settings)} savedAccent={legacyAccent(settings, defaults)} />
         </Panel>
+        <Panel title="Header" intro="The top of every page of the status page.">
+          <SettingsForm>
+            <input type="hidden" name="header_form" value="1" />
+            <label className="check-row hint-row">
+              <input type="checkbox" name="replace_header" value="true" defaultChecked={value(settings, 'replace_header') === 'true'} />
+              <span>
+                <strong>Replace the default header</strong>
+                <small>
+                  The header HTML of your <Link href="/manage/settings?tab=code">themes</Link> takes the place of the top bar with the
+                  logo and links. Put <code>{'{{ subscribe_button }}'}</code> in it where the Updates by email button should go. Without
+                  header HTML the default header stays.
+                </small>
+              </span>
+            </label>
+          </SettingsForm>
+        </Panel>
         <Panel title="Footer">
           <SettingsForm>
             <input type="hidden" name="footer_form" value="1" />

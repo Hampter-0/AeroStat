@@ -325,3 +325,12 @@ body {
 .code-editor .cm-scroller {
     overflow: auto;
 }
+
+.code-editor .cm-scroller,
+.json-view,
+.history-scroll,
+.check-details,
+.subscribe-form,
+dialog {
+    overscroll-behavior: contain;
+}

@@ -493,3 +493,67 @@
 .delivery-dialog-error {
     margin: 0 18px 12px;
 }
+
+.check-log-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px;
+    padding: 0 18px 14px;
+}
+
+.check-log-filters label {
+    display: grid;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.check-log-filters select,
+.check-log-filters input {
+    min-width: 160px;
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    background: var(--field);
+    font: inherit;
+    font-size: 14px;
+}
+
+.check-log-clear {
+    align-self: center;
+    margin-top: 18px;
+}
+
+.check-log-reason {
+    max-width: 360px;
+    overflow: hidden;
+    color: var(--danger-text);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.check-log-response,
+.check-log-service {
+    white-space: nowrap;
+}
+
+.check-log-empty {
+    margin: 0 18px 18px;
+    color: var(--muted);
+    font-size: 14px;
+}
+
+@media (max-width: 560px) {
+    .check-log-filters label {
+        flex: 1 1 140px;
+    }
+
+    .check-log-filters select,
+    .check-log-filters input {
+        width: 100%;
+        min-width: 0;
+    }
+}

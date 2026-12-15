@@ -2,7 +2,7 @@ use axum::{extract::Path, extract::Query, extract::State, http::StatusCode, Json
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use crate::models::{Incident, StatusUpdate};
+use crate::models::{attach_latest, latest_updates, Incident, StatusUpdate, WithLatest};
 use crate::state::AppState;
 
 #[derive(Serialize)]
@@ -27,7 +27,7 @@ pub struct ListQuery {
 pub async fn list(
     State(state): State<AppState>,
     Query(query): Query<ListQuery>,
-) -> Json<Vec<Incident>> {
+) -> Json<Vec<WithLatest<Incident>>> {
     let limit = query.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
     let rows: Vec<Incident> = sqlx::query_as(
         r#"
@@ -45,7 +45,9 @@ pub async fn list(
     .await
     .unwrap_or_default();
 
-    Json(rows)
+    let ids: Vec<i64> = rows.iter().map(|row| row.id).collect();
+    let latest = latest_updates(&state.db, "incident_updates", "incident_id", &ids).await;
+    Json(attach_latest(rows, |row| row.id, latest))
 }
 
 pub async fn get(

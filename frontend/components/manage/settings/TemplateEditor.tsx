@@ -218,6 +218,11 @@ export default function TemplateEditor({ template }: { template: NotificationTem
   }
   if (!template.can_disable) {
     enabledHint = 'Always sent, because people need it to sign in.'
+    if (template.id === 'subscribe_confirm') {
+      enabledHint = 'Always sent, because visitors need it to sign up.'
+    } else if (template.id === 'user_invite') {
+      enabledHint = 'Always sent when email is set up, because the invite needs it.'
+    }
   }
 
   const emailFrame = preview.emailHtml
@@ -233,8 +238,14 @@ export default function TemplateEditor({ template }: { template: NotificationTem
     emailIntro = 'The subject and body of the email, in Markdown or HTML. Your logo goes at the top.'
     if (template.id === 'password_reset') {
       emailIntro = emailIntro + ' The button to choose a new password is added below your text.'
+    } else if (template.id === 'user_invite') {
+      emailIntro = emailIntro + ' The button to create the account and how long the link works are added below your text.'
     } else if (template.id === 'sign_in_code') {
       emailIntro = emailIntro + ' The code is shown big below your text.'
+    } else if (template.id === 'subscribe_confirm') {
+      emailIntro = emailIntro + ' The confirm button and how long the link works are added below your text.'
+    } else if (template.id === 'subscribe_welcome') {
+      emailIntro = emailIntro + ' A button to the status page and the Stop these emails link are added below your text.'
     }
   }
 

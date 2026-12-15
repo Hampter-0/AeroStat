@@ -1,6 +1,6 @@
 //! The frame around every email: a header with the logo, the message in a
 //! white card and a footer. The header, footer and CSS can be changed under
-//! Settings → Email, like a mail layout in Laravel; these are the defaults.
+//! Settings → Email. These are the defaults.
 
 use chrono::Datelike;
 use minijinja::{context, Environment, Value};

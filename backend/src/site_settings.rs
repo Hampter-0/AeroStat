@@ -15,6 +15,11 @@ pub const TIMEZONE: &str = "timezone";
 pub const METRICS_RETENTION_DAYS: &str = "metrics_retention_days";
 /// The address visitors use, for links in notifications and for passkeys.
 pub const PUBLIC_URL: &str = "public_url";
+/// The secret part of the maintenance calendar address. Not in `KEYS`, so
+/// only the notifications settings can read or change it.
+pub const CALENDAR_TOKEN: &str = "calendar_token";
+/// "true" puts services hidden from the status page in the calendar too.
+pub const CALENDAR_HIDDEN: &str = "calendar_hidden_services";
 /// Failed checks in a row before a service counts as down and people get a message.
 pub const DOWN_AFTER_CHECKS: &str = "down_after_checks";
 pub const DEFAULT_DOWN_AFTER_CHECKS: i64 = 2;
@@ -45,6 +50,8 @@ pub const THEME_COLORS: &str = "theme_colors";
 pub const THEME: &str = "theme";
 /// "true" hides "Powered by AeroStat" in the footer of the status page.
 pub const HIDE_POWERED_BY: &str = "hide_powered_by";
+/// The header HTML of the code themes takes the place of the top bar.
+pub const REPLACE_HEADER: &str = "replace_header";
 /// "true" keeps checks away from private addresses like 192.168.x.x and
 /// localhost. Cloud metadata addresses are always blocked.
 pub const BLOCK_PRIVATE_CHECKS: &str = "block_private_checks";
@@ -108,7 +115,7 @@ pub const NOTICE_KINDS: [&str; 6] = [
     "maintenance_planned",
 ];
 
-pub const KEYS: [&str; 24] = [
+pub const KEYS: [&str; 25] = [
     SITE_NAME,
     SITE_DESCRIPTION,
     CONTACT_URL,
@@ -128,6 +135,7 @@ pub const KEYS: [&str; 24] = [
     THEME,
     THEME_COLORS,
     HIDE_POWERED_BY,
+    REPLACE_HEADER,
     BLOCK_PRIVATE_CHECKS,
     TRUSTED_PROXIES,
     ANALYTICS_PROVIDER,
@@ -138,9 +146,8 @@ pub const KEYS: [&str; 24] = [
 /// The settings permission needed to change a key, one per tab in the panel.
 pub fn permission_for(key: &str) -> &'static str {
     match key {
-        PRIMARY_COLOR | HIDDEN_NOTICES | THEME | THEME_COLORS | HIDE_POWERED_BY => {
-            "settings.appearance"
-        }
+        PRIMARY_COLOR | HIDDEN_NOTICES | THEME | THEME_COLORS | HIDE_POWERED_BY
+        | REPLACE_HEADER => "settings.appearance",
         TIMEZONE => "settings.time",
         METRICS_RETENTION_DAYS
         | DOWN_AFTER_CHECKS
@@ -200,6 +207,20 @@ async fn get(db: &PgPool, key: &str) -> anyhow::Result<Option<String>> {
 /// The status page address without a trailing slash, when it is set.
 pub async fn public_url(db: &PgPool) -> Option<String> {
     get(db, PUBLIC_URL).await.ok().flatten()
+}
+
+/// The calendar address token, when the calendar is turned on.
+pub async fn calendar_token(db: &PgPool) -> Option<String> {
+    get(db, CALENDAR_TOKEN).await.ok().flatten()
+}
+
+/// Whether the calendar shows services hidden from the status page.
+pub async fn calendar_hidden(db: &PgPool) -> bool {
+    get(db, CALENDAR_HIDDEN)
+        .await
+        .ok()
+        .flatten()
+        .is_some_and(|value| value == "true")
 }
 
 /// One IP address or CIDR range, like 10.0.0.0/8 or 2400:cb00::/32.

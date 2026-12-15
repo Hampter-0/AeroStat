@@ -6,7 +6,7 @@ import { errorMessage, manageFetch } from '@/lib/manage'
 import { hiddenFromForm } from '@/lib/notices'
 import type { CodeTheme } from '@/lib/code-themes'
 
-const KEYS = ['site_name', 'site_description', 'contact_url', 'company_name', 'company_url', 'public_url', 'primary_color', 'timezone', 'metrics_retention_days', 'down_after_checks', 'slow_checks', 'slow_window', 'backup_schedule', 'backup_keep', 'backup_before_update', 'hidden_notices', 'theme', 'theme_colors', 'hide_powered_by', 'block_private_checks', 'trusted_proxies', 'analytics_provider', 'analytics_id', 'analytics_url']
+const KEYS = ['site_name', 'site_description', 'contact_url', 'company_name', 'company_url', 'public_url', 'primary_color', 'timezone', 'metrics_retention_days', 'down_after_checks', 'slow_checks', 'slow_window', 'backup_schedule', 'backup_keep', 'backup_before_update', 'hidden_notices', 'theme', 'theme_colors', 'hide_powered_by', 'replace_header', 'block_private_checks', 'trusted_proxies', 'analytics_provider', 'analytics_id', 'analytics_url']
 const ASSETS = ['logo', 'favicon']
 
 function refreshEverything() {
@@ -33,6 +33,9 @@ export async function saveSettings(_state: FormState, formData: FormData): Promi
   }
   if (formData.has('footer_form') && !formData.has('hide_powered_by')) {
     body.hide_powered_by = null
+  }
+  if (formData.has('header_form') && !formData.has('replace_header')) {
+    body.replace_header = null
   }
 
   try {
@@ -158,17 +161,6 @@ export async function sendTestEmail(_state: FormState, formData: FormData): Prom
     return { error: errorMessage(error), success: null }
   }
   return { error: null, success: 'Sent to ' + to + '. It can take a minute to arrive.' }
-}
-
-export async function sendTestSlow(): Promise<FormState> {
-  let sent: string[] = []
-  try {
-    const result = await manageFetch<{ sent: string[] }>('/notifications/test-slow', { method: 'POST' })
-    sent = result.sent
-  } catch (error) {
-    return { error: errorMessage(error), success: null }
-  }
-  return { error: null, success: 'Test sent to ' + sent.join(', ') + '.' }
 }
 
 export async function sendTestNotification(): Promise<FormState> {
@@ -322,6 +314,40 @@ export async function toggleChannel(channel: string, enabled: boolean): Promise<
     success = 'Turned on'
   }
   return { error: null, success: success }
+}
+
+export async function newCalendar(): Promise<FormState> {
+  try {
+    await manageFetch('/notifications/calendar', { method: 'POST' })
+  } catch (error) {
+    return { error: errorMessage(error), success: null }
+  }
+  revalidatePath('/manage/settings')
+  return { error: null, success: 'Calendar address ready' }
+}
+
+export async function setCalendarHidden(hidden: boolean): Promise<FormState> {
+  try {
+    await manageFetch('/notifications/calendar/options', { method: 'PUT', body: JSON.stringify({ hidden_services: hidden }) })
+  } catch (error) {
+    return { error: errorMessage(error), success: null }
+  }
+  revalidatePath('/manage/settings')
+  let success = 'Hidden services are left out'
+  if (hidden) {
+    success = 'Hidden services are in the calendar'
+  }
+  return { error: null, success: success }
+}
+
+export async function removeCalendar(): Promise<FormState> {
+  try {
+    await manageFetch('/notifications/calendar', { method: 'DELETE' })
+  } catch (error) {
+    return { error: errorMessage(error), success: null }
+  }
+  revalidatePath('/manage/settings')
+  return { error: null, success: 'Turned off. The address stopped working.' }
 }
 
 export async function savePushChannel(kind: string, _state: FormState, formData: FormData): Promise<FormState> {

@@ -4,6 +4,39 @@ What changed in each release. The GitHub release for a version shows its section
 
 Add a section per release, newest first, with the version as the heading (`## 1.2.3`). Use `###` headings inside it, for example New, Fixes and Changes.
 
+## 0.39.0
+
+### New
+
+- **Recurring maintenance.** Pick **Every week**, **Every month** or a **Cron schedule** under **Repeats**, in its own timezone. When a window ends, the next one is planned with the same details and the usual message goes out. A window at 02:00 stays at 02:00 when the clocks change.
+- **Team call on incidents.** Paste a link from Zoom, Teams or Meet, or start a Jitsi call with one click. Everyone in the panel gets a **Join call** button. Visitors never see it.
+- **Invite people.** **Invite user** on the **Users** page sends an email with a link, with the roles and permissions you picked. They choose their own username and password. Without email, copy the link yourself. A link works once and runs out after 7 days. **Open invites** lists the ones nobody used yet, with **Withdraw**.
+- **Check log.** **System → Check log** lists every check of every service, with filters for down or up, one service, dates and search, like the activity log. **Test now** on a service now saves its result there too.
+- **Team calendar.** A **Calendar** card under **Settings → Notifications → Integrations** gives one address for Google Calendar, Outlook or Apple Calendar. Planned maintenance shows up there by itself, also changes and cancellations. Hidden services stay out unless you turn on **Show hidden services**.
+- **Your own header.** **Replace the default header** uses the header HTML of your code theme instead of the top bar. Put `{{ subscribe_button }}` where the **Updates by email** button goes.
+- **More on the status page per service.** A description under the name, a link on the name, and **Show on status page** to check a service for yourself only.
+- **More per group.** **Open by default** opens a group on the status page right away, and **Show on status page** hides a whole group.
+- **More badges.** Uptime over 1, 7 or 30 days, the average response time and the days left on the certificate, in four styles: flat, flat-square, plastic and for-the-badge. The **Badge** card builds the link.
+- **Subscriber emails are templates.** The confirmation email and the emails after confirming or changing choices can be edited under **Message templates**.
+
+### Changes
+
+- **Layered history cards.** The incident and maintenance history shows each month as a card. Every incident and maintenance has its own date bar, its newest update and how many came before it. The whole entry lights up on hover and opens the details.
+- **Dismiss on the dashboard.** The update notice, **Down without an incident** and **Certificates run out soon** can be dismissed, like the backup warning. They come back when something new shows up.
+- **Test now shows a toast.** The result of **Test now** pops up like other messages, instead of a box on the page.
+- **Faster degraded warnings.** AeroStat now looks at slow responses right after every check, and a service is back to normal after 2 good checks in a row. Its day in the uptime bars turns yellow at once. Team messages say "degraded performance", and the notice on the status page links to the slow service.
+- **Send test message sends an email too**, to you, when email is set up.
+- **The down icon is an exclamation mark** everywhere on the status page, like in the tooltips.
+- **Recent checks are gone from the service pages.** They live in the check log now.
+- **No stop line in the confirmation email.** Not confirming is enough.
+- The affected services popup opens upwards when there is no room below.
+- JSON blocks and email previews no longer scroll the page behind them.
+- The slow test message under **Send test** is gone, and the database password tile under **Help** no longer shows a note.
+
+### Fixes
+
+- A service with **Resend every** set to 0 in the database couldn't be saved anymore.
+
 ## 0.38.2
 
 ### New

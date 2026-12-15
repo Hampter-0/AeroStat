@@ -21,7 +21,11 @@ function searchText(template: NotificationTemplate): string {
 
 function Row({ template }: { template: NotificationTemplate }) {
   let sentTo = 'Channels and email'
-  if (template.account) {
+  if (template.id.startsWith('subscribe_')) {
+    sentTo = 'Email to the subscriber'
+  } else if (template.id === 'user_invite') {
+    sentTo = 'Email to the invited person'
+  } else if (template.account) {
     sentTo = 'Email to the user'
   }
   let custom = null

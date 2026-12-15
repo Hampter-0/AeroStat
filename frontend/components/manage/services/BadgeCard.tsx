@@ -58,17 +58,85 @@ export function CopyField({ label, value }: { label: string; value: string }) {
   )
 }
 
-export default function BadgeCard({ serviceId, serviceName, baseUrl }: { serviceId: string; serviceName: string; baseUrl: string }) {
+const BADGE_TYPES = [
+  { id: 'status', label: 'Status' },
+  { id: 'uptime', label: 'Uptime' },
+  { id: 'response', label: 'Response time' },
+  { id: 'cert', label: 'Certificate' },
+]
+
+const BADGE_PERIODS = [
+  { id: '1d', label: 'Last day' },
+  { id: '7d', label: 'Last 7 days' },
+  { id: '30d', label: 'Last 30 days' },
+]
+
+const BADGE_STYLES = [
+  { id: 'flat', label: 'Flat' },
+  { id: 'flat-square', label: 'Flat square' },
+  { id: 'plastic', label: 'Plastic' },
+  { id: 'for-the-badge', label: 'For the badge' },
+]
+
+export default function BadgeCard({
+  serviceId,
+  serviceName,
+  baseUrl,
+  hidden,
+  hasCert,
+}: {
+  serviceId: string
+  serviceName: string
+  baseUrl: string
+  hidden: boolean
+  hasCert: boolean
+}) {
   const [label, setLabel] = useState('')
+  const [kind, setKind] = useState('status')
+  const [period, setPeriod] = useState('7d')
+  const [style, setStyle] = useState('flat')
 
   function changeLabel(event: React.ChangeEvent<HTMLInputElement>) {
     setLabel(event.target.value.slice(0, 40))
   }
 
+  function changeKind(event: React.ChangeEvent<HTMLSelectElement>) {
+    setKind(event.target.value)
+  }
+
+  function changePeriod(event: React.ChangeEvent<HTMLSelectElement>) {
+    setPeriod(event.target.value)
+  }
+
+  function changeStyle(event: React.ChangeEvent<HTMLSelectElement>) {
+    setStyle(event.target.value)
+  }
+
+  const types = BADGE_TYPES.filter(function (option) {
+    return option.id !== 'cert' || hasCert
+  })
+
   const query = 'service=' + encodeURIComponent(serviceId)
   let badgeQuery = query
+  if (kind !== 'status') {
+    badgeQuery = badgeQuery + '&type=' + kind
+  }
+  if (kind === 'uptime' && period !== '7d') {
+    badgeQuery = badgeQuery + '&period=' + period
+  }
+  if (style !== 'flat') {
+    badgeQuery = badgeQuery + '&style=' + style
+  }
   if (label.trim() !== '') {
-    badgeQuery = query + '&label=' + encodeURIComponent(label.trim())
+    badgeQuery = badgeQuery + '&label=' + encodeURIComponent(label.trim())
+  }
+  let placeholder = serviceName
+  if (kind === 'uptime') {
+    placeholder = 'uptime ' + period
+  } else if (kind === 'response') {
+    placeholder = 'response'
+  } else if (kind === 'cert') {
+    placeholder = 'certificate'
   }
   const badgePath = '/api/badge?' + badgeQuery
   const badgeUrl = baseUrl + badgePath
@@ -87,12 +155,58 @@ export default function BadgeCard({ serviceId, serviceName, baseUrl }: { service
         Show the status of {serviceName} in a README or on your own site, or read it from code.
       </p>
 
+      {hidden && (
+        <p className="code-warning">This service is hidden from the status page, so its badge and status API show unknown service.</p>
+      )}
+
       <div className="badge-preview">
-        <img src={badgePath} alt={alt + ' status badge'} height={20} />
-        <label>
-          <span>Label</span>
-          <input value={label} onChange={changeLabel} placeholder={serviceName} maxLength={40} />
-        </label>
+        <img src={badgePath} alt={alt + ' badge'} />
+      </div>
+      <div className="manage-form badge-options">
+        <div className="form-row">
+          <label>
+            <span>Shows</span>
+            <select value={kind} onChange={changeKind}>
+              {types.map(function (option) {
+                return (
+                  <option value={option.id} key={option.id}>
+                    {option.label}
+                  </option>
+                )
+              })}
+            </select>
+          </label>
+          {kind === 'uptime' && (
+            <label>
+              <span>Over</span>
+              <select value={period} onChange={changePeriod}>
+                {BADGE_PERIODS.map(function (option) {
+                  return (
+                    <option value={option.id} key={option.id}>
+                      {option.label}
+                    </option>
+                  )
+                })}
+              </select>
+            </label>
+          )}
+          <label>
+            <span>Style</span>
+            <select value={style} onChange={changeStyle}>
+              {BADGE_STYLES.map(function (option) {
+                return (
+                  <option value={option.id} key={option.id}>
+                    {option.label}
+                  </option>
+                )
+              })}
+            </select>
+          </label>
+          <label>
+            <span>Label</span>
+            <input value={label} onChange={changeLabel} placeholder={placeholder} maxLength={40} />
+          </label>
+        </div>
       </div>
 
       <div className="copy-fields">

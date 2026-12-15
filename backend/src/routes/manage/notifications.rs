@@ -33,6 +33,10 @@ pub struct NotificationView {
     email_configured: bool,
     /// Telegram, Teams, ntfy, Gotify, Pushover, Matrix and Signal.
     push: Vec<PushView>,
+    /// The secret part of the calendar address, when the calendar is on.
+    calendar_token: Option<String>,
+    /// The calendar shows services hidden from the status page too.
+    calendar_hidden_services: bool,
 }
 
 #[derive(Deserialize)]
@@ -98,7 +102,93 @@ pub async fn get(
         disabled_channels: settings.disabled_channels,
         email_configured: crate::mailer::config().is_some(),
         push: push_views(&settings.push),
+        calendar_token: crate::site_settings::calendar_token(&state.db).await,
+        calendar_hidden_services: crate::site_settings::calendar_hidden(&state.db).await,
     }))
+}
+
+#[derive(Serialize)]
+pub struct CalendarView {
+    token: String,
+}
+
+/// Turns the calendar on, or gives it a new address. The old address stops
+/// working right away.
+pub async fn new_calendar(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<Json<CalendarView>, ApiError> {
+    user.require("settings.notifications")?;
+    let renewed = crate::site_settings::calendar_token(&state.db)
+        .await
+        .is_some();
+    let token = crate::subscribers::new_token();
+    crate::site_settings::store(&state.db, crate::site_settings::CALENDAR_TOKEN, &token).await?;
+    let action = if renewed { "new address" } else { "turned on" };
+    activity::record(
+        &state.db,
+        &user,
+        PERMISSION,
+        "changed",
+        None,
+        "notifications",
+        Some(json!({ "channel": "calendar", "channel_action": action })),
+    )
+    .await;
+    Ok(Json(CalendarView { token }))
+}
+
+#[derive(Deserialize)]
+pub struct CalendarOptions {
+    hidden_services: bool,
+}
+
+/// Puts services hidden from the status page in the calendar, or leaves them
+/// out. Maintenance on hidden services only is left out with them.
+pub async fn calendar_options(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Json(body): Json<CalendarOptions>,
+) -> Result<StatusCode, ApiError> {
+    user.require("settings.notifications")?;
+    let value = if body.hidden_services { "true" } else { "" };
+    crate::site_settings::store(&state.db, crate::site_settings::CALENDAR_HIDDEN, value).await?;
+    let action = if body.hidden_services {
+        "hidden services shown"
+    } else {
+        "hidden services left out"
+    };
+    activity::record(
+        &state.db,
+        &user,
+        PERMISSION,
+        "changed",
+        None,
+        "notifications",
+        Some(json!({ "channel": "calendar", "channel_action": action })),
+    )
+    .await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Turns the calendar off. Its address stops working.
+pub async fn remove_calendar(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<StatusCode, ApiError> {
+    user.require("settings.notifications")?;
+    crate::site_settings::store(&state.db, crate::site_settings::CALENDAR_TOKEN, "").await?;
+    activity::record(
+        &state.db,
+        &user,
+        PERMISSION,
+        "changed",
+        None,
+        "notifications",
+        Some(json!({ "channel": "calendar", "channel_action": "turned off" })),
+    )
+    .await;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn update(
@@ -219,53 +309,20 @@ pub struct TestSent {
     pub sent: Vec<&'static str>,
 }
 
-/// A sample "responds slowly" message for the first service, so you see how
-/// it looks on Discord, by email and in the panel.
-pub async fn test_slow(
-    State(state): State<AppState>,
-    user: CurrentUser,
-) -> Result<Json<TestSent>, ApiError> {
-    user.require("settings.notifications")?;
-    let service: Option<(String, Option<i32>)> = sqlx::query_as(
-        r#"
-        SELECT s.id, s.slow_above_ms
-        FROM services s LEFT JOIN groups g ON g.id = s.group_id
-        ORDER BY s.slow_above_ms IS NULL, g.sort_order, s.sort_order LIMIT 1
-        "#,
-    )
-    .fetch_optional(&state.db)
-    .await?;
-    let Some((id, limit)) = service else {
-        return Err(ApiError::BadRequest("Add a service first".into()));
-    };
-    let limit = limit.unwrap_or(2000).max(1);
-    let event = notifications::Event::ResponseSlow {
-        services: vec![notifications::SlowService {
-            id,
-            ms: limit + limit / 5,
-            limit_ms: limit,
-        }],
-    };
-    let sent = notifications::send_test_event(&state.db, user.email.clone(), &event)
-        .await
-        .map_err(|e| ApiError::BadRequest(format!("The test could not be sent: {e}")))?;
-    Ok(Json(TestSent { sent }))
-}
-
-/// Sends a sample message right away, so a wrong webhook shows up as an error.
-/// Sends a sample message to Discord, Slack and the webhook, whichever are set.
+/// Sends a sample message right away to every channel that is on and by
+/// email to you, so a wrong webhook shows up as an error.
 pub async fn test(
     State(state): State<AppState>,
     user: CurrentUser,
 ) -> Result<Json<TestSent>, ApiError> {
     user.require("settings.notifications")?;
     let settings = notifications::load(&state.db).await?;
-    let sent = notifications::send_test_message(&state.db, &settings)
+    let sent = notifications::send_test_message(&state.db, &settings, user.email.clone())
         .await
         .map_err(|e| ApiError::BadRequest(format!("{e:#}")))?;
     if sent.is_empty() {
         return Err(ApiError::BadRequest(
-            "Set up a channel and turn it on first".into(),
+            "Turn on a channel, or email with an address on your profile, first".into(),
         ));
     }
     Ok(Json(TestSent { sent }))

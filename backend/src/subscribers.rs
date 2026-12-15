@@ -89,6 +89,13 @@ pub fn stop_links(base: &str, token: &str) -> StopLinks {
     }
 }
 
+/// The stop line as a small paragraph at the bottom of an email.
+pub fn stop_paragraph(html: &str) -> String {
+    format!(
+        r#"<p class="sub" style="margin:16px 0 0;font-size:12px;line-height:1.5;color:#64748b">{html}</p>"#
+    )
+}
+
 /// The line at the bottom of every email to a subscriber, as HTML and as text.
 pub fn stop_footer(site: &str, page: &str) -> (String, String) {
     let html = format!(
@@ -124,22 +131,27 @@ pub struct Choice {
     pub name: String,
 }
 
-/// What people can pick: every group with services, and Other when some
-/// services have no group.
+/// SQL for a service `s` that shows on the status page: neither it nor its
+/// group is hidden.
+pub const ON_PAGE: &str = "(s.show_on_page AND (s.group_id IS NULL OR EXISTS (SELECT 1 FROM groups hidden_check WHERE hidden_check.id = s.group_id AND hidden_check.show_on_page)))";
+
+/// What people can pick: every group with services on the status page, and
+/// Other when some of those have no group.
 pub async fn choices(db: &PgPool) -> anyhow::Result<Vec<Choice>> {
-    let groups: Vec<(String, String)> = sqlx::query_as(
-        "SELECT g.id, g.name FROM groups g WHERE EXISTS (SELECT 1 FROM services s WHERE s.group_id = g.id) ORDER BY g.sort_order, g.name",
-    )
+    let groups: Vec<(String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT g.id, g.name FROM groups g WHERE EXISTS (SELECT 1 FROM services s WHERE s.group_id = g.id AND {ON_PAGE}) ORDER BY g.sort_order, g.name"
+    )))
     .fetch_all(db)
     .await?;
     let mut list: Vec<Choice> = groups
         .into_iter()
         .map(|(id, name)| Choice { id, name })
         .collect();
-    let (ungrouped,): (bool,) =
-        sqlx::query_as("SELECT EXISTS (SELECT 1 FROM services WHERE group_id IS NULL)")
-            .fetch_one(db)
-            .await?;
+    let (ungrouped,): (bool,) = sqlx::query_as(
+        "SELECT EXISTS (SELECT 1 FROM services WHERE group_id IS NULL AND show_on_page)",
+    )
+    .fetch_one(db)
+    .await?;
     if ungrouped {
         list.push(Choice {
             id: OTHER.to_string(),

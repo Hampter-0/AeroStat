@@ -30,6 +30,8 @@ pub struct GroupRow {
     sort_order: i32,
     notify_together: bool,
     resend_minutes: Option<i32>,
+    show_on_page: bool,
+    open_by_default: bool,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -78,6 +80,9 @@ pub struct ServiceRow {
     /// Which channels it sends to. None is every channel.
     notify_channels: Option<Vec<String>>,
     resend_minutes: Option<i32>,
+    description: Option<String>,
+    public_link: Option<String>,
+    show_on_page: bool,
 }
 
 #[derive(Serialize)]
@@ -151,6 +156,16 @@ pub struct ServiceBody {
     notify_channels: Option<Vec<String>>,
     #[serde(default)]
     resend_minutes: Option<i32>,
+    #[serde(default)]
+    description: Option<String>,
+    #[serde(default)]
+    public_link: Option<String>,
+    #[serde(default = "default_true")]
+    show_on_page: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 fn default_check_type() -> String {
@@ -207,6 +222,9 @@ struct CleanService {
     client_key: Option<String>,
     notify_channels: Option<Vec<String>>,
     resend_minutes: Option<i32>,
+    description: Option<String>,
+    public_link: Option<String>,
+    show_on_page: bool,
 }
 
 #[derive(Deserialize)]
@@ -215,6 +233,8 @@ pub struct GroupBody {
     /// Left out when only renaming.
     notify_together: Option<bool>,
     resend_minutes: Option<i32>,
+    show_on_page: Option<bool>,
+    open_by_default: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -420,6 +440,33 @@ fn clean_service(body: ServiceBody) -> Result<CleanService, ApiError> {
         ));
     }
 
+    let description = body
+        .description
+        .as_deref()
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .map(str::to_string);
+    if description
+        .as_ref()
+        .is_some_and(|text| text.chars().count() > 500)
+    {
+        return Err(ApiError::BadRequest(
+            "The description can be at most 500 characters".into(),
+        ));
+    }
+    let public_link = match body
+        .public_link
+        .as_deref()
+        .map(str::trim)
+        .filter(|link| !link.is_empty())
+    {
+        Some(link) if link.len() > 2000 => {
+            return Err(ApiError::BadRequest("The link is too long".into()))
+        }
+        Some(link) => Some(clean_url(link)?),
+        None => None,
+    };
+
     let mut clean = CleanService {
         name,
         check_type: check_type.clone(),
@@ -451,6 +498,9 @@ fn clean_service(body: ServiceBody) -> Result<CleanService, ApiError> {
         client_key: None,
         notify_channels,
         resend_minutes,
+        description,
+        public_link,
+        show_on_page: body.show_on_page,
     };
     if let Some(limit) = body.slow_above_ms {
         if !(10..=60_000).contains(&limit) {
@@ -796,7 +846,7 @@ pub async fn list(
     user.require("services.view")?;
     let may_edit = user.has("services.edit");
     let groups: Vec<GroupRow> =
-        sqlx::query_as("SELECT id, name, sort_order, notify_together, resend_minutes FROM groups ORDER BY sort_order, name")
+        sqlx::query_as("SELECT id, name, sort_order, notify_together, resend_minutes, show_on_page, open_by_default FROM groups ORDER BY sort_order, name")
             .fetch_all(&state.db)
             .await?;
     let mut services: Vec<ServiceRow> = sqlx::query_as(
@@ -807,7 +857,8 @@ pub async fn list(
                auth_secret IS NOT NULL AS has_auth_secret, ignore_tls, timeout_seconds, max_redirects,
                upside_down, down_after_checks, retry_interval_seconds, paused_at, json_path,
                json_expected, http_proxy, client_cert, client_key IS NOT NULL AS has_client_key,
-               push_token, last_push_at, notify_channels, resend_minutes
+               push_token, last_push_at, notify_channels, resend_minutes, description, public_link,
+               show_on_page
         FROM services ORDER BY sort_order, name
         "#,
     )
@@ -846,9 +897,10 @@ pub async fn create(
             slow_above_ms, http_method, http_headers, http_body, auth_type, auth_username, auth_secret,
             ignore_tls, timeout_seconds, max_redirects, upside_down, down_after_checks,
             retry_interval_seconds, json_path, json_expected, http_proxy, client_cert, client_key,
-            notify_channels, resend_minutes, push_token, push_started_at, sort_order)
+            notify_channels, resend_minutes, description, public_link, show_on_page,
+            push_token, push_started_at, sort_order)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19,
-            $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $33, $34,
+            $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $33, $34, $35, $36, $37,
             CASE WHEN $3 = 'push' THEN $32 END, CASE WHEN $3 = 'push' THEN now() END,
             (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM services WHERE group_id IS NOT DISTINCT FROM $5))
         "#,
@@ -887,6 +939,9 @@ pub async fn create(
     .bind(new_push_token())
     .bind(&service.notify_channels)
     .bind(service.resend_minutes)
+    .bind(&service.description)
+    .bind(&service.public_link)
+    .bind(service.show_on_page)
     .execute(&state.db)
     .await?;
     crate::services::scheduler::wake();
@@ -938,6 +993,7 @@ pub async fn update(
             client_key = CASE WHEN $30 IS NULL THEN NULL ELSE COALESCE($31, client_key) END,
             push_token = CASE WHEN $2 = 'push' THEN COALESCE(push_token, $32) ELSE push_token END,
             notify_channels = $33, resend_minutes = $34,
+            description = $35, public_link = $36, show_on_page = $37,
             push_started_at = CASE WHEN $2 <> 'push' THEN NULL
                 WHEN check_type <> 'push' OR check_interval_seconds <> $11 THEN now()
                 ELSE push_started_at END,
@@ -985,6 +1041,9 @@ pub async fn update(
     .bind(new_push_token())
     .bind(&service.notify_channels)
     .bind(service.resend_minutes)
+    .bind(&service.description)
+    .bind(&service.public_link)
+    .bind(service.show_on_page)
     .execute(&state.db)
     .await?
     .rows_affected();
@@ -1135,39 +1194,10 @@ pub async fn pause(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[derive(Serialize, sqlx::FromRow)]
-pub struct CheckRow {
-    checked_at: chrono::DateTime<chrono::Utc>,
-    status: String,
-    response_time: i32,
-    status_code: Option<i32>,
-    error: Option<String>,
-    details: Option<String>,
-}
-
-/// The latest checks of one service, newest first, with what failed checks
-/// got back.
-pub async fn checks(
-    State(state): State<AppState>,
-    user: CurrentUser,
-    Path(id): Path<String>,
-) -> Result<Json<Vec<CheckRow>>, ApiError> {
-    user.require("services.view")?;
-    let rows: Vec<CheckRow> = sqlx::query_as(
-        r#"
-        SELECT checked_at, status, response_time, status_code, error, details
-        FROM metrics WHERE service_id = $1
-        ORDER BY checked_at DESC LIMIT 50
-        "#,
-    )
-    .bind(&id)
-    .fetch_all(&state.db)
-    .await?;
-    Ok(Json(rows))
-}
-
 #[derive(Serialize)]
 pub struct TestResult {
+    /// Saved as a check, so it shows in the check log.
+    saved: bool,
     status: String,
     response_time: i32,
     status_code: Option<i32>,
@@ -1176,7 +1206,8 @@ pub struct TestResult {
 }
 
 /// Runs the check of one service right away and shows the whole result. It
-/// is not saved, so it never sends a notification.
+/// is saved like any other check, so it shows in the check log and counts for
+/// down, up and slow. A paused service is only tested, not saved.
 pub async fn test_now(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -1215,9 +1246,24 @@ pub async fn test_now(
                 "The container is still starting; its health check has no answer yet.".into(),
             ),
             details: None,
+            saved: false,
         }));
     };
+    let paused: bool =
+        sqlx::query_scalar("SELECT paused_at IS NOT NULL FROM services WHERE id = $1")
+            .bind(&id)
+            .fetch_optional(&state.db)
+            .await?
+            .unwrap_or(true);
+    if !paused {
+        crate::db::record(&state.db, &result)
+            .await
+            .map_err(ApiError::Internal)?;
+        crate::notifications::after_check(&state.db, &id).await;
+        crate::services::slow_checker::after_check(&state.db, &id).await;
+    }
     Ok(Json(TestResult {
+        saved: !paused,
         status: result.status,
         response_time: result.response_time_ms,
         status_code: result.status_code,
@@ -1369,6 +1415,16 @@ pub async fn update_group(
     .rows_affected();
     if updated == 0 {
         return Err(ApiError::NotFound);
+    }
+    if body.show_on_page.is_some() || body.open_by_default.is_some() {
+        sqlx::query(
+            "UPDATE groups SET show_on_page = COALESCE($2, show_on_page), open_by_default = COALESCE($3, open_by_default) WHERE id = $1",
+        )
+        .bind(&id)
+        .bind(body.show_on_page)
+        .bind(body.open_by_default)
+        .execute(&state.db)
+        .await?;
     }
     let details = activity::changes(before, activity::snapshot(&state.db, "groups", &id).await);
     activity::record(

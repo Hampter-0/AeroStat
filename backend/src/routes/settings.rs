@@ -40,6 +40,8 @@ pub struct PublicSettings {
     favicon_version: Option<i64>,
     /// Visitors can subscribe to updates by email.
     subscribe_email: bool,
+    /// The header HTML of the code themes takes the place of the top bar.
+    replace_header: bool,
     analytics: Option<Analytics>,
 }
 
@@ -65,28 +67,34 @@ fn analytics(values: &mut std::collections::HashMap<String, String>) -> Option<A
     Some(Analytics { provider, id, url })
 }
 
+#[derive(Default)]
+pub struct AssetVersions {
+    pub logo: Option<i64>,
+    pub favicon: Option<i64>,
+}
+
 /// Version per uploaded asset (its update time), so the frontend can bust caches.
-pub async fn asset_versions(db: &PgPool) -> Result<(Option<i64>, Option<i64>), ApiError> {
+pub async fn asset_versions(db: &PgPool) -> Result<AssetVersions, ApiError> {
     let rows: Vec<(String, i64)> =
         sqlx::query_as("SELECT name, EXTRACT(EPOCH FROM updated_at)::bigint FROM brand_assets")
             .fetch_all(db)
             .await?;
-    let mut logo = None;
-    let mut favicon = None;
+    let mut versions = AssetVersions::default();
     for (name, version) in rows {
-        if name == "logo" {
-            logo = Some(version);
-        } else if name == "favicon" {
-            favicon = Some(version);
+        match name.as_str() {
+            "logo" => versions.logo = Some(version),
+            "favicon" => versions.favicon = Some(version),
+            _ => {}
         }
     }
-    Ok((logo, favicon))
+    Ok(versions)
 }
 
 pub async fn get(State(state): State<AppState>) -> Result<Json<PublicSettings>, ApiError> {
     let mut values = site_settings::all(&state.db).await?;
     let tz = site_settings::timezone(&state.db).await;
-    let (logo_version, favicon_version) = asset_versions(&state.db).await?;
+    let versions = asset_versions(&state.db).await?;
+    let (logo_version, favicon_version) = (versions.logo, versions.favicon);
     let code = crate::routes::manage::code_themes::active(&state.db).await;
     let some = |text: String| Some(text).filter(|text| !text.trim().is_empty());
 
@@ -128,6 +136,9 @@ pub async fn get(State(state): State<AppState>) -> Result<Json<PublicSettings>, 
         logo_version,
         favicon_version,
         subscribe_email: crate::subscribers::available(&state.db).await,
+        replace_header: values
+            .remove(site_settings::REPLACE_HEADER)
+            .is_some_and(|value| value == "true"),
         analytics: analytics(&mut values),
     }))
 }

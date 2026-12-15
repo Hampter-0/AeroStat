@@ -33,6 +33,9 @@ async function windowBody(formData: FormData) {
     scheduled_start: inputValueToIso(text(formData, 'scheduled_start'), timezone),
     scheduled_end: inputValueToIso(text(formData, 'scheduled_end'), timezone),
     message: text(formData, 'message'),
+    repeat_kind: text(formData, 'repeat_kind'),
+    repeat_cron: text(formData, 'repeat_cron'),
+    repeat_timezone: text(formData, 'repeat_timezone'),
   }
 }
 

@@ -6,7 +6,7 @@ mod metrics;
 mod push;
 mod response_times;
 pub mod settings;
-mod status;
+pub mod status;
 mod subscribe;
 mod uptime;
 
@@ -28,6 +28,7 @@ pub fn build(state: AppState) -> Router {
         .route("/", get(root))
         .route("/health", get(health))
         .route("/api/status", get(status::get))
+        .route("/api/calendar/{token}", get(maintenance::calendar))
         .route("/api/metrics", get(metrics::get))
         .route("/api/push/{token}", get(push::receive).post(push::receive))
         .route(
@@ -46,6 +47,7 @@ pub fn build(state: AppState) -> Router {
         .route("/api/maintenance/{id}", get(maintenance::get))
         .route("/api/uptime/{service_id}", get(uptime::get))
         .route("/api/uptime/{service_id}/history", get(uptime::history))
+        .route("/api/uptime/{service_id}/badge", get(uptime::badge_data))
         .route("/api/response-times", get(response_times::get))
         .route("/api/settings", get(settings::get))
         .route("/api/trusted-proxies", get(settings::trusted_proxies))

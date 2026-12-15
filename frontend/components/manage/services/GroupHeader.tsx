@@ -15,6 +15,8 @@ export default function GroupHeader({
   name,
   notifyTogether,
   resendMinutes,
+  showOnPage,
+  openByDefault,
   serviceCount,
   isFirst,
   isLast,
@@ -25,6 +27,8 @@ export default function GroupHeader({
   name: string
   notifyTogether: boolean
   resendMinutes: number | null
+  showOnPage: boolean
+  openByDefault: boolean
   serviceCount: number
   isFirst: boolean
   isLast: boolean
@@ -81,6 +85,7 @@ export default function GroupHeader({
         <h2>
           {name}
           {notifyTogether && <span className="group-notify-badge">Notifies as a group</span>}
+          {!showOnPage && <span className="group-notify-badge">Hidden from status page</span>}
         </h2>
       )}
       {editing && (
@@ -118,6 +123,20 @@ export default function GroupHeader({
                 One message when a service in this group goes down and one when they all work again, instead of a
                 message per service.
               </small>
+            </span>
+          </label>
+          <label className="check-row hint-row">
+            <input type="checkbox" name="show_on_page" defaultChecked={showOnPage} />
+            <span>
+              <strong>Show on status page</strong>
+              <small>When off, its services are still checked, but visitors and subscribers don’t see the group.</small>
+            </span>
+          </label>
+          <label className="check-row hint-row">
+            <input type="checkbox" name="open_by_default" defaultChecked={openByDefault} />
+            <span>
+              <strong>Open on the status page</strong>
+              <small>Visitors see its services right away. When off, they click the group to see them.</small>
             </span>
           </label>
           <div className="group-edit-actions">

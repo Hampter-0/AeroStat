@@ -171,3 +171,11 @@ export function formatAgo(ms: number): string {
 export function currentTimeMs(): number {
   return Date.now()
 }
+
+export function allTimezones(): string[] {
+  const zones = Intl.supportedValuesOf('timeZone')
+  if (!zones.includes('UTC')) {
+    zones.unshift('UTC')
+  }
+  return zones
+}

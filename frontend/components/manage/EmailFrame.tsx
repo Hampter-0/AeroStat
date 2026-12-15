@@ -22,6 +22,7 @@ export default function EmailFrame({ html, title, className }: { html: string; t
     const doc = event.currentTarget.contentDocument
     if (doc) {
       doc.addEventListener('click', click)
+      doc.documentElement.style.overscrollBehavior = 'contain'
     }
   }
 

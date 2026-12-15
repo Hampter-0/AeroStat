@@ -9,7 +9,7 @@ import type { EmailInfo } from '@/lib/email'
 import type { CodeTheme } from '@/lib/code-themes'
 import DockerHosts from '@/components/manage/settings/DockerHosts'
 import type { DockerHostsResponse } from '@/lib/docker'
-import { envDefaults } from '@/lib/branding'
+import { envDefaults, getSiteConfig } from '@/lib/branding'
 import { can, manageFetch, requireUser } from '@/lib/manage'
 import type { NotificationSettings, TemplatesView } from '@/lib/notifications'
 import PageHeader from '@/components/manage/PageHeader'
@@ -38,7 +38,7 @@ const TABS = [
 
 
 
-function NotificationsTab({ notifications, templates }: { notifications: NotificationSettings; templates: TemplatesView }) {
+function NotificationsTab({ notifications, templates, siteName }: { notifications: NotificationSettings; templates: TemplatesView; siteName: string }) {
   return (
     <>
       <section className="manage-panel">
@@ -47,7 +47,7 @@ function NotificationsTab({ notifications, templates }: { notifications: Notific
           Where messages go when something happens. Configure a channel, then turn it on or off with its switch without losing its settings. Only
           people with the Notifications permission can see or change this.
         </p>
-        <NotificationsForm settings={notifications} />
+        <NotificationsForm settings={notifications} siteName={siteName} />
       </section>
       <section className="manage-panel activity-panel">
         <div className="activity-panel-head">
@@ -80,7 +80,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     return (
       <div className="manage-page">
         <PageHeader title="Settings" description="Where the status page sends notifications." />
-        <NotificationsTab notifications={onlyNotifications} templates={onlyTemplates} />
+        <NotificationsTab notifications={onlyNotifications} templates={onlyTemplates} siteName={(await getSiteConfig()).siteName} />
       </div>
     )
   }
@@ -175,7 +175,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
 
       {activeTab === 'monitoring' && <MonitoringTab settings={settings} />}
 
-      {activeTab === 'notifications' && notifications && templates && <NotificationsTab notifications={notifications} templates={templates} />}
+      {activeTab === 'notifications' && notifications && templates && <NotificationsTab notifications={notifications} templates={templates} siteName={(await getSiteConfig()).siteName} />}
 
       {activeTab === 'email' && email && emailLayout && <EmailSettings email={email} layout={emailLayout} defaultTo={user.email || ''} />}
 

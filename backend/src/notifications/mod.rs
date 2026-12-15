@@ -546,15 +546,27 @@ fn duration_text(seconds: i64) -> String {
     format!("{} d {} h", hours / 24, hours % 24)
 }
 
-/// "API responds slowly", "Websites respond slowly" for a whole group,
-/// "API and Websites respond slowly".
-fn slow_headline(labels: &[String], services: usize) -> String {
+/// "API: degraded performance", with a group's name for a whole group and
+/// "API and Websites: degraded performance" for more.
+fn slow_headline(labels: &[String]) -> String {
+    headline(labels, "degraded performance", "Degraded performance")
+}
+
+/// "API: performance back to normal", like slow_headline.
+fn normal_headline(labels: &[String]) -> String {
+    headline(
+        labels,
+        "performance back to normal",
+        "Performance back to normal",
+    )
+}
+
+fn headline(labels: &[String], what: &str, alone: &str) -> String {
     match labels {
-        [] => "Response times are above their limit".to_string(),
-        [one] if one == "All" => "All services respond slowly".to_string(),
-        [one] if services > 1 => format!("{one} respond slowly"),
-        [one] => format!("{one} responds slowly"),
-        [rest @ .., last] => format!("{} and {last} respond slowly", rest.join(", ")),
+        [] => alone.to_string(),
+        [one] if one == "All" => format!("All services: {what}"),
+        [one] => format!("{one}: {what}"),
+        [rest @ .., last] => format!("{} and {last}: {what}", rest.join(", ")),
     }
 }
 

@@ -93,3 +93,45 @@ export async function deleteUser(_state: FormState, formData: FormData): Promise
   await flash('User deleted')
   redirect('/manage/users')
 }
+
+export interface InviteState extends FormState {
+  link?: string | null
+  path?: string
+  emailed?: boolean
+  email?: string
+}
+
+export async function inviteUser(_state: InviteState, formData: FormData): Promise<InviteState> {
+  const email = text(formData, 'email').trim()
+  let created: { link: string | null; path: string; emailed: boolean }
+  try {
+    created = await manageFetch<{ link: string | null; path: string; emailed: boolean }>('/users/invites', {
+      method: 'POST',
+      body: JSON.stringify({
+        email: email,
+        role_ids: roleIds(formData),
+        super_user: formData.get('super_user') === 'on',
+        permissions: permissions(formData),
+        two_factor_required: formData.get('two_factor_required') === 'on',
+      }),
+    })
+  } catch (error) {
+    return { error: errorMessage(error), success: null }
+  }
+  revalidatePath('/manage/users')
+  let success = 'Invite created'
+  if (created.emailed) {
+    success = 'Invite sent to ' + email
+  }
+  return { error: null, success: success, link: created.link, path: created.path, emailed: created.emailed, email: email }
+}
+
+export async function withdrawInvite(id: number): Promise<{ error: string | null }> {
+  try {
+    await manageFetch('/users/invites/' + id, { method: 'DELETE' })
+  } catch (error) {
+    return { error: errorMessage(error) }
+  }
+  revalidatePath('/manage/users')
+  return { error: null }
+}

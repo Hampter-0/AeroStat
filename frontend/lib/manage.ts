@@ -2,6 +2,7 @@ import { cookies, headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { hasPermission } from './permissions'
 import { clientIp } from '@/lib/client-ip'
+import type { ServiceStatus } from '@/lib/types'
 
 export const SESSION_COOKIE = 'aerostat_session'
 
@@ -132,4 +133,8 @@ export function errorMessage(error: unknown): string {
     return error.message
   }
   return 'Could not reach the server. Try again in a moment.'
+}
+
+export async function getPanelStatus(): Promise<ServiceStatus[]> {
+  return manageFetch<ServiceStatus[]>('/status')
 }

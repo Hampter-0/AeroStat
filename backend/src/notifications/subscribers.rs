@@ -112,9 +112,28 @@ pub(super) async fn deliver(
     {
         return Ok(());
     }
-    let Some(services) = subscriber_services(db, event).await else {
+    let Some(mut services) = subscriber_services(db, event).await else {
         return Ok(());
     };
+    // Down and up of a service that isn't on the status page stay with the team.
+    if matches!(
+        event,
+        Event::ServiceDown { .. }
+            | Event::ServiceUp { .. }
+            | Event::GroupDown { .. }
+            | Event::GroupUp { .. }
+    ) {
+        services = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT s.id FROM services s WHERE s.id = ANY($1) AND {}",
+            crate::subscribers::ON_PAGE
+        )))
+        .bind(&services)
+        .fetch_all(db)
+        .await?;
+        if services.is_empty() {
+            return Ok(());
+        }
+    }
     if !crate::subscribers::available(db).await {
         return Ok(());
     }

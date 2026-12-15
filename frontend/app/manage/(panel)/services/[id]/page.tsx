@@ -9,7 +9,7 @@ import PushCard from '@/components/manage/services/PushCard'
 import type { DockerHostsResponse } from '@/lib/docker'
 import { getSiteConfig } from '@/lib/branding'
 import { can, manageFetch, requireUser } from '@/lib/manage'
-import { checkTypeInfo, checkTypeLabel, intervalLabel, type CheckEntry, type ManageServicesResponse } from '@/lib/services'
+import { checkTypeInfo, checkTypeLabel, intervalLabel, type ManageServicesResponse } from '@/lib/services'
 import { formatDateTimeShort } from '@/lib/time'
 import { deleteService } from '../actions'
 import PageHeader from '@/components/manage/PageHeader'
@@ -44,13 +44,17 @@ export default async function EditServicePage({ params }: { params: Promise<{ id
   if (!service) {
     notFound()
   }
+  let hiddenGroup = false
+  for (const group of data.groups) {
+    if (group.id === service.group_id && !group.show_on_page) {
+      hiddenGroup = true
+    }
+  }
 
   const { timezone } = await getSiteConfig()
-  let checks: CheckEntry[] = []
-  try {
-    checks = await manageFetch<CheckEntry[]>('/services/' + encodeURIComponent(service.id) + '/checks')
-  } catch {
-    checks = []
+  let logHref: string | null = null
+  if (can(user, 'system.view')) {
+    logHref = '/manage/system?tab=checks&service=' + encodeURIComponent(service.id)
   }
   let lastPushText: string | null = null
   if (service.last_push_at) {
@@ -172,8 +176,8 @@ export default async function EditServicePage({ params }: { params: Promise<{ id
       {service.check_type === 'push' && service.push_token && (
         <PushCard pushUrl={baseUrl + '/api/push/' + service.push_token} lastPushText={lastPushText} />
       )}
-      <ServiceChecks serviceId={service.id} checks={checks} timezone={timezone} canTest={can(user, 'services.check') && service.check_type !== 'push'} />
-      <BadgeCard serviceId={service.id} serviceName={service.name} baseUrl={baseUrl} />
+      <ServiceChecks serviceId={service.id} logHref={logHref} canTest={can(user, 'services.check') && service.check_type !== 'push'} />
+      <BadgeCard serviceId={service.id} serviceName={service.name} baseUrl={baseUrl} hidden={!service.show_on_page || hiddenGroup} hasCert={service.cert_expires_at !== null} />
       {can(user, 'services.delete') && (
         <section className="manage-panel danger">
           <h2>Delete service</h2>
