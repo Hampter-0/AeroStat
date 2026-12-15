@@ -309,3 +309,16 @@ a.button-secondary {
         justify-content: center;
     }
 }
+
+.collapsible-count {
+    min-width: 22px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    color: var(--muted);
+    background: color-mix(in srgb, var(--muted) 14%, transparent);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+}
+
+

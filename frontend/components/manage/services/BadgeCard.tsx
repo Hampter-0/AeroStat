@@ -74,7 +74,6 @@ const BADGE_PERIODS = [
 const BADGE_STYLES = [
   { id: 'flat', label: 'Flat' },
   { id: 'flat-square', label: 'Flat square' },
-  { id: 'plastic', label: 'Plastic' },
   { id: 'for-the-badge', label: 'For the badge' },
 ]
 

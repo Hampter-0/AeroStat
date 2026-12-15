@@ -419,3 +419,32 @@ button.chip.more:hover {
         grid-template-columns: 1fr;
     }
 }
+
+.manage-list-row,
+.passkey-list li,
+.form-more,
+.check-details,
+.health-tile,
+.manage-form .check-row {
+    border-color: transparent;
+    border-radius: 10px;
+    background: var(--chip-bg);
+}
+
+.manage-update {
+    border-top-color: transparent;
+    border-right-color: transparent;
+    border-bottom-color: transparent;
+    border-radius: 10px;
+    background: var(--chip-bg);
+}
+
+.manage-list {
+    gap: 10px;
+}
+
+a.manage-list-row:hover,
+.board-row:hover,
+.board-heading:hover {
+    background: color-mix(in srgb, var(--chip-bg) 96%, var(--text));
+}

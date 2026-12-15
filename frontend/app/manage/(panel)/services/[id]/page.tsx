@@ -1,7 +1,13 @@
+import Link from 'next/link'
 import { headers } from 'next/headers'
 import { notFound, redirect } from 'next/navigation'
 import DeleteForm from '@/components/manage/DeleteForm'
+import StatusGlyph from '@/components/StatusGlyph'
 import BadgeCard from '@/components/manage/services/BadgeCard'
+import ClearHistoryForm from '@/components/manage/services/ClearHistoryForm'
+import CloneButton from '@/components/manage/services/CloneButton'
+import ServiceEvents from '@/components/manage/services/ServiceEvents'
+import ServiceResponseChart from '@/components/manage/services/ServiceResponseChart'
 import ServiceChecks from '@/components/manage/services/ServiceChecks'
 import ServiceForm from '@/components/manage/services/ServiceForm'
 import PauseCard from '@/components/manage/services/PauseCard'
@@ -9,8 +15,9 @@ import PushCard from '@/components/manage/services/PushCard'
 import type { DockerHostsResponse } from '@/lib/docker'
 import { getSiteConfig } from '@/lib/branding'
 import { can, manageFetch, requireUser } from '@/lib/manage'
-import { checkTypeInfo, checkTypeLabel, intervalLabel, type ManageServicesResponse } from '@/lib/services'
-import { formatDateTimeShort } from '@/lib/time'
+import { checkTypeInfo, checkTypeLabel, intervalLabel, type ManageServicesResponse, type ServiceOverview } from '@/lib/services'
+import type { ResponseTimes } from '@/lib/types'
+import { currentTimeMs, formatDateTimeShort, formatDayLong } from '@/lib/time'
 import { deleteService } from '../actions'
 import PageHeader from '@/components/manage/PageHeader'
 import BackLink from '@/components/BackLink'
@@ -19,13 +26,63 @@ export const metadata = {
   title: 'Service',
 }
 
-export default async function EditServicePage({ params }: { params: Promise<{ id: string }> }) {
+const TABS = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'settings', label: 'Settings' },
+]
+
+function percentText(value: number | null): string {
+  if (value === null) {
+    return '–'
+  }
+  if (value >= 99.995) {
+    return '100%'
+  }
+  return value.toFixed(2) + '%'
+}
+
+function UptimeTile({ label, value, note }: { label: string; value: number | null; note: string }) {
+  let tone = 'gray'
+  let kind: 'check' | 'alert' | 'pending' = 'pending'
+  if (value !== null && value >= 99) {
+    tone = 'green'
+    kind = 'check'
+  } else if (value !== null) {
+    tone = 'amber'
+    kind = 'alert'
+  }
+  return (
+    <div className="kpi-tile">
+      <span className={'event-icon tone-' + tone}>
+        <StatusGlyph kind={kind} />
+      </span>
+      <div>
+        <span>{label}</span>
+        <strong>{percentText(value)}</strong>
+        <small>{note}</small>
+      </div>
+    </div>
+  )
+}
+
+export default async function EditServicePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>
+  searchParams: Promise<{ tab?: string }>
+}) {
   const user = await requireUser()
   if (!can(user, 'services.view')) {
     redirect('/manage')
   }
 
   const { id } = await params
+  const { tab } = await searchParams
+  let activeTab = 'overview'
+  if (tab === 'settings') {
+    activeTab = 'settings'
+  }
   const serviceId = decodeURIComponent(id)
   const data = await manageFetch<ManageServicesResponse>('/services')
   let dockerHosts: DockerHostsResponse | null = null
@@ -101,26 +158,112 @@ export default async function EditServicePage({ params }: { params: Promise<{ id
     baseUrl = protocol.split(',')[0].trim() + '://' + host.split(',')[0].trim()
   }
 
+  let overview: ServiceOverview | null = null
+  let responseTimes: ResponseTimes | null = null
+  if (activeTab === 'overview') {
+    const path = '/services/' + encodeURIComponent(service.id)
+    const loaded = await Promise.all([
+      manageFetch<ServiceOverview>(path + '/overview').catch(function () {
+        return null
+      }),
+      manageFetch<ResponseTimes>(path + '/response-times?range=day').catch(function () {
+        return null
+      }),
+    ])
+    overview = loaded[0]
+    responseTimes = loaded[1]
+  }
+
+  let yearNote = 'last 365 days'
+  let avgText = '–'
+  let checksNote = 'no checks in the last 24 hours'
+  if (overview) {
+    const first = overview.uptime.first_check
+    if (first && currentTimeMs() - new Date(first).getTime() < 360 * 24 * 60 * 60 * 1000) {
+      yearNote = 'since ' + formatDayLong(first, timezone)
+    }
+    if (overview.uptime.avg_ms_day !== null) {
+      avgText = Math.round(overview.uptime.avg_ms_day) + ' ms'
+    }
+    if (overview.uptime.checks_day > 0) {
+      checksNote = 'from ' + overview.uptime.checks_day + ' checks in the last 24 hours'
+    }
+  }
+
+  let headerAction: React.ReactNode = undefined
+  if (can(user, 'services.create')) {
+    headerAction = <CloneButton serviceId={service.id} />
+  }
+
   return (
     <div className="manage-page">
       <BackLink href="/manage/services" label="Services" />
       <PageHeader
         title={service.name}
         description={<>ID <code>{service.id}</code>. Used in links and the API, it doesn&apos;t change when you rename the service.</>}
+        action={headerAction}
       />
-      {can(user, 'services.edit') && <PauseCard serviceId={service.id} pausedText={pausedText} />}
-      {!can(user, 'services.edit') && pausedText && (
+      <nav className="settings-tabs" aria-label="Service sections">
+        {TABS.map(function (option) {
+          let className = ''
+          if (option.id === activeTab) {
+            className = 'active'
+          }
+          return (
+            <Link href={'/manage/services/' + encodeURIComponent(service.id) + '?tab=' + option.id} className={className} key={option.id}>
+              {option.label}
+            </Link>
+          )
+        })}
+      </nav>
+
+      {activeTab === 'overview' && overview && (
+        <section className="dashboard-stats" aria-label="Uptime">
+          <UptimeTile label="Uptime, 24 hours" value={overview.uptime.uptime_day} note={checksNote} />
+          <UptimeTile label="Uptime, 30 days" value={overview.uptime.uptime_month} note="share of checks that were up" />
+          <UptimeTile label="Uptime, 1 year" value={overview.uptime.uptime_year} note={yearNote} />
+          <div className="kpi-tile">
+            <span className="event-icon tone-blue">
+              <StatusGlyph kind="gauge" />
+            </span>
+            <div>
+              <span>Avg. response</span>
+              <strong>{avgText}</strong>
+              <small>checks that were up, last 24 hours</small>
+            </div>
+          </div>
+        </section>
+      )}
+      {activeTab === 'overview' && responseTimes && (
+        <div className="manage-chart">
+          <ServiceResponseChart serviceId={service.id} initial={responseTimes} timezone={timezone} />
+        </div>
+      )}
+      {activeTab === 'overview' && (
+        <ServiceChecks serviceId={service.id} logHref={logHref} canTest={can(user, 'services.check') && service.check_type !== 'push'} />
+      )}
+      {activeTab === 'overview' && overview && (
+        <ServiceEvents
+          events={overview.events}
+          timezone={timezone}
+          canIncidents={can(user, 'incidents.view')}
+          canMaintenance={can(user, 'maintenance.view')}
+        />
+      )}
+
+      {activeTab === 'settings' && can(user, 'services.edit') && <PauseCard serviceId={service.id} pausedText={pausedText} />}
+      {activeTab === 'settings' && !can(user, 'services.edit') && pausedText && (
         <section className="manage-panel">
           <h2>Paused</h2>
           <p className="field-hint">Paused since {pausedText}. No checks and no alerts until someone resumes it.</p>
         </section>
       )}
-      {can(user, 'services.edit') && (
+      {activeTab === 'settings' && can(user, 'services.edit') && (
         <section className="manage-panel">
           <ServiceForm groups={data.groups} service={service} defaultGroupId="" certificateText={certificateText} dockerHosts={dockerHosts} />
         </section>
       )}
-      {!can(user, 'services.edit') && (
+      {activeTab === 'settings' && !can(user, 'services.edit') && (
         <section className="manage-panel">
           <dl className="config-list">
             <div className="config-row">
@@ -173,12 +316,19 @@ export default async function EditServicePage({ params }: { params: Promise<{ id
           </dl>
         </section>
       )}
-      {service.check_type === 'push' && service.push_token && (
+      {activeTab === 'settings' && service.check_type === 'push' && service.push_token && (
         <PushCard pushUrl={baseUrl + '/api/push/' + service.push_token} lastPushText={lastPushText} />
       )}
-      <ServiceChecks serviceId={service.id} logHref={logHref} canTest={can(user, 'services.check') && service.check_type !== 'push'} />
-      <BadgeCard serviceId={service.id} serviceName={service.name} baseUrl={baseUrl} hidden={!service.show_on_page || hiddenGroup} hasCert={service.cert_expires_at !== null} />
-      {can(user, 'services.delete') && (
+      {activeTab === 'settings' && (
+        <BadgeCard serviceId={service.id} serviceName={service.name} baseUrl={baseUrl} hidden={!service.show_on_page || hiddenGroup} hasCert={service.cert_expires_at !== null} />
+      )}
+      {activeTab === 'settings' && can(user, 'services.delete') && (
+        <section className="manage-panel danger">
+          <h2>Clear check history</h2>
+          <ClearHistoryForm serviceId={service.id} serviceName={service.name} />
+        </section>
+      )}
+      {activeTab === 'settings' && can(user, 'services.delete') && (
         <section className="manage-panel danger">
           <h2>Delete service</h2>
           <DeleteForm

@@ -17,7 +17,7 @@
 }
 
 .manage-error-actions {
-    margin-top: 8px;
+    margin-top: 12px;
     display: flex;
     justify-content: center;
     gap: 8px;
@@ -121,11 +121,6 @@
 .inline-form input:focus {
     border-color: var(--link);
     outline: 2px solid var(--accent-bg);
-}
-
-.move-buttons {
-    display: flex;
-    gap: 4px;
 }
 
 .icon-button.small {
@@ -396,4 +391,359 @@
     color: var(--text);
     font-size: 14px;
     font-weight: 600;
+}
+
+.board-tools {
+    margin-bottom: 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.board-collapse {
+    margin-left: auto;
+    display: flex;
+    gap: 14px;
+}
+
+.row-select {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    flex: 0 0 auto;
+    accent-color: var(--link);
+    cursor: pointer;
+}
+
+.drag-handle {
+    width: 28px;
+    height: 32px;
+    padding: 0;
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 6px;
+    color: var(--subtle);
+    background: transparent;
+    cursor: grab;
+    touch-action: none;
+}
+
+.drag-handle:hover,
+.drag-handle:focus-visible {
+    color: var(--text);
+    background: var(--panel-hover);
+}
+
+.drag-handle:active {
+    cursor: grabbing;
+}
+
+.bulk-bar {
+    position: sticky;
+    bottom: 16px;
+    z-index: 20;
+    margin-top: 16px;
+    padding: 10px 12px 10px 16px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--panel-soft);
+    box-shadow: 0 8px 24px var(--tooltip-shadow);
+}
+
+.bulk-count {
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.bulk-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.bulk-select {
+    height: 34px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    background: var(--field);
+    font-size: 13px;
+}
+
+.bulk-actions .button-secondary,
+.bulk-actions .button-danger {
+    height: 34px;
+    padding: 0 12px;
+}
+
+.manage-chart .response-chart {
+    width: 100%;
+    margin: 0 0 16px;
+}
+
+.service-event-main {
+    min-width: 0;
+    flex: 1;
+    display: grid;
+    gap: 3px;
+}
+
+.service-event-main span {
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.service-events .manage-list-row {
+    justify-content: flex-start;
+}
+
+@media (max-width: 760px) {
+    .bulk-bar {
+        bottom: 10px;
+        padding: 10px;
+    }
+
+    .bulk-actions {
+        width: 100%;
+    }
+
+    .bulk-select {
+        min-width: 0;
+        flex: 1 1 140px;
+    }
+
+    .board-collapse {
+        margin-left: 0;
+    }
+}
+
+.board-list {
+    margin-bottom: 16px;
+}
+
+.board-list {
+    gap: 18px;
+}
+
+.board-section {
+    border-radius: 10px;
+}
+
+.board-section,
+.board-drop {
+    display: grid;
+    gap: 10px;
+}
+
+.board-section.drop-over {
+    outline: 2px solid var(--link);
+    outline-offset: -2px;
+}
+
+.board-heading {
+    min-height: 60px;
+    padding: 0 12px 0 20px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border-radius: 10px;
+    color: var(--text);
+    background: var(--chip-bg);
+}
+
+.board-toggle {
+    min-width: 0;
+    min-height: 60px;
+    padding: 0;
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    border: 0;
+    color: var(--text);
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+}
+
+.board-toggle strong {
+    min-width: 0;
+    overflow: hidden;
+    font-size: 15px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.board-toggle .group-notify-badge {
+    padding: 2px 8px;
+    border-radius: 999px;
+    color: var(--muted);
+    background: color-mix(in srgb, var(--muted) 14%, transparent);
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.board-right {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 12px;
+}
+
+.board-chevron {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    border: 0;
+    color: var(--muted);
+    background: transparent;
+    cursor: pointer;
+}
+
+.board-chevron .chevron {
+    transform: rotate(-90deg);
+    transition: transform .18s ease;
+}
+
+.board-chevron .chevron.open {
+    transform: rotate(0deg);
+}
+
+.board-services {
+    display: grid;
+    gap: 10px;
+}
+
+.board-services > .manage-list {
+    gap: 10px;
+}
+
+.board-services .manage-list-row {
+    padding: 12px 20px;
+}
+
+.board-services > .manage-empty,
+.board-rows .manage-empty {
+    margin: 0;
+    padding: 0 20px;
+}
+
+.board-services > .link-button {
+    justify-self: start;
+    margin: 0 0 0 20px;
+}
+
+.board-edit {
+    margin: 0;
+    width: auto;
+}
+
+.board-rows {
+    display: grid;
+    gap: 10px;
+}
+
+.board-row {
+    padding: 12px 20px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border-radius: 10px;
+    background: var(--chip-bg);
+}
+
+.board-row.selected {
+    background: color-mix(in srgb, var(--link) 14%, var(--chip-bg));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--link) 45%, transparent);
+}
+
+.board-row.dragging,
+.board-section.dragging {
+    opacity: .35;
+}
+
+.drag-overlay {
+    border-radius: 10px;
+    box-shadow: 0 14px 34px rgba(0, 0, 0, .35), 0 0 0 1px color-mix(in srgb, var(--link) 45%, transparent);
+    cursor: grabbing;
+}
+
+.drag-overlay .board-heading {
+    background: var(--chip-bg);
+}
+
+.drag-count {
+    padding: 2px 8px;
+    border-radius: 999px;
+    color: var(--text);
+    background: color-mix(in srgb, var(--link) 30%, transparent);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.drag-handle {
+    touch-action: none;
+}
+
+@media (max-width: 640px) {
+    .board-heading {
+        padding: 0 6px 0 12px;
+        gap: 8px;
+    }
+
+    .board-row,
+    .board-services .manage-list-row {
+        padding: 12px;
+    }
+
+    .board-services > .manage-empty,
+    .board-rows .manage-empty {
+        padding: 0 12px;
+    }
+
+    .board-services > .link-button {
+        margin-left: 12px;
+    }
+
+    .board-status-text,
+    .board-toggle .group-notify-badge {
+        display: none;
+    }
+
+    .board-right {
+        gap: 6px;
+    }
+
+    .board-right .group-header-actions {
+        gap: 8px;
+    }
+}
+
+.board-row {
+    user-select: none;
+}
+
+@media (pointer: fine) {
+    .board-rows.can-drag .board-row,
+    .board-heading.can-grab,
+    .board-heading.can-grab .board-toggle {
+        cursor: grab;
+    }
 }

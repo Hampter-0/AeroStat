@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache'
 import type { FormState } from '@/app/manage/actions'
 import { errorMessage, manageFetch } from '@/lib/manage'
 import { INTERVAL_UNITS, type CheckTest } from '@/lib/services'
+import type { ResponseTimes } from '@/lib/types'
 import { flash } from '@/lib/flash'
 
 function text(formData: FormData, key: string): string {
@@ -199,19 +200,6 @@ export async function pauseService(_state: FormState, formData: FormData): Promi
   return { error: null, success: 'Resumed. It will be checked within a few seconds.' }
 }
 
-export async function moveService(_state: FormState, formData: FormData): Promise<FormState> {
-  try {
-    await manageFetch('/services/' + encodeURIComponent(text(formData, 'id')) + '/move', {
-      method: 'POST',
-      body: JSON.stringify({ direction: text(formData, 'direction') }),
-    })
-  } catch (error) {
-    return { error: errorMessage(error), success: null }
-  }
-  refreshAll()
-  return { error: null, success: null }
-}
-
 export async function testService(id: string): Promise<{ result: CheckTest | null; error: string | null }> {
   try {
     const result = await manageFetch<CheckTest>('/services/' + encodeURIComponent(id) + '/test', { method: 'POST' })
@@ -274,15 +262,82 @@ export async function deleteGroup(_state: FormState, formData: FormData): Promis
   return { error: null, success: null }
 }
 
-export async function moveGroup(_state: FormState, formData: FormData): Promise<FormState> {
+export async function cloneService(id: string): Promise<{ id: string | null; error: string | null }> {
   try {
-    await manageFetch('/groups/' + encodeURIComponent(text(formData, 'id')) + '/move', {
-      method: 'POST',
-      body: JSON.stringify({ direction: text(formData, 'direction') }),
-    })
+    const created = await manageFetch<{ id: string }>('/services/' + encodeURIComponent(id) + '/clone', { method: 'POST' })
+    refreshAll()
+    return { id: created.id, error: null }
+  } catch (error) {
+    return { id: null, error: errorMessage(error) }
+  }
+}
+
+export async function clearHistory(_state: FormState, formData: FormData): Promise<FormState> {
+  const id = text(formData, 'id')
+  try {
+    await manageFetch('/services/' + encodeURIComponent(id) + '/history', { method: 'DELETE' })
   } catch (error) {
     return { error: errorMessage(error), success: null }
   }
   refreshAll()
-  return { error: null, success: null }
+  revalidatePath('/manage/services/' + id)
+  revalidatePath('/', 'layout')
+  return { error: null, success: 'Check history cleared' }
+}
+
+export async function saveServiceOrder(groupId: string | null, ids: string[]): Promise<string | null> {
+  try {
+    await manageFetch('/services/order', { method: 'PUT', body: JSON.stringify({ group_id: groupId, ids: ids }) })
+  } catch (error) {
+    return errorMessage(error)
+  }
+  refreshAll()
+  revalidatePath('/', 'layout')
+  return null
+}
+
+export async function saveGroupOrder(ids: string[]): Promise<string | null> {
+  try {
+    await manageFetch('/groups/order', { method: 'PUT', body: JSON.stringify({ ids: ids }) })
+  } catch (error) {
+    return errorMessage(error)
+  }
+  refreshAll()
+  revalidatePath('/', 'layout')
+  return null
+}
+
+export async function bulkServices(
+  ids: string[],
+  action: string,
+  groupId: string | null,
+): Promise<{ done: number; error: string | null }> {
+  try {
+    const result = await manageFetch<{ done: number }>('/services/bulk', {
+      method: 'POST',
+      body: JSON.stringify({ ids: ids, action: action, group_id: groupId }),
+    })
+    refreshAll()
+    revalidatePath('/', 'layout')
+    return { done: result.done, error: null }
+  } catch (error) {
+    return { done: 0, error: errorMessage(error) }
+  }
+}
+
+export async function serviceResponseTimes(id: string, range: string): Promise<ResponseTimes | null> {
+  try {
+    return await manageFetch<ResponseTimes>('/services/' + encodeURIComponent(id) + '/response-times?range=' + encodeURIComponent(range))
+  } catch {
+    return null
+  }
+}
+
+export async function groupResponseTimes(ids: string[], range: string): Promise<ResponseTimes | null> {
+  try {
+    const params = new URLSearchParams({ ids: ids.join(','), range: range })
+    return await manageFetch<ResponseTimes>('/response-times?' + params.toString())
+  } catch {
+    return null
+  }
 }
