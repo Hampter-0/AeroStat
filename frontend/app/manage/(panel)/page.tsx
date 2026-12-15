@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import ArrowLink from '@/components/ArrowLink'
-import { AlertTriangle, Arrow, Check, ExternalLink, Server, Tool, X } from '@/components/icons'
+import { AlertSmall, AlertTriangle, Arrow, Check, ExternalLink, Server, Tool } from '@/components/icons'
 import StatusGlyph, { type GlyphKind } from '@/components/StatusGlyph'
 import ActivityList from '@/components/manage/ActivityList'
 import CopyButton from '@/components/manage/CopyButton'
@@ -185,7 +185,7 @@ export default async function ManageOverviewPage() {
   }
   if (realDown.length > 0) {
     statusTone = 'red'
-    statusIcon = <X size={22} />
+    statusIcon = <AlertSmall size={32} />
     statusTitle = realDown.length + ' of ' + services.length + ' services down'
     statusText = realDown
       .map(function (service) {
@@ -210,7 +210,7 @@ export default async function ManageOverviewPage() {
   let upKind: GlyphKind = 'check'
   if (realDown.length > 0) {
     upTone = 'red'
-    upKind = 'x'
+    upKind = 'alert'
   }
 
   let responseTotal = 0

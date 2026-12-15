@@ -122,6 +122,15 @@ export const CHECK_TYPES: CheckType[] = [
     hint: 'Your service or cron job calls a secret URL. Down when the calls stop.',
   },
   {
+    value: 'alert',
+    label: 'Alert webhook',
+    group: 'Web',
+    short: 'Alerts',
+    target: '',
+    placeholder: '',
+    hint: 'Grafana, Alertmanager or Zabbix sends its alerts to a secret URL. Down while an alert fires, up when it is resolved.',
+  },
+  {
     value: 'dns',
     label: 'DNS record',
     group: 'Web',

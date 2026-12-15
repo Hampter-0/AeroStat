@@ -83,6 +83,14 @@ export function PushIcon({ kind }: { kind: string }) {
       </svg>
     )
   }
+  if (kind === 'pagerduty') {
+    return (
+      <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="2" y="2" width="20" height="20" rx="5" fill="#06AC38" />
+        <path d="M8.5 18V6h4a3.5 3.5 0 0 1 0 7h-4" stroke="#fff" strokeWidth="2.2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    )
+  }
   if (kind === 'ntfy') {
     return (
       <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true">

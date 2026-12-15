@@ -11,6 +11,24 @@ export interface PublicService {
   status: PublicServiceStatus
   slow: boolean
   last_checked: string | null
+  uptime?: PublicUptime
+}
+
+export interface PublicUptime {
+  '24h': number | null
+  '7d': number | null
+  '30d': number | null
+  '90d': number | null
+}
+
+const NO_UPTIME: PublicUptime = { '24h': null, '7d': null, '30d': null, '90d': null }
+
+async function getUptimes(): Promise<Record<string, PublicUptime>> {
+  const res = await fetch(process.env.API_URL + '/api/uptime', { cache: 'no-store' })
+  if (!res.ok) {
+    throw new Error('Could not load uptime')
+  }
+  return res.json()
 }
 
 export interface PublicIncident {
@@ -41,8 +59,12 @@ export interface PublicServiceDetail extends PublicService {
   maintenance_in_progress: PublicMaintenance[]
 }
 
-export async function getPublicStatus(): Promise<PublicStatus> {
+export async function getPublicStatus(withUptime: boolean = false): Promise<PublicStatus> {
   const services = await getStatus()
+  let uptimes: Record<string, PublicUptime> | null = null
+  if (withUptime) {
+    uptimes = await getUptimes()
+  }
   const incidents = await getIncidents()
   const maintenance = await getAllMaintenance()
 
@@ -62,14 +84,18 @@ export async function getPublicStatus(): Promise<PublicStatus> {
     if (service.checked_at && (lastChecked === null || service.checked_at > lastChecked)) {
       lastChecked = service.checked_at
     }
-    publicServices.push({
+    const entry: PublicService = {
       id: service.id,
       name: service.name,
       group: service.group_name,
       status: status,
       slow: typeof service.slow_ms === 'number',
       last_checked: service.checked_at,
-    })
+    }
+    if (uptimes) {
+      entry.uptime = uptimes[service.id] || NO_UPTIME
+    }
+    publicServices.push(entry)
   }
 
   const ongoingIncidents: PublicIncident[] = []

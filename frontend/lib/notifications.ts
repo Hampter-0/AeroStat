@@ -29,6 +29,7 @@ export const CHANNEL_OPTIONS = [
   { id: 'ntfy', label: 'ntfy' },
   { id: 'gotify', label: 'Gotify' },
   { id: 'pushover', label: 'Pushover' },
+  { id: 'pagerduty', label: 'PagerDuty' },
   { id: 'webhook', label: 'Webhook' },
 ]
 

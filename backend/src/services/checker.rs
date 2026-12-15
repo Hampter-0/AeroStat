@@ -28,7 +28,7 @@ const DETAIL_HEADERS: [&str; 6] = [
     "cf-ray",
 ];
 
-pub const CHECK_TYPES: [&str; 16] = [
+pub const CHECK_TYPES: [&str; 17] = [
     "http",
     "tcp",
     "dns",
@@ -45,6 +45,7 @@ pub const CHECK_TYPES: [&str; 16] = [
     "pop3",
     "push",
     "websocket",
+    "alert",
 ];
 pub const DNS_RECORD_TYPES: [&str; 5] = ["A", "AAAA", "CNAME", "MX", "TXT"];
 pub const HTTP_METHODS: [&str; 7] = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
@@ -126,6 +127,7 @@ pub async fn check_service(
         "dns" => check_dns(service).await,
         "http" => check_http(client, service).await,
         "websocket" => check_websocket(service).await,
+        "alert" => return None,
         "push" => match push_deadline(service) {
             Some(deadline) if deadline > Utc::now() => return None,
             _ => Err(failed(format!(

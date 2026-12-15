@@ -4,6 +4,24 @@ What changed in each release. The GitHub release for a version shows its section
 
 Add a section per release, newest first, with the version as the heading (`## 1.2.3`). Use `###` headings inside it, for example New, Fixes and Changes.
 
+## 0.41.0
+
+### New
+
+- **Private status page.** Settings → General → Private status page. Turn it on and set one password, and visitors have to enter it before they see anything. A cookie keeps them in for 30 days, and a new password logs everyone out. Signed-in panel users get in without it. While the page is private, its API, badges and share images are closed too, updates by email are off and search engines are asked to skip it. The status page stays public until you turn this on.
+- **Alert webhooks.** A new check type that Grafana, Alertmanager or Zabbix send their alerts to. The service is down while an alert fires and up again once it is resolved. Other tools can send JSON with a status like down or up and a message.
+- **PagerDuty.** A new notification channel. A service going down opens an alert, and it is resolved when the service is back. Incidents open an alert until they are resolved.
+- **View as.** Admins can view the panel as someone else, from their page under Users, to see what they see. Admins can view everyone but other admins and the owner, the owner can also view admins. A banner shows it, **Stop viewing** in the account menu goes back, and it ends after an hour. Security settings can't be changed meanwhile, and the activity log notes both the start and the stop.
+- **Update from the panel.** An optional updater container installs a new version when an admin presses Update now under System → Updates. It has full access to Docker, so it is off until you start it with `docker compose --profile updater up -d`.
+- **Uptime in the status API.** Every service in `GET /api/status`, and `GET /api/status?service=<id>`, now has `uptime` with the last 24 hours, 7, 30 and 90 days, in percent with two decimals, or `null` while a period has no checks. It is the same number as the uptime badge, which now also takes `period=90d`.
+- **How long logs are kept.** Settings → Monitoring → Logs sets the days for the activity log, the deliveries and the check details.
+- **New CLI commands.** `clear-logs` deletes the activity log, deliveries or check details, all of them or only older entries, after you type the name to confirm. `clear-cache` rebuilds the cached uptime and response times. `logout-all` signs everyone out. `unblock` now also takes `all` to lift every sign-in block.
+
+### Fixed
+
+- **Safe mode behind a proxy.** Turning safe mode on or off no longer sends you to the internal address of the container.
+- **Uptime badges** are now rounded to two decimals instead of cut off, so they match the status API.
+
 ## 0.40.0
 
 ### New

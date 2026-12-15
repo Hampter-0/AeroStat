@@ -1,4 +1,5 @@
-//! Telegram, Microsoft Teams, ntfy, Gotify, Pushover, Matrix and Signal.
+//! Telegram, Microsoft Teams, ntfy, Gotify, Pushover, Matrix, Signal and
+//! PagerDuty.
 //! Each kind has a few fields. The plain ones are saved as JSON, the tokens
 //! sealed together in one encrypted text, and the panel never gets them back.
 
@@ -9,8 +10,15 @@ use serde_json::Map;
 
 use super::*;
 
-pub const PUSH_KINDS: [&str; 7] = [
-    "telegram", "teams", "ntfy", "gotify", "pushover", "matrix", "signal",
+pub const PUSH_KINDS: [&str; 8] = [
+    "telegram",
+    "teams",
+    "ntfy",
+    "gotify",
+    "pushover",
+    "matrix",
+    "signal",
+    "pagerduty",
 ];
 
 #[derive(Clone, Copy, PartialEq)]
@@ -83,6 +91,13 @@ const SIGNAL: [FieldSpec; 3] = [
     field_spec("number", "Sender number", false, true, Check::Text),
     field_spec("recipients", "Recipients", false, true, Check::Text),
 ];
+const PAGERDUTY: [FieldSpec; 1] = [field_spec(
+    "routing_key",
+    "Integration key",
+    true,
+    true,
+    Check::Text,
+)];
 
 pub fn fields(kind: &str) -> &'static [FieldSpec] {
     match kind {
@@ -93,6 +108,7 @@ pub fn fields(kind: &str) -> &'static [FieldSpec] {
         "pushover" => &PUSHOVER,
         "matrix" => &MATRIX,
         "signal" => &SIGNAL,
+        "pagerduty" => &PAGERDUTY,
         _ => &[],
     }
 }
@@ -107,6 +123,7 @@ pub fn kind_name(kind: &str) -> &'static str {
         "pushover" => "Pushover",
         "matrix" => "Matrix",
         "signal" => "Signal",
+        "pagerduty" => "PagerDuty",
         _ => "this channel",
     }
 }
@@ -219,6 +236,32 @@ pub struct PushMessage {
     /// Down and critical messages ask the app for a louder alert.
     pub urgent: bool,
     pub site: String,
+    /// What PagerDuty does with it: open or close the alert with this key.
+    /// Messages without one don't go to PagerDuty.
+    #[serde(default)]
+    pub alert: Option<Alert>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct Alert {
+    pub key: String,
+    pub resolve: bool,
+}
+
+/// Down and up open and close one alert per service or group, an incident
+/// opens one until it is resolved.
+pub(super) fn alert_for(event: &Event) -> Option<Alert> {
+    let alert = |key: String, resolve: bool| Some(Alert { key, resolve });
+    match event {
+        Event::ServiceDown { service_id, .. } => alert(format!("service-{service_id}"), false),
+        Event::ServiceUp { service_id, .. } => alert(format!("service-{service_id}"), true),
+        Event::GroupDown { group, .. } => alert(format!("group-{group}"), false),
+        Event::GroupUp { group, .. } => alert(format!("group-{group}"), true),
+        Event::IncidentCreated { id, status, .. } | Event::IncidentUpdated { id, status, .. } => {
+            alert(format!("incident-{id}"), status == "resolved")
+        }
+        _ => None,
+    }
 }
 
 impl PushMessage {
@@ -236,6 +279,7 @@ impl PushMessage {
             url: content.url.clone(),
             urgent,
             site: site.to_string(),
+            alert: None,
         }
     }
 
@@ -325,6 +369,9 @@ pub async fn send_push(channel: &PushChannel, message: &PushMessage) -> anyhow::
     let client = client()?;
     let value = |id: &str| channel.get(id).unwrap_or_default().to_string();
     let who = kind_name(channel.kind);
+    if channel.kind == "pagerduty" {
+        return send_pagerduty(&client, &value("routing_key"), message).await;
+    }
     let request = match channel.kind {
         "telegram" => {
             let mut body = json!({
@@ -448,6 +495,58 @@ pub async fn send_push(channel: &PushChannel, message: &PushMessage) -> anyhow::
         _ => anyhow::bail!("Unknown channel"),
     };
     finish(request, who).await
+}
+
+fn pagerduty_event(
+    routing_key: &str,
+    message: &PushMessage,
+    alert: &Alert,
+    severity: &str,
+) -> Value {
+    let action = if alert.resolve { "resolve" } else { "trigger" };
+    let mut body = json!({
+        "routing_key": routing_key,
+        "event_action": action,
+        "dedup_key": format!("aerostat-{}", alert.key),
+        "payload": {
+            "summary": cut(&message.title, 1024),
+            "source": message.site,
+            "severity": severity,
+            "custom_details": { "message": message.text },
+        },
+    });
+    if let Some(url) = &message.url {
+        body["links"] = json!([{ "href": url, "text": "Open the status page" }]);
+    }
+    body
+}
+
+/// Opens or closes an alert through the Events API. A message without an
+/// alert is a test: it opens one and closes it right away.
+async fn send_pagerduty(
+    client: &reqwest::Client,
+    routing_key: &str,
+    message: &PushMessage,
+) -> anyhow::Result<()> {
+    const ENQUEUE: &str = "https://events.pagerduty.com/v2/enqueue";
+    let severity = if message.urgent {
+        "critical"
+    } else {
+        "warning"
+    };
+    let Some(alert) = &message.alert else {
+        let mut test = Alert {
+            key: "test".into(),
+            resolve: false,
+        };
+        let open = pagerduty_event(routing_key, message, &test, "info");
+        finish(client.post(ENQUEUE).json(&open), "PagerDuty").await?;
+        test.resolve = true;
+        let close = pagerduty_event(routing_key, message, &test, "info");
+        return finish(client.post(ENQUEUE).json(&close), "PagerDuty").await;
+    };
+    let body = pagerduty_event(routing_key, message, alert, severity);
+    finish(client.post(ENQUEUE).json(&body), "PagerDuty").await
 }
 
 /// An Adaptive Card, which the Workflows app in Teams posts in a channel.
@@ -578,8 +677,12 @@ pub(super) async fn deliver_push(
     let site = site_name(db).await;
     let times = Times::Email(site_settings::timezone(db).await);
     let content = content(db, settings, event, &times, image).await;
-    let message = PushMessage::from_content(&site, &content, is_urgent(event));
+    let mut message = PushMessage::from_content(&site, &content, is_urgent(event));
+    message.alert = alert_for(event);
     for channel in &settings.push {
+        if channel.kind == "pagerduty" && message.alert.is_none() {
+            continue;
+        }
         let result = send_push(channel, &message).await;
         if let Err(e) = &result {
             tracing::warn!("Could not send to {}: {e:#}", kind_name(channel.kind));
@@ -656,6 +759,26 @@ mod tests {
     }
 
     #[test]
+    fn alerts_open_and_close_per_service() {
+        let down = Event::ServiceDown {
+            service_id: "api".into(),
+            status_code: None,
+            error: None,
+            since: Utc::now(),
+            repeat: false,
+        };
+        let up = Event::ServiceUp {
+            service_id: "api".into(),
+            down_since: Utc::now(),
+        };
+        let open = alert_for(&down).unwrap();
+        let close = alert_for(&up).unwrap();
+        assert_eq!(open.key, close.key);
+        assert!(!open.resolve && close.resolve);
+        assert!(alert_for(&Event::ResponseNormal { services: vec![] }).is_none());
+    }
+
+    #[test]
     fn messages_are_escaped_and_cut() {
         let message = PushMessage {
             title: "A <b> & co".into(),
@@ -663,6 +786,7 @@ mod tests {
             url: Some("https://status.example.com/?a=1&b=2".into()),
             urgent: true,
             site: "Status".into(),
+            alert: None,
         };
         let html = message.html();
         assert!(html.starts_with("<b>A &lt;b&gt; &amp; co</b>"));

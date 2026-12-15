@@ -131,6 +131,11 @@
     display: grid;
 }
 
+.account-dropdown .account-stop,
+.account-dropdown .account-stop:hover {
+    color: var(--danger-text);
+}
+
 .manage-sidebar {
     position: sticky;
     top: var(--topbar-height);

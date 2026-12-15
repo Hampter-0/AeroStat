@@ -29,6 +29,7 @@ export interface SiteConfig {
   panelFooter: string | null
   panelJs: string | null
   subscribeEmail: boolean
+  privatePage: boolean
   analytics: AnalyticsConfig | null
   replaceHeader: boolean
 }
@@ -43,6 +44,7 @@ interface PublicSettings {
   timezone: string
   hidden_notices?: string[]
   hide_powered_by?: boolean
+  private_page?: boolean
   theme?: string
   theme_colors?: unknown
   custom_css?: string | null
@@ -102,6 +104,7 @@ export function envDefaults(): SiteConfig {
     panelFooter: null,
     panelJs: null,
     subscribeEmail: false,
+    privatePage: false,
     analytics: null,
     replaceHeader: false,
   }
@@ -184,6 +187,9 @@ export const getSiteConfig = cache(async function (): Promise<SiteConfig> {
   }
   if (settings.subscribe_email) {
     config.subscribeEmail = true
+  }
+  if (settings.private_page) {
+    config.privatePage = true
   }
   if (settings.analytics) {
     config.analytics = settings.analytics

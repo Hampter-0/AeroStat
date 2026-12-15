@@ -17,6 +17,7 @@ export interface ActivityResponse {
   total: number
   page: number
   per_page: number
+  keep_days: number
 }
 
 export const ACTIVITY_CATEGORIES: { value: string; label: string; anyOf: string[] }[] = [

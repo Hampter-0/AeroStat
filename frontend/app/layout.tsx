@@ -42,6 +42,9 @@ export async function generateMetadata(): Promise<Metadata> {
     favicon = config.faviconUrl
   }
   metadata.icons = { icon: favicon }
+  if (config.privatePage) {
+    metadata.robots = { index: false, follow: false }
+  }
   return metadata
 }
 

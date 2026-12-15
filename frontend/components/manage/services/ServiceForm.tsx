@@ -224,7 +224,8 @@ export default function ServiceForm({
   if (checkType === 'http') {
     targetType = 'url'
   }
-  const isPush = checkType === 'push'
+  const isAlert = checkType === 'alert'
+  const isPush = checkType === 'push' || isAlert
   const sendsRequest = checkType === 'http' || checkType === 'websocket'
   let intervalLabel = 'Check every'
   let intervalHint = 'Between 30 seconds and 24 hours.'
@@ -328,7 +329,9 @@ export default function ServiceForm({
             </select>
           </label>
         )}
-        {checkType !== 'dns' && intervalField}
+        {checkType !== 'dns' && !isAlert && intervalField}
+        {isAlert && <input type="hidden" name="interval_amount" value="1" />}
+        {isAlert && <input type="hidden" name="interval_unit" value="hours" />}
       </div>
       {checkType === 'docker' && (
         <DockerTarget
@@ -340,7 +343,7 @@ export default function ServiceForm({
       )}
       {isPush && (
         <p className="field-hint">
-          {typeInfo.hint} The push URL shows on this service&apos;s page after you save it.
+          {typeInfo.hint} The URL shows on this service&apos;s page after you save it.
         </p>
       )}
       {checkType !== 'docker' && !isPush && (
@@ -539,51 +542,54 @@ export default function ServiceForm({
           </div>
         </details>
       )}
-      <details className="form-more" open={downOpen}>
-        <summary>When it counts as down</summary>
-        <div className="form-more-body">
-          {isPush && <input type="hidden" name="timeout_seconds" value={timeout} />}
-          <div className="form-row">
+      {isAlert && <input type="hidden" name="timeout_seconds" value={timeout} />}
+      {!isAlert && (
+        <details className="form-more" open={downOpen}>
+          <summary>When it counts as down</summary>
+          <div className="form-more-body">
+            {isPush && <input type="hidden" name="timeout_seconds" value={timeout} />}
+            <div className="form-row">
+              {!isPush && (
+                <label>
+                  <span>Timeout</span>
+                  <div className="interval-field">
+                    <input name="timeout_seconds" type="number" min={1} max={60} step={1} defaultValue={timeout} required aria-label="Timeout in seconds" />
+                    <span className="interval-suffix">seconds</span>
+                  </div>
+                  <small className="field-hint">A check that takes longer fails. Between 1 and 60.</small>
+                </label>
+              )}
+              <label>
+                <span>Down after</span>
+                <div className="interval-field">
+                  <input name="down_after_checks" type="number" min={1} max={10} step={1} defaultValue={downAfter} placeholder="Default" aria-label="Failed checks in a row" />
+                  <span className="interval-suffix">failed checks</span>
+                </div>
+                <small className="field-hint">In a row. Empty uses Settings → Monitoring.</small>
+              </label>
+            </div>
             {!isPush && (
               <label>
-                <span>Timeout</span>
+                <span>Retry every</span>
                 <div className="interval-field">
-                  <input name="timeout_seconds" type="number" min={1} max={60} step={1} defaultValue={timeout} required aria-label="Timeout in seconds" />
+                  <input name="retry_interval_seconds" type="number" min={20} max={86400} step={1} defaultValue={retryInterval} placeholder="Same as Check every" aria-label="Retry interval in seconds" />
                   <span className="interval-suffix">seconds</span>
                 </div>
-                <small className="field-hint">A check that takes longer fails. Between 1 and 60.</small>
+                <small className="field-hint">After a failed check, check again this soon until it counts as down. So you hear sooner, without checking often all the time.</small>
               </label>
             )}
-            <label>
-              <span>Down after</span>
-              <div className="interval-field">
-                <input name="down_after_checks" type="number" min={1} max={10} step={1} defaultValue={downAfter} placeholder="Default" aria-label="Failed checks in a row" />
-                <span className="interval-suffix">failed checks</span>
-              </div>
-              <small className="field-hint">In a row. Empty uses Settings → Monitoring.</small>
-            </label>
+            {!isPush && (
+              <label className="check-row hint-row">
+                <input type="checkbox" name="upside_down" defaultChecked={upsideDown} />
+                <span>
+                  <strong>Upside down</strong>
+                  <small>Down when it answers, up when it doesn&apos;t. For a port or page that must stay closed.</small>
+                </span>
+              </label>
+            )}
           </div>
-          {!isPush && (
-            <label>
-              <span>Retry every</span>
-              <div className="interval-field">
-                <input name="retry_interval_seconds" type="number" min={20} max={86400} step={1} defaultValue={retryInterval} placeholder="Same as Check every" aria-label="Retry interval in seconds" />
-                <span className="interval-suffix">seconds</span>
-              </div>
-              <small className="field-hint">After a failed check, check again this soon until it counts as down. So you hear sooner, without checking often all the time.</small>
-            </label>
-          )}
-          {!isPush && (
-            <label className="check-row hint-row">
-              <input type="checkbox" name="upside_down" defaultChecked={upsideDown} />
-              <span>
-                <strong>Upside down</strong>
-                <small>Down when it answers, up when it doesn&apos;t. For a port or page that must stay closed.</small>
-              </span>
-            </label>
-          )}
-        </div>
-      </details>
+        </details>
+      )}
       <label>
         <span>Slow above (ms)</span>
         <input name="slow_above_ms" type="number" min={10} max={60000} step={1} defaultValue={slowAbove} placeholder="Off" />

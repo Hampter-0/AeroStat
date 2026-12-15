@@ -6,6 +6,7 @@ import ConfirmProvider from '@/components/manage/confirm/Confirm'
 import UnsavedFormsGuard from '@/components/manage/UnsavedFormsGuard'
 import ToastProvider from '@/components/manage/toast/Toasts'
 import { getSiteConfig } from '@/lib/branding'
+import { User } from '@/components/icons'
 import { requireUser } from '@/lib/manage'
 import { getVersionInfo } from '@/lib/version'
 
@@ -33,6 +34,16 @@ export default async function PanelLayout({ children }: { children: ReactNode })
         <div className="manage-shell">
           <ManageSidebar siteName={config.siteName} user={user} version={version} />
           <div className="manage-content">
+            {user.impersonated_by && (
+              <div className="safe-mode-banner view-as-banner" role="status">
+                <User />
+                <span>
+                  You are viewing the panel as <strong>{user.username}</strong>, signed in as {user.impersonated_by.username}. What you change here
+                  changes their account, and the activity log notes that it was you. Security settings can&apos;t be changed meanwhile. To go back,
+                  open the account menu at the top right and choose <strong>Stop viewing</strong>.
+                </span>
+              </div>
+            )}
             {safe && (
               <form className="safe-mode-banner" action="/manage/safe" method="get">
                 <span>Safe mode: code themes are off in the panel for this browser.</span>

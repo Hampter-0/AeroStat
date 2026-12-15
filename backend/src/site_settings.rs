@@ -13,6 +13,14 @@ pub const COMPANY_URL: &str = "company_url";
 pub const PRIMARY_COLOR: &str = "primary_color";
 pub const TIMEZONE: &str = "timezone";
 pub const METRICS_RETENTION_DAYS: &str = "metrics_retention_days";
+/// Days to keep the activity log, the notification deliveries and the details
+/// of single checks (status code, error, headers).
+pub const ACTIVITY_RETENTION_DAYS: &str = "activity_retention_days";
+pub const DELIVERY_RETENTION_DAYS: &str = "delivery_retention_days";
+pub const DETAILS_RETENTION_DAYS: &str = "details_retention_days";
+pub const DEFAULT_ACTIVITY_DAYS: i32 = 365;
+pub const DEFAULT_DELIVERY_DAYS: i32 = 30;
+pub const DEFAULT_DETAILS_DAYS: i32 = 7;
 /// The address visitors use, for links in notifications and for passkeys.
 pub const PUBLIC_URL: &str = "public_url";
 /// The secret part of the maintenance calendar address. Not in `KEYS`, so
@@ -115,7 +123,7 @@ pub const NOTICE_KINDS: [&str; 6] = [
     "maintenance_planned",
 ];
 
-pub const KEYS: [&str; 25] = [
+pub const KEYS: [&str; 28] = [
     SITE_NAME,
     SITE_DESCRIPTION,
     CONTACT_URL,
@@ -125,6 +133,9 @@ pub const KEYS: [&str; 25] = [
     PRIMARY_COLOR,
     TIMEZONE,
     METRICS_RETENTION_DAYS,
+    ACTIVITY_RETENTION_DAYS,
+    DELIVERY_RETENTION_DAYS,
+    DETAILS_RETENTION_DAYS,
     DOWN_AFTER_CHECKS,
     SLOW_CHECKS,
     SLOW_WINDOW,
@@ -150,6 +161,9 @@ pub fn permission_for(key: &str) -> &'static str {
         | REPLACE_HEADER => "settings.appearance",
         TIMEZONE => "settings.time",
         METRICS_RETENTION_DAYS
+        | ACTIVITY_RETENTION_DAYS
+        | DELIVERY_RETENTION_DAYS
+        | DETAILS_RETENTION_DAYS
         | DOWN_AFTER_CHECKS
         | BLOCK_PRIVATE_CHECKS
         | SLOW_CHECKS
@@ -263,6 +277,25 @@ pub async fn retention_days(db: &PgPool, fallback: i32) -> i32 {
         Ok(Some(value)) => value.parse().unwrap_or(fallback),
         _ => fallback,
     }
+}
+
+async fn days(db: &PgPool, key: &str, fallback: i32) -> i32 {
+    match get(db, key).await {
+        Ok(Some(value)) => value.parse().unwrap_or(fallback),
+        _ => fallback,
+    }
+}
+
+pub async fn activity_days(db: &PgPool) -> i32 {
+    days(db, ACTIVITY_RETENTION_DAYS, DEFAULT_ACTIVITY_DAYS).await
+}
+
+pub async fn delivery_days(db: &PgPool) -> i32 {
+    days(db, DELIVERY_RETENTION_DAYS, DEFAULT_DELIVERY_DAYS).await
+}
+
+pub async fn details_days(db: &PgPool) -> i32 {
+    days(db, DETAILS_RETENTION_DAYS, DEFAULT_DETAILS_DAYS).await
 }
 
 pub async fn down_after_checks(db: &PgPool) -> i64 {

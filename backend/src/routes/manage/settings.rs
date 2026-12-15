@@ -33,6 +33,9 @@ const ALLOWED_TYPES: [&str; 6] = [
 pub struct Defaults {
     timezone: &'static str,
     metrics_retention_days: i32,
+    activity_retention_days: i32,
+    delivery_retention_days: i32,
+    details_retention_days: i32,
     down_after_checks: i64,
     slow_checks: i64,
     slow_window: i64,
@@ -77,6 +80,18 @@ fn clean_theme_colors(
         }
     }
     Ok(cleaned)
+}
+
+fn days_between(value: &str, min: i32, max: i32, what: &str) -> Result<(), ApiError> {
+    let days: i32 = value
+        .parse()
+        .map_err(|_| ApiError::BadRequest(format!("{what} must be kept a whole number of days")))?;
+    if !(min..=max).contains(&days) {
+        return Err(ApiError::BadRequest(format!(
+            "{what} must be kept between {min} and {max} days"
+        )));
+    }
+    Ok(())
 }
 
 fn validate(key: &str, value: &str) -> Result<String, ApiError> {
@@ -214,6 +229,9 @@ fn validate(key: &str, value: &str) -> Result<String, ApiError> {
                 ));
             }
         }
+        site_settings::ACTIVITY_RETENTION_DAYS => days_between(value, 7, 3650, "The activity log")?,
+        site_settings::DELIVERY_RETENTION_DAYS => days_between(value, 1, 365, "Deliveries")?,
+        site_settings::DETAILS_RETENTION_DAYS => days_between(value, 1, 90, "Check details")?,
         DOWN_AFTER_CHECKS => {
             let checks: i64 = value
                 .parse()
@@ -360,6 +378,9 @@ pub async fn get(
         defaults: Defaults {
             timezone: "UTC",
             metrics_retention_days: state.default_retention_days,
+            activity_retention_days: site_settings::DEFAULT_ACTIVITY_DAYS,
+            delivery_retention_days: site_settings::DEFAULT_DELIVERY_DAYS,
+            details_retention_days: site_settings::DEFAULT_DETAILS_DAYS,
             down_after_checks: site_settings::DEFAULT_DOWN_AFTER_CHECKS,
             slow_checks: site_settings::DEFAULT_SLOW_CHECKS,
             slow_window: site_settings::DEFAULT_SLOW_WINDOW,

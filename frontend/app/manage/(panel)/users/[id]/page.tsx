@@ -2,6 +2,7 @@ import { notFound, redirect } from 'next/navigation'
 import Avatar from '@/components/manage/Avatar'
 import DeleteForm from '@/components/manage/DeleteForm'
 import UserForm from '@/components/manage/users/UserForm'
+import ViewAsForm from '@/components/manage/users/ViewAsForm'
 import { getSiteConfig } from '@/lib/branding'
 import { can, manageFetch, requireUser } from '@/lib/manage'
 import { formatDateTimeShort } from '@/lib/time'
@@ -36,6 +37,7 @@ export default async function EditUserPage({ params }: { params: Promise<{ id: s
   const isSelf = user.id === currentUser.id
 
   let lockReason = ''
+  const canViewAs = !isSelf && currentUser.is_admin && !currentUser.impersonated_by && !user.owner && !user.suspended && (!user.is_admin || currentUser.owner)
   if (!isSelf && user.owner) {
     lockReason = 'This is the owner’s account. Only the owner can change it, on their own profile.'
   } else if (!isSelf && user.is_admin && !currentUser.owner) {
@@ -114,6 +116,13 @@ export default async function EditUserPage({ params }: { params: Promise<{ id: s
               <dd>{extraLabels.join(', ') || 'None'}</dd>
             </div>
           </dl>
+        </section>
+      )}
+
+      {canViewAs && (
+        <section className="manage-panel">
+          <h2>View as this user</h2>
+          <ViewAsForm id={user.id} username={user.username} />
         </section>
       )}
 

@@ -508,6 +508,10 @@ fn clean_service(body: ServiceBody) -> Result<CleanService, ApiError> {
     if check_type == "push" {
         clean.url = String::new();
         clean.upside_down = false;
+    } else if check_type == "alert" {
+        clean.url = String::new();
+        clean.upside_down = false;
+        clean.down_after_checks = Some(1);
     } else if check_type == "websocket" {
         clean.url = clean_websocket_url(&body.url)?;
         clean.expected_status = vec![101];
@@ -887,7 +891,7 @@ pub async fn create(
             push_token, push_started_at, sort_order)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19,
             $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $33, $34, $35, $36, $37,
-            CASE WHEN $3 = 'push' THEN $32 END, CASE WHEN $3 = 'push' THEN now() END,
+            CASE WHEN $3 IN ('push', 'alert') THEN $32 END, CASE WHEN $3 = 'push' THEN now() END,
             (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM services WHERE group_id IS NOT DISTINCT FROM $5))
         "#,
     )
@@ -977,7 +981,7 @@ pub async fn update(
             down_after_checks = $25, retry_interval_seconds = $26,
             json_path = $27, json_expected = $28, http_proxy = $29, client_cert = $30,
             client_key = CASE WHEN $30 IS NULL THEN NULL ELSE COALESCE($31, client_key) END,
-            push_token = CASE WHEN $2 = 'push' THEN COALESCE(push_token, $32) ELSE push_token END,
+            push_token = CASE WHEN $2 IN ('push', 'alert') THEN COALESCE(push_token, $32) ELSE push_token END,
             notify_channels = $33, resend_minutes = $34,
             description = $35, public_link = $36, show_on_page = $37,
             push_started_at = CASE WHEN $2 <> 'push' THEN NULL
@@ -1208,6 +1212,11 @@ pub async fn test_now(
     if service.check_type == "push" {
         return Err(ApiError::BadRequest(
             "A heartbeat check waits for your service to call its push URL, so there is nothing to test from here.".into(),
+        ));
+    }
+    if service.check_type == "alert" {
+        return Err(ApiError::BadRequest(
+            "An alert webhook waits for alerts sent to its URL, so there is nothing to test from here.".into(),
         ));
     }
     if let Some(wait) =

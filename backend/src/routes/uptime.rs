@@ -3,6 +3,7 @@ use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
 use chrono_tz::Tz;
 use serde::Deserialize;
 use serde::Serialize;
+use std::collections::HashMap;
 
 use crate::db::{day_status, get_daily_statuses, HISTORY_DAYS};
 use crate::site_settings;
@@ -435,40 +436,199 @@ fn covers_day(event: &EventRow, date: NaiveDate, tz: Tz) -> bool {
         && event.ends_at.with_timezone(&tz).date_naive() >= date
 }
 
+/// Uptime over the last 24 hours, 7, 30 and 90 days: the share of checks
+/// that were up, in percent with two decimals. None while a period has no
+/// checks. The badges and the status API both read it from `uptimes`, so they
+/// always show the same number.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+pub struct Uptime {
+    #[serde(rename = "24h")]
+    pub day: Option<f64>,
+    #[serde(rename = "7d")]
+    pub week: Option<f64>,
+    #[serde(rename = "30d")]
+    pub month: Option<f64>,
+    #[serde(rename = "90d")]
+    pub quarter: Option<f64>,
+}
+
+fn percent(up: i64, total: i64) -> Option<f64> {
+    if total <= 0 {
+        return None;
+    }
+    Some((up as f64 * 100.0 / total as f64 * 100.0).round() / 100.0)
+}
+
+/// Up and total checks per period, in the order of the fields of `Uptime`.
+type Counts = [(i64, i64); 4];
+
+impl Uptime {
+    fn from_counts(counts: Counts) -> Uptime {
+        Uptime {
+            day: percent(counts[0].0, counts[0].1),
+            week: percent(counts[1].0, counts[1].1),
+            month: percent(counts[2].0, counts[2].1),
+            quarter: percent(counts[3].0, counts[3].1),
+        }
+    }
+}
+
+const PERIOD_DAYS: [i32; 4] = [1, 7, 30, 90];
+
+type CountRow = (String, i64, i64, i64, i64, i64, i64, i64, i64);
+
+/// Uptime of the services on the status page, all of them or one, in one
+/// grouped query. Services without checks in the last 90 days are left out.
+pub async fn uptimes(
+    db: &sqlx::PgPool,
+    service: Option<&str>,
+) -> sqlx::Result<HashMap<String, Uptime>> {
+    let mut columns = String::new();
+    for days in PERIOD_DAYS {
+        let since = format!("m.checked_at > now() - interval '{days} days'");
+        columns.push_str(&format!(
+            ", COUNT(*) FILTER (WHERE {since} AND m.status = 'online'), COUNT(*) FILTER (WHERE {since})"
+        ));
+    }
+    let query = format!(
+        r#"
+        SELECT m.service_id{columns}
+        FROM metrics m
+        JOIN services s ON s.id = m.service_id
+        WHERE m.checked_at > now() - interval '90 days'
+            AND ($1::text IS NULL OR m.service_id = $1)
+            AND {}
+        GROUP BY m.service_id
+        "#,
+        crate::subscribers::ON_PAGE
+    );
+    let rows: Vec<CountRow> = sqlx::query_as(sqlx::AssertSqlSafe(query))
+        .bind(service)
+        .fetch_all(db)
+        .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, d_up, d, w_up, w, m_up, m, q_up, q)| {
+            let uptime = Uptime::from_counts([(d_up, d), (w_up, w), (m_up, m), (q_up, q)]);
+            (id, uptime)
+        })
+        .collect())
+}
+
+const SUMMARY_KEY: &str = "uptime-summary";
+const SUMMARY_SECONDS: u64 = 60;
+
+/// Uptime of every service on the status page, kept in Redis for a minute.
+pub async fn summary(
+    State(state): State<AppState>,
+) -> Result<Json<HashMap<String, Uptime>>, crate::error::ApiError> {
+    use deadpool_redis::redis::AsyncCommands;
+    let mut conn = state.redis.get().await.ok();
+    if let Some(conn) = conn.as_mut() {
+        let cached: Option<String> = conn.get(SUMMARY_KEY).await.unwrap_or(None);
+        if let Some(map) = cached.and_then(|text| serde_json::from_str(&text).ok()) {
+            return Ok(Json(map));
+        }
+    }
+    let map = uptimes(&state.db, None).await?;
+    if let (Some(conn), Ok(text)) = (conn.as_mut(), serde_json::to_string(&map)) {
+        let _: Result<(), _> = conn.set_ex(SUMMARY_KEY, text, SUMMARY_SECONDS).await;
+    }
+    Ok(Json(map))
+}
+
 /// Numbers for the badges of one service on the status page.
-#[derive(Serialize, sqlx::FromRow)]
+#[derive(Serialize)]
 pub struct BadgeData {
     uptime_1d: Option<f64>,
     uptime_7d: Option<f64>,
     uptime_30d: Option<f64>,
+    uptime_90d: Option<f64>,
     /// Average response time of working checks over the last day.
     response_ms: Option<f64>,
     cert_expires_at: Option<DateTime<Utc>>,
+}
+
+impl BadgeData {
+    fn new(
+        uptime: Uptime,
+        response_ms: Option<f64>,
+        cert_expires_at: Option<DateTime<Utc>>,
+    ) -> BadgeData {
+        BadgeData {
+            uptime_1d: uptime.day,
+            uptime_7d: uptime.week,
+            uptime_30d: uptime.month,
+            uptime_90d: uptime.quarter,
+            response_ms,
+            cert_expires_at,
+        }
+    }
 }
 
 pub async fn badge_data(
     State(state): State<AppState>,
     Path(service_id): Path<String>,
 ) -> Result<Json<BadgeData>, crate::error::ApiError> {
-    let data: Option<BadgeData> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        r#"
+    let row: Option<(Option<f64>, Option<DateTime<Utc>>)> =
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            r#"
         SELECT
-            (SELECT AVG((status = 'online')::int)::float8 * 100 FROM metrics
-                WHERE service_id = s.id AND checked_at > now() - interval '1 day') AS uptime_1d,
-            (SELECT AVG((status = 'online')::int)::float8 * 100 FROM metrics
-                WHERE service_id = s.id AND checked_at > now() - interval '7 days') AS uptime_7d,
-            (SELECT AVG((status = 'online')::int)::float8 * 100 FROM metrics
-                WHERE service_id = s.id AND checked_at > now() - interval '30 days') AS uptime_30d,
             (SELECT AVG(response_time)::float8 FROM metrics
-                WHERE service_id = s.id AND status = 'online' AND checked_at > now() - interval '1 day') AS response_ms,
+                WHERE service_id = s.id AND status = 'online' AND checked_at > now() - interval '1 day'),
             s.cert_expires_at
         FROM services s
         WHERE s.id = $1 AND {}
         "#,
-        crate::subscribers::ON_PAGE
-    )))
-    .bind(&service_id)
-    .fetch_optional(&state.db)
-    .await?;
-    data.map(Json).ok_or(crate::error::ApiError::NotFound)
+            crate::subscribers::ON_PAGE
+        )))
+        .bind(&service_id)
+        .fetch_optional(&state.db)
+        .await?;
+    let Some((response_ms, cert_expires_at)) = row else {
+        return Err(crate::error::ApiError::NotFound);
+    };
+    let uptime = uptimes(&state.db, Some(&service_id))
+        .await?
+        .remove(&service_id)
+        .unwrap_or_default();
+    Ok(Json(BadgeData::new(uptime, response_ms, cert_expires_at)))
+}
+
+#[cfg(test)]
+mod uptime_tests {
+    use super::*;
+
+    #[test]
+    fn periods_are_rounded_percentages() {
+        let uptime = Uptime::from_counts([(1440, 1440), (10079, 10080), (2, 3), (0, 5)]);
+        assert_eq!(uptime.day, Some(100.0));
+        assert_eq!(uptime.week, Some(99.99));
+        assert_eq!(uptime.month, Some(66.67));
+        assert_eq!(uptime.quarter, Some(0.0));
+    }
+
+    #[test]
+    fn no_checks_is_null_not_zero() {
+        let uptime = Uptime::from_counts([(0, 0), (0, 0), (3, 4), (3, 4)]);
+        assert_eq!(uptime.day, None);
+        assert_eq!(uptime.week, None);
+        assert_eq!(uptime.month, Some(75.0));
+        let json = serde_json::to_value(Uptime::default()).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({ "24h": null, "7d": null, "30d": null, "90d": null })
+        );
+    }
+
+    #[test]
+    fn badges_show_the_api_numbers() {
+        let uptime = Uptime::from_counts([(99, 100), (995, 1000), (9999, 10000), (1, 2)]);
+        let badge = serde_json::to_value(BadgeData::new(uptime.clone(), None, None)).unwrap();
+        let api = serde_json::to_value(&uptime).unwrap();
+        assert_eq!(badge["uptime_1d"], api["24h"]);
+        assert_eq!(badge["uptime_7d"], api["7d"]);
+        assert_eq!(badge["uptime_30d"], api["30d"]);
+        assert_eq!(badge["uptime_90d"], api["90d"]);
+    }
 }

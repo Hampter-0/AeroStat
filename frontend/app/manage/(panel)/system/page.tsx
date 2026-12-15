@@ -7,7 +7,7 @@ import BackupsPanel from '@/components/manage/system/BackupsPanel'
 import ApiKeysPanel from '@/components/manage/system/ApiKeysPanel'
 import CheckLogPanel from '@/components/manage/system/CheckLogPanel'
 import DeliveriesPanel from '@/components/manage/system/DeliveriesPanel'
-import UpdateCheck from '@/components/manage/system/UpdateCheck'
+import UpdateCheck, { type UpdaterState } from '@/components/manage/system/UpdateCheck'
 import type { ApiKey } from '@/lib/api-keys'
 import type { BackupsView } from '@/lib/backups'
 import { checkLogApiPath, readCheckLogQuery, type CheckLog } from '@/lib/checks'
@@ -145,6 +145,14 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
   }
   const system = await manageFetch<SystemInfo>('/system')
   const version = await getVersionInfo()
+  let updater: UpdaterState | null = null
+  if (activeTab === 'updates') {
+    try {
+      updater = await manageFetch<UpdaterState>('/system/update')
+    } catch {
+      updater = null
+    }
+  }
   const now = currentTimeMs()
   const overview = system.overview
 
@@ -310,7 +318,7 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
           {version && (
             <section className="manage-panel">
               <h2>Version</h2>
-              <UpdateCheck version={version} checkedText={versionCheckedText} checkedAt={versionCheckedAt} />
+              <UpdateCheck version={version} checkedText={versionCheckedText} checkedAt={versionCheckedAt} updater={updater} isAdmin={user.is_admin} />
             </section>
           )}
 

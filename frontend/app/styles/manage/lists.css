@@ -297,6 +297,28 @@ a.button-secondary {
 .meeting-form input {
     flex: 1 1 260px;
     min-width: 0;
+    height: 42px;
+    padding: 0 14px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    background: var(--field);
+    font: inherit;
+    font-size: 14px;
+}
+
+.meeting-form input::placeholder {
+    color: var(--muted);
+}
+
+.meeting-form input:focus {
+    border-color: var(--link);
+    outline: 2px solid var(--accent-bg);
+}
+
+.meeting-form button {
+    height: 42px;
+    white-space: nowrap;
 }
 
 @media (max-width: 640px) {

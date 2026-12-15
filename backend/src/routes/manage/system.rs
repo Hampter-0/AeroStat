@@ -223,3 +223,33 @@ pub async fn get(
         history,
     }))
 }
+
+pub async fn update_state(
+    user: CurrentUser,
+) -> Result<Json<crate::updater::UpdaterState>, ApiError> {
+    user.require("system.view")?;
+    Ok(Json(crate::updater::state()))
+}
+
+/// Starts an update through the updater container. Admins only, since it
+/// restarts everything.
+pub async fn start_update(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<axum::http::StatusCode, ApiError> {
+    if !user.is_admin {
+        return Err(ApiError::Forbidden);
+    }
+    crate::updater::request().map_err(|e| ApiError::BadRequest(e.to_string()))?;
+    crate::activity::record(
+        &state.db,
+        &user,
+        "system",
+        "started an update",
+        None,
+        "",
+        None,
+    )
+    .await;
+    Ok(axum::http::StatusCode::ACCEPTED)
+}

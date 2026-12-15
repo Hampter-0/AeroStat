@@ -274,6 +274,16 @@ pub struct CurrentUser {
     #[sqlx(skip)]
     #[serde(skip)]
     pub ip: Option<String>,
+    /// The admin viewing the panel as this user, when that is what this
+    /// session is for.
+    #[sqlx(skip)]
+    pub impersonated_by: Option<Impersonator>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Impersonator {
+    pub id: i64,
+    pub username: String,
 }
 
 /// Columns for loading a CurrentUser from the users table aliased as `u`.
@@ -347,6 +357,22 @@ impl FromRequestParts<AppState> for CurrentUser {
         if user.two_factor_setup_required && !allowed_before_setup(parts.uri.path()) {
             return Err(ApiError::Forbidden);
         }
+        let impersonator: Option<(i64, String)> = sqlx::query_as(
+            "SELECT i.id, i.username FROM sessions s JOIN users i ON i.id = s.impersonator_id WHERE s.token_hash = $1",
+        )
+        .bind(&token_hash)
+        .fetch_optional(&state.db)
+        .await?;
+        if let Some((id, username)) = impersonator {
+            if parts.method != axum::http::Method::GET && blocked_while_viewing_as(parts.uri.path())
+            {
+                return Err(ApiError::BadRequest(
+                    "Security settings can't be changed while you view the panel as someone else."
+                        .into(),
+                ));
+            }
+            user.impersonated_by = Some(Impersonator { id, username });
+        }
 
         // At most once a minute, so browsing the panel doesn't write on every request.
         let ip = crate::login_guard::client_ip(&parts.headers);
@@ -369,6 +395,24 @@ impl FromRequestParts<AppState> for CurrentUser {
 
         Ok(user)
     }
+}
+
+/// Account and security changes stay with the real owner of the account,
+/// also while an admin views the panel as them.
+fn blocked_while_viewing_as(path: &str) -> bool {
+    [
+        "/profile",
+        "/passkeys",
+        "/two-factor",
+        "/api-keys",
+        "/users",
+        "/roles",
+        "/settings/private-page",
+        "/system",
+        "/backups",
+    ]
+    .iter()
+    .any(|prefix| path == *prefix || path.starts_with(&format!("{prefix}/")))
 }
 
 /// What someone who still has to set up two-factor may use: their profile,

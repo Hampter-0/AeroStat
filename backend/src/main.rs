@@ -15,6 +15,7 @@ mod mailer;
 mod models;
 mod notification_templates;
 mod notifications;
+mod page_access;
 mod passkeys;
 mod routes;
 mod secrets;
@@ -25,6 +26,7 @@ mod state;
 mod subscribers;
 mod system_info;
 mod two_factor;
+mod updater;
 
 use clap::Parser;
 use cli::Commands;

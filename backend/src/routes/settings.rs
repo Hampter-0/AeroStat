@@ -24,6 +24,7 @@ pub struct PublicSettings {
     /// Notices the status page leaves out.
     hidden_notices: Vec<String>,
     hide_powered_by: bool,
+    private_page: bool,
     /// Colours that replace the built-in ones, per light and dark mode.
     theme: String,
     theme_colors: serde_json::Value,
@@ -109,6 +110,7 @@ pub async fn get(State(state): State<AppState>) -> Result<Json<PublicSettings>, 
         hide_powered_by: values
             .remove(site_settings::HIDE_POWERED_BY)
             .is_some_and(|value| value == "true"),
+        private_page: crate::page_access::is_private(&state.db).await,
         hidden_notices: values
             .remove(site_settings::HIDDEN_NOTICES)
             .map(|text| {
