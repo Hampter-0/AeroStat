@@ -99,8 +99,10 @@ pub async fn get(
     use axum::response::IntoResponse;
     use deadpool_redis::redis::AsyncCommands;
     let key = format!("uptime-stats:{service_id}");
-    let mut conn = state.redis.get().await.ok();
-    if let Some(conn) = conn.as_mut() {
+    // Each connection goes back to the pool before `stats` runs, since that
+    // needs one of its own. Holding one here would let a page with many
+    // services take every connection and wait on itself.
+    if let Ok(mut conn) = state.redis.get().await {
         let cached: Option<String> = conn.get(&key).await.unwrap_or(None);
         if let Some(text) = cached {
             return (
@@ -111,7 +113,7 @@ pub async fn get(
         }
     }
     let stats = stats(&state, service_id).await;
-    if let (Some(conn), Ok(text)) = (conn.as_mut(), serde_json::to_string(&stats)) {
+    if let (Ok(mut conn), Ok(text)) = (state.redis.get().await, serde_json::to_string(&stats)) {
         let _: Result<(), _> = conn.set_ex(&key, text, STATS_SECONDS).await;
     }
     Json(stats).into_response()

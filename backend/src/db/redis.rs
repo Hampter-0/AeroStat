@@ -1,12 +1,17 @@
 use deadpool_redis::redis::AsyncCommands;
-use deadpool_redis::{Config, Pool, Runtime};
+use deadpool_redis::{Config, Pool, PoolConfig, Runtime};
 
 const DAILY_STATUS_TTL_SECONDS: u64 = 62 * 24 * 60 * 60;
 
 /// Creates a Redis connection pool from a connection URL like
 /// "redis://localhost:6379".
 pub fn connect(redis_url: &str) -> anyhow::Result<Pool> {
-    let config = Config::from_url(redis_url);
+    let mut config = Config::from_url(redis_url);
+    // Without a wait limit a request waits forever when every connection is
+    // busy. With one it fails after a few seconds and the page falls back.
+    let mut pool_config = PoolConfig::default();
+    pool_config.timeouts.wait = Some(std::time::Duration::from_secs(5));
+    config.pool = Some(pool_config);
     let pool = config.create_pool(Some(Runtime::Tokio1))?;
     Ok(pool)
 }
