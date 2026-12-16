@@ -105,13 +105,17 @@ services:
         label() { docker inspect "$$HOSTNAME" --format "{{ index .Config.Labels \"com.docker.compose.$$1\" }}"; }
         project=$$(label project)
         files=$$(label project.config_files | sed 's/^/-f /; s/,/ -f /g')
+        service=$$(label service)
         while true; do
           touch /updates/alive
           if [ -f /updates/request ]; then
             rm -f /updates/request
             echo "running $$(date -u +%Y-%m-%dT%H:%M:%SZ)" > /updates/status
-            if docker compose -p "$$project" $$files pull --ignore-buildable > /updates/log 2>&1 \
-              && docker compose -p "$$project" $$files up -d >> /updates/log 2>&1; then
+            # Everything except this container: recreating itself would stop
+            # the update halfway, with the app already shut down.
+            others=$$(docker compose -p "$$project" $$files config --services | grep -vx "$$service")
+            if docker compose -p "$$project" $$files pull --ignore-buildable $$others > /updates/log 2>&1 \
+              && docker compose -p "$$project" $$files up -d --no-deps $$others >> /updates/log 2>&1; then
               echo "done $$(date -u +%Y-%m-%dT%H:%M:%SZ)" > /updates/status
             else
               echo "failed $$(date -u +%Y-%m-%dT%H:%M:%SZ)" > /updates/status

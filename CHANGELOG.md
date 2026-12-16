@@ -4,6 +4,13 @@ What changed in each release. The GitHub release for a version shows its section
 
 Add a section per release, newest first, with the version as the heading (`## 1.2.3`). Use `###` headings inside it, for example New, Fixes and Changes.
 
+## 0.42.1
+
+### Fixes
+
+- **Status page hung after updating to 0.42.0.** With many services the status page could take every Redis connection and wait on itself, so the page and the panel stopped answering. Redis connections now go back to the pool right away, and a request that can't get one gives up after 5 seconds instead of waiting forever.
+- **Update now stopped AeroStat halfway.** The updater container recreated itself during an update, which ended the update after the app was already shut down. It now updates everything except itself. Download the new docker-compose.yml once to get this fix.
+
 ## 0.42.0
 
 ### New
