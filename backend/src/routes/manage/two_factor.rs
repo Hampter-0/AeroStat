@@ -166,14 +166,6 @@ async fn require_password(
     .await
 }
 
-async fn site_name(db: &PgPool) -> String {
-    site_settings::all(db)
-        .await
-        .ok()
-        .and_then(|mut values| values.remove(site_settings::SITE_NAME))
-        .unwrap_or_else(|| "AeroStat".to_string())
-}
-
 fn email_hint(email: &str) -> String {
     match email.split_once('@') {
         Some((local, domain)) => {
@@ -185,7 +177,7 @@ fn email_hint(email: &str) -> String {
 }
 
 async fn send_code(db: &PgPool, to: &str, code: &str, purpose: &str) -> Result<(), ApiError> {
-    let site = site_name(db).await;
+    let site = site_settings::site_name(db).await;
     let mut vars = std::collections::BTreeMap::new();
     vars.insert("code".to_string(), code.to_string());
     let username: Option<String> =
@@ -334,7 +326,11 @@ async fn use_app_code(
     let Ok(secret) = two_factor::decrypt(stored) else {
         return Ok(false);
     };
-    let totp = two_factor::totp(secret, &site_name(&state.db).await, &f.username)?;
+    let totp = two_factor::totp(
+        secret,
+        &site_settings::site_name(&state.db).await,
+        &f.username,
+    )?;
     let Some(step) = two_factor::check_app_code(&totp, code, f.totp_last_step) else {
         return Ok(false);
     };
@@ -423,7 +419,11 @@ pub async fn start_app(
     let f = factors(&state.db, user.id).await?;
     require_password(&state, user.id, body.password, &f).await?;
     let secret = two_factor::new_secret();
-    let totp = two_factor::totp(secret.clone(), &site_name(&state.db).await, &f.username)?;
+    let totp = two_factor::totp(
+        secret.clone(),
+        &site_settings::site_name(&state.db).await,
+        &f.username,
+    )?;
     let qr = totp
         .to_qr_base64()
         .map_err(|e| ApiError::Internal(anyhow::anyhow!("{e}")))?;
@@ -448,7 +448,11 @@ pub async fn confirm_app(
     let pending: String = passkeys::take_state(&state.redis, &setup_key("app", user.id)).await?;
     let secret = hex::decode(pending).map_err(|e| ApiError::Internal(e.into()))?;
     let f = factors(&state.db, user.id).await?;
-    let totp = two_factor::totp(secret.clone(), &site_name(&state.db).await, &f.username)?;
+    let totp = two_factor::totp(
+        secret.clone(),
+        &site_settings::site_name(&state.db).await,
+        &f.username,
+    )?;
     let Some(step) = two_factor::check_app_code(&totp, &body.code, None) else {
         passkeys::save_state(
             &state.redis,
@@ -886,7 +890,11 @@ pub async fn verify_login(
                 ApiError::BadRequest("The authenticator app can't be checked: the server's SECRET_KEY changed. Use a recovery code or email code.".into())
             });
             if let Ok(secret) = secret {
-                let totp = two_factor::totp(secret, &site_name(&state.db).await, &f.username)?;
+                let totp = two_factor::totp(
+                    secret,
+                    &site_settings::site_name(&state.db).await,
+                    &f.username,
+                )?;
                 if let Some(step) = two_factor::check_app_code(&totp, &body.code, f.totp_last_step)
                 {
                     // Only one request can move the step forward, so a code

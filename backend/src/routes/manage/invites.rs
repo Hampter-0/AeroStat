@@ -7,7 +7,6 @@ use axum::Json;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 
 use crate::activity;
@@ -89,20 +88,13 @@ struct PendingInvite {
     invited_by_name: String,
 }
 
+/// Links can pick up stray spaces when copied, so tokens are trimmed first.
 fn hash_token(token: &str) -> String {
-    hex::encode(Sha256::digest(token.trim().as_bytes()))
+    crate::auth::hash_token(token.trim())
 }
 
 fn invite_path(token: &str) -> String {
     format!("/manage/invite?token={token}")
-}
-
-async fn site_name(db: &PgPool) -> String {
-    site_settings::all(db)
-        .await
-        .ok()
-        .and_then(|mut values| values.remove(site_settings::SITE_NAME))
-        .unwrap_or_else(|| "AeroStat".to_string())
 }
 
 const INVITE_COLUMNS: &str = r#"
@@ -255,7 +247,7 @@ pub async fn delete(
 }
 
 async fn send_invite(db: &PgPool, to: &str, inviter: &str, link: &str) -> anyhow::Result<()> {
-    let site = site_name(db).await;
+    let site = site_settings::site_name(db).await;
     let mut vars = std::collections::BTreeMap::new();
     vars.insert("inviter".to_string(), inviter.to_string());
     vars.insert("email".to_string(), to.to_string());
@@ -309,7 +301,7 @@ pub async fn check(
     Ok(Json(InviteCheck {
         valid: email.is_some(),
         email,
-        site_name: site_name(&state.db).await,
+        site_name: site_settings::site_name(&state.db).await,
     }))
 }
 

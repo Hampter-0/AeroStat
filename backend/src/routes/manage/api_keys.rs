@@ -1,4 +1,4 @@
-//! System → API keys: keys for reading /metrics.
+//! System → API keys: keys for /metrics and the status API.
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -18,6 +18,7 @@ pub struct KeyRow {
     id: i64,
     name: String,
     prefix: String,
+    scopes: Vec<String>,
     expires_at: Option<DateTime<Utc>>,
     last_used_at: Option<DateTime<Utc>>,
     created_by: Option<String>,
@@ -31,7 +32,7 @@ pub async fn list(
     user.require("system.api_keys")?;
     let rows: Vec<KeyRow> = sqlx::query_as(
         r#"
-        SELECT k.id, k.name, k.prefix, k.expires_at, k.last_used_at, u.username AS created_by,
+        SELECT k.id, k.name, k.prefix, k.scopes, k.expires_at, k.last_used_at, u.username AS created_by,
                k.created_at
         FROM api_keys k LEFT JOIN users u ON u.id = k.created_by
         ORDER BY k.created_at DESC
@@ -47,6 +48,29 @@ pub struct NewKey {
     name: String,
     /// Days until it stops working. None never expires.
     expires_days: Option<i64>,
+    /// What the key may read, from `api_keys::SCOPES`.
+    #[serde(default)]
+    scopes: Vec<String>,
+}
+
+/// The scopes in a fixed order without repeats, or an error when one is
+/// unknown or none is picked.
+fn clean_scopes(scopes: &[String]) -> Result<Vec<String>, ApiError> {
+    if let Some(unknown) = scopes
+        .iter()
+        .find(|scope| !api_keys::SCOPES.contains(&scope.as_str()))
+    {
+        return Err(ApiError::BadRequest(format!("Unknown scope '{unknown}'")));
+    }
+    let picked: Vec<String> = api_keys::SCOPES
+        .iter()
+        .filter(|scope| scopes.iter().any(|s| s == *scope))
+        .map(|scope| scope.to_string())
+        .collect();
+    if picked.is_empty() {
+        return Err(ApiError::BadRequest("Pick what the key may read".into()));
+    }
+    Ok(picked)
 }
 
 #[derive(Serialize)]
@@ -75,15 +99,17 @@ pub async fn create(
             ))
         }
     };
+    let scopes = clean_scopes(&body.scopes)?;
     let key = api_keys::new_key();
     let (id,): (i64,) = sqlx::query_as(
-        "INSERT INTO api_keys (name, prefix, key_hash, expires_at, created_by) VALUES ($1, $2, $3, $4, $5) RETURNING id",
+        "INSERT INTO api_keys (name, prefix, key_hash, expires_at, created_by, scopes) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
     )
     .bind(&name)
     .bind(api_keys::shown_prefix(&key))
     .bind(crate::auth::hash_token(&key))
     .bind(expires_at)
     .bind(user.id)
+    .bind(&scopes)
     .fetch_one(&state.db)
     .await?;
     activity::record(
@@ -93,7 +119,7 @@ pub async fn create(
         "created API key",
         Some(id.to_string()),
         &name,
-        Some(json!({ "expires_at": expires_at })),
+        Some(json!({ "expires_at": expires_at, "scopes": scopes })),
     )
     .await;
     Ok((StatusCode::CREATED, Json(CreatedKey { id, key })))
@@ -124,4 +150,23 @@ pub async fn delete(
     )
     .await;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn owned(scopes: &[&str]) -> Vec<String> {
+        scopes.iter().map(|scope| scope.to_string()).collect()
+    }
+
+    #[test]
+    fn scopes_are_sorted_and_checked() {
+        assert_eq!(
+            clean_scopes(&owned(&["status", "metrics", "status"])).unwrap(),
+            owned(&["metrics", "status"])
+        );
+        assert!(clean_scopes(&[]).is_err());
+        assert!(clean_scopes(&owned(&["admin"])).is_err());
+    }
 }

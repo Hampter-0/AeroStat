@@ -41,11 +41,11 @@ fn metric(out: &mut String, name: &str, kind: &str, help: &str) {
 }
 
 pub async fn get(State(state): State<AppState>, headers: HeaderMap) -> Result<Response, ApiError> {
-    if !crate::api_keys::check(&state.db, &headers).await {
+    if !crate::api_keys::check(&state.db, &headers, crate::api_keys::METRICS).await {
         return Ok((
             StatusCode::UNAUTHORIZED,
             [(header::WWW_AUTHENTICATE, "Bearer")],
-            "Send an API key from System → API keys as: Authorization: Bearer <key>\n",
+            "Send an API key with the Metrics scope from System → API keys as: Authorization: Bearer <key>\n",
         )
             .into_response());
     }
@@ -54,7 +54,7 @@ pub async fn get(State(state): State<AppState>, headers: HeaderMap) -> Result<Re
         SELECT s.id, s.name, s.check_type, g.name AS group_name,
                s.paused_at IS NOT NULL AS paused, s.slow_since IS NOT NULL AS slow,
                s.cert_expires_at, m.status, m.response_time, m.checked_at,
-               day.ratio AS uptime_day, week.ratio AS uptime_week
+               ratios.day AS uptime_day, ratios.week AS uptime_week
         FROM services s
         LEFT JOIN groups g ON g.id = s.group_id
         LEFT JOIN LATERAL (
@@ -62,26 +62,22 @@ pub async fn get(State(state): State<AppState>, headers: HeaderMap) -> Result<Re
             WHERE service_id = s.id ORDER BY checked_at DESC LIMIT 1
         ) m ON true
         LEFT JOIN LATERAL (
-            SELECT AVG((status = 'online')::int)::float8 AS ratio FROM metrics
-            WHERE service_id = s.id AND checked_at > now() - interval '1 day'
-        ) day ON true
-        LEFT JOIN LATERAL (
-            SELECT AVG((status = 'online')::int)::float8 AS ratio FROM metrics
+            SELECT
+                AVG((status = 'online')::int) FILTER (WHERE checked_at > now() - interval '1 day')::float8 AS day,
+                AVG((status = 'online')::int)::float8 AS week
+            FROM metrics
             WHERE service_id = s.id AND checked_at > now() - interval '7 days'
-        ) week ON true
+        ) ratios ON true
         ORDER BY g.sort_order NULLS LAST, s.sort_order, s.name
         "#,
     )
     .fetch_all(&state.db)
     .await?;
-    let (open_incidents,): (i64,) =
-        sqlx::query_as("SELECT COUNT(*) FROM incidents WHERE status <> 'resolved'")
-            .fetch_one(&state.db)
-            .await?;
-    let (maintenance,): (i64,) =
-        sqlx::query_as("SELECT COUNT(*) FROM maintenance WHERE status = 'in_progress'")
-            .fetch_one(&state.db)
-            .await?;
+    let (open_incidents, maintenance): (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT COUNT(*) FROM incidents WHERE status <> 'resolved'), (SELECT COUNT(*) FROM maintenance WHERE status = 'in_progress')",
+    )
+    .fetch_one(&state.db)
+    .await?;
 
     let mut out = String::new();
     metric(

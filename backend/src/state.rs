@@ -6,7 +6,6 @@ use crate::login_guard::LoginLimits;
 use crate::services::update_checker::UpdateCache;
 
 #[derive(Clone)]
-#[allow(dead_code)]
 pub struct AppState {
     pub db: PgPool,
     pub redis: RedisPool,

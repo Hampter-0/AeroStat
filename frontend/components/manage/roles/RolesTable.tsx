@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import DataTable from '@/components/manage/DataTable'
 import type { Role } from '@/lib/permissions'
+import { roleDescription } from '@/lib/users'
 
 const COLUMNS = [{ label: 'Role' }, { label: 'Handle' }, { label: 'Access' }, { label: 'Users' }, { label: 'Edit', hidden: true }]
 
@@ -13,10 +14,7 @@ function searchText(role: Role): string {
 export default function RolesTable({ roles, openText }: { roles: Role[]; openText: string }) {
   function rows(items: Role[]) {
     return items.map(function (role) {
-      let access = <span className="table-muted">{role.permissions.length} permissions</span>
-      if (role.permissions.length === 1) {
-        access = <span className="table-muted">1 permission</span>
-      }
+      const access = <span className="table-muted">{roleDescription(role)}</span>
       return (
         <tr key={role.id}>
           <td>

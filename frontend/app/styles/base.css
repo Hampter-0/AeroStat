@@ -265,15 +265,6 @@ body {
     white-space: nowrap;
 }
 
-.tone-icon {
-    color: #fff;
-    background: var(--tone);
-}
-
-.tone-icon svg {
-    stroke-width: 3;
-}
-
 .event-icon {
     display: grid;
     flex: 0 0 auto;

@@ -10,12 +10,26 @@ function cookieValue(request: NextRequest, name: string): string {
   return cookie.value
 }
 
+/** How long a "the page is public" answer is trusted, so a public page doesn't ask the backend on every request. */
+const PUBLIC_FOR_MS = 5000
+
+let publicUntil = 0
+
+/** Keeps a private status page closed: only the page cookie, a panel session or an API key with the Status API scope get in. */
 export async function proxy(request: NextRequest) {
+  if (Date.now() < publicUntil) {
+    return NextResponse.next()
+  }
+  const headers: Record<string, string> = { 'content-type': 'application/json' }
+  const authorization = request.headers.get('authorization')
+  if (authorization) {
+    headers.authorization = authorization
+  }
   let res: Response
   try {
     res = await fetch(process.env.API_URL + '/api/page-access/check', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: headers,
       body: JSON.stringify({ token: cookieValue(request, PAGE_COOKIE), session: cookieValue(request, SESSION_COOKIE) }),
       cache: 'no-store',
     })
@@ -23,6 +37,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next()
   }
   if (res.status === 204) {
+    publicUntil = Date.now() + PUBLIC_FOR_MS
     return NextResponse.next()
   }
   if (res.status === 200) {
@@ -35,7 +50,7 @@ export async function proxy(request: NextRequest) {
   }
   const path = request.nextUrl.pathname
   if (path.startsWith('/api/') || path.startsWith('/og/') || request.method !== 'GET') {
-    return new NextResponse('This status page is private.\n', {
+    return new NextResponse('This status page is private. Send an API key with the Status API scope as: Authorization: Bearer <key>\n', {
       status: 401,
       headers: { 'content-type': 'text/plain; charset=utf-8', 'X-Robots-Tag': 'noindex, nofollow' },
     })

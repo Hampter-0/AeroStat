@@ -1,3 +1,4 @@
+import { cache } from 'react'
 import { manageFetch } from './manage'
 
 export interface VersionInfo {
@@ -12,10 +13,10 @@ export interface VersionInfo {
 
 export { UPDATE_COMMAND } from './update-command'
 
-export async function getVersionInfo(): Promise<VersionInfo | null> {
+export const getVersionInfo = cache(async function (): Promise<VersionInfo | null> {
   try {
     return await manageFetch<VersionInfo>('/version')
   } catch {
     return null
   }
-}
+})

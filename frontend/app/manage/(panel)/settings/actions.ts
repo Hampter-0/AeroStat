@@ -47,20 +47,6 @@ export async function saveSettings(_state: FormState, formData: FormData): Promi
   return { error: null, success: 'Saved' }
 }
 
-export async function resetSetting(_state: FormState, formData: FormData): Promise<FormState> {
-  const key = String(formData.get('key') || '')
-  if (!KEYS.includes(key)) {
-    return { error: 'Unknown setting', success: null }
-  }
-  try {
-    await manageFetch('/settings', { method: 'PATCH', body: JSON.stringify({ [key]: null }) })
-  } catch (error) {
-    return { error: errorMessage(error), success: null }
-  }
-  refreshEverything()
-  return { error: null, success: 'Reset to default' }
-}
-
 export async function uploadAsset(_state: FormState, formData: FormData): Promise<FormState> {
   const name = String(formData.get('name') || '')
   const file = formData.get('file')

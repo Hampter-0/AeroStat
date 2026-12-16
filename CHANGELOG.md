@@ -4,6 +4,21 @@ What changed in each release. The GitHub release for a version shows its section
 
 Add a section per release, newest first, with the version as the heading (`## 1.2.3`). Use `###` headings inside it, for example New, Fixes and Changes.
 
+## 0.42.0
+
+### New
+
+- **Live updates.** The status page, the panel overview and the check log update as soon as something happens, instead of every minute or only on reload. A service going down, a new incident or a change in the panel shows up within seconds, and "Last checked" follows every check. Pages stop listening while their tab is in the background and catch up when you come back.
+- **API keys for private status pages.** API keys now have scopes. Tick **Status API** when you make a key, and scripts and other sites can read the status API with it while the status page is private. Existing keys keep reading /metrics.
+
+### Changes
+
+- **Less work when nothing happens.** The status page no longer reloads every minute, only when something changed, with a fallback every 5 minutes for the uptime bars. Redis does its background housekeeping once a second instead of ten times, which uses about a tenth of the CPU while idle.
+- **Faster pages.** Panel and status pages load their data side by side instead of one after the other, and the signed-in user and status are fetched once per page instead of twice. Settings are kept in memory, uptime bars are cached for 30 seconds, and the check history has a better index. Saving a check result, signing in to the panel and the /metrics endpoint all need fewer database queries.
+- **Quicker restarts.** On start, AeroStat only works out the days of uptime history that are missing instead of the last two months.
+- **Gentler cleanup.** Old check results are removed in small batches, so checks never wait on the daily cleanup.
+- **More database connections.** The backend can now open 20 Postgres connections instead of 5. Set `DATABASE_MAX_CONNECTIONS` to change it.
+
 ## 0.41.0
 
 ### New

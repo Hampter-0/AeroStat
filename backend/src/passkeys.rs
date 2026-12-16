@@ -32,11 +32,7 @@ pub async fn webauthn(db: &PgPool) -> Result<Webauthn, ApiError> {
             "The status page address has no host name".into(),
         ));
     };
-    let site = site_settings::all(db)
-        .await
-        .ok()
-        .and_then(|mut values| values.remove(site_settings::SITE_NAME))
-        .unwrap_or_else(|| "AeroStat".to_string());
+    let site = site_settings::site_name(db).await;
 
     WebauthnBuilder::new(&host, &origin)
         .map_err(|e| {

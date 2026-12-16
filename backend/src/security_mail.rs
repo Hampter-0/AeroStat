@@ -201,7 +201,7 @@ async fn send(
         .get(site_settings::SITE_NAME)
         .cloned()
         .filter(|name| !name.is_empty())
-        .unwrap_or_else(|| "AeroStat".to_string());
+        .unwrap_or_else(|| site_settings::DEFAULT_SITE_NAME.to_string());
     let timezone = site_settings::timezone(db).await;
     let when = chrono::Utc::now()
         .with_timezone(&timezone)

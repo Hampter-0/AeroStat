@@ -567,13 +567,7 @@ async fn clear_logs(pool: &PgPool) -> anyhow::Result<()> {
         let removed = match *name {
             "activity" => activity::cleanup(pool, days).await?,
             "deliveries" => crate::deliveries::cleanup(pool, days).await?,
-            _ => sqlx::query(
-                "UPDATE metrics SET details = NULL WHERE details IS NOT NULL AND checked_at < now() - make_interval(days => $1)",
-            )
-            .bind(days)
-            .execute(pool)
-            .await?
-            .rows_affected(),
+            _ => crate::db::clear_old_details(pool, days).await?,
         };
         println!("  {removed} removed from {label}");
         counts.insert(name.to_string(), json!(removed));
@@ -590,7 +584,7 @@ async fn clear_logs(pool: &PgPool) -> anyhow::Result<()> {
 async fn clear_cache(pool: &PgPool, redis: &RedisPool) -> anyhow::Result<()> {
     let removed = db::clear_cache(redis).await?;
     println!("  {removed} cached values removed, rebuilding the uptime history…");
-    db::backfill(pool, redis).await?;
+    db::backfill(pool, redis, false).await?;
     log_system(pool, "cleared the cache", json!({ "keys": removed })).await;
     success("Cache rebuilt. Response times fill in again on the next visit");
     Ok(())

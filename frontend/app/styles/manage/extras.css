@@ -386,10 +386,33 @@ button.chip.more:hover {
 
 .api-key-form {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 200px) auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 200px);
     align-items: end;
     gap: 12px;
     padding: 0 18px 18px;
+}
+
+.api-key-scopes {
+    grid-column: 1 / -1;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    border: 0;
+}
+
+.api-key-scopes legend {
+    margin-bottom: 6px;
+    padding: 0;
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 500;
+}
+
+.api-key-form > button {
+    justify-self: start;
 }
 
 .api-key-new {
@@ -415,7 +438,8 @@ button.chip.more:hover {
 }
 
 @media (max-width: 640px) {
-    .api-key-form {
+    .api-key-form,
+    .api-key-scopes {
         grid-template-columns: 1fr;
     }
 }

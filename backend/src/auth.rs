@@ -336,6 +336,17 @@ pub fn bearer_token(headers: &HeaderMap) -> Option<String> {
         .map(|token| token.trim().to_string())
 }
 
+/// A signed-in user with what the session row adds: who views the panel as
+/// them, and whether the session was used in the last minute.
+#[derive(sqlx::FromRow)]
+struct SessionUser {
+    #[sqlx(flatten)]
+    user: CurrentUser,
+    impersonator_id: Option<i64>,
+    impersonator_name: Option<String>,
+    recently_used: bool,
+}
+
 impl FromRequestParts<AppState> for CurrentUser {
     type Rejection = ApiError;
 
@@ -347,23 +358,21 @@ impl FromRequestParts<AppState> for CurrentUser {
         let token_hash = hash_token(&token);
 
         let query = format!(
-            "SELECT {CURRENT_USER_COLUMNS} FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = $1 AND s.expires_at > now() AND NOT u.suspended"
+            "SELECT {CURRENT_USER_COLUMNS}, i.id AS impersonator_id, i.username AS impersonator_name, \
+             s.last_used_at > now() - interval '1 minute' AS recently_used \
+             FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN users i ON i.id = s.impersonator_id \
+             WHERE s.token_hash = $1 AND s.expires_at > now() AND NOT u.suspended"
         );
-        let user: Option<CurrentUser> = sqlx::query_as(sqlx::AssertSqlSafe(query))
+        let row: Option<SessionUser> = sqlx::query_as(sqlx::AssertSqlSafe(query))
             .bind(&token_hash)
             .fetch_optional(&state.db)
             .await?;
-        let mut user = user.ok_or(ApiError::Unauthorized)?;
+        let row = row.ok_or(ApiError::Unauthorized)?;
+        let mut user = row.user;
         if user.two_factor_setup_required && !allowed_before_setup(parts.uri.path()) {
             return Err(ApiError::Forbidden);
         }
-        let impersonator: Option<(i64, String)> = sqlx::query_as(
-            "SELECT i.id, i.username FROM sessions s JOIN users i ON i.id = s.impersonator_id WHERE s.token_hash = $1",
-        )
-        .bind(&token_hash)
-        .fetch_optional(&state.db)
-        .await?;
-        if let Some((id, username)) = impersonator {
+        if let (Some(id), Some(username)) = (row.impersonator_id, row.impersonator_name) {
             if parts.method != axum::http::Method::GET && blocked_while_viewing_as(parts.uri.path())
             {
                 return Err(ApiError::BadRequest(
@@ -377,6 +386,9 @@ impl FromRequestParts<AppState> for CurrentUser {
         // At most once a minute, so browsing the panel doesn't write on every request.
         let ip = crate::login_guard::client_ip(&parts.headers);
         user.ip = known_ip(&ip);
+        if row.recently_used {
+            return Ok(user);
+        }
         let touched = sqlx::query(
             r#"
             UPDATE sessions

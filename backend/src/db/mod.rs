@@ -4,7 +4,7 @@ mod pool;
 mod redis;
 mod rollup;
 
-pub use cleanup::cleanup_old_metrics;
+pub use cleanup::{cleanup_old_metrics, clear_old_details};
 pub use metrics::record;
 pub use pool::{connect, migrate, MIGRATOR};
 pub use redis::connect as connect_redis;

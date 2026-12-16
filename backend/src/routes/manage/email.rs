@@ -311,6 +311,7 @@ pub async fn save_layout(
         crate::site_settings::store(&mut *tx, key, keep).await?;
     }
     tx.commit().await?;
+    crate::site_settings::forget();
     activity::record(
         &state.db,
         &user,
@@ -450,6 +451,7 @@ pub async fn save_settings(
         crate::site_settings::store(&mut *tx, key, keep).await?;
     }
     tx.commit().await?;
+    crate::site_settings::forget();
     mailer::reload(&state.db).await;
     activity::record(
         &state.db,
@@ -465,9 +467,7 @@ pub async fn save_settings(
 }
 
 async fn has_saved_password(state: &AppState) -> bool {
-    sqlx::query_scalar::<_, String>("SELECT value FROM settings WHERE key = $1")
-        .bind(mailer::PASSWORD)
-        .fetch_optional(&state.db)
+    crate::site_settings::get(&state.db, mailer::PASSWORD)
         .await
         .ok()
         .flatten()

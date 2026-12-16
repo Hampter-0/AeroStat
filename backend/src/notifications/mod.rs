@@ -440,11 +440,7 @@ pub fn notify(db: &PgPool, event: Event) {
 }
 
 pub async fn site_name(db: &PgPool) -> String {
-    site_settings::all(db)
-        .await
-        .ok()
-        .and_then(|mut values| values.remove(site_settings::SITE_NAME))
-        .unwrap_or_else(|| "AeroStat".to_string())
+    site_settings::site_name(db).await
 }
 
 async fn service_names(db: &PgPool, ids: &[String]) -> Vec<String> {

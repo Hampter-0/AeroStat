@@ -18,6 +18,8 @@ import { formatBytes, formatCount, formatMs, type SystemInfo } from '@/lib/syste
 import { currentTimeMs, formatAgo, formatDateTimeShort, formatDuration } from '@/lib/time'
 import { getVersionInfo } from '@/lib/version'
 import PageHeader from '@/components/manage/PageHeader'
+import LiveRefresh from '@/components/LiveRefresh'
+import { when } from '@/lib/when'
 
 export const metadata = {
   title: 'System',
@@ -110,11 +112,6 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
     }
   }
 
-  const { timezone } = await getSiteConfig()
-  let backups: BackupsView | null = null
-  if (activeTab === 'backups') {
-    backups = await manageFetch<BackupsView>('/backups')
-  }
   let deliveryPerPage = DELIVERY_DEFAULT_PER_PAGE
   if (DELIVERY_PER_PAGE_OPTIONS.includes(Number(per_page))) {
     deliveryPerPage = Number(per_page)
@@ -130,29 +127,29 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
     page: Math.max(1, Number(page) || 1),
     perPage: deliveryPerPage,
   }
-  let deliveries: DeliveryList | null = null
-  if (activeTab === 'deliveries') {
-    deliveries = await manageFetch<DeliveryList>(deliveriesApiPath(deliveryQuery))
-  }
   const checkLogQuery = readCheckLogQuery(params)
-  let checkLog: CheckLog | null = null
-  if (activeTab === 'checks') {
-    checkLog = await manageFetch<CheckLog>(checkLogApiPath(checkLogQuery))
-  }
-  let apiKeys: ApiKey[] | null = null
-  if (activeTab === 'api-keys') {
-    apiKeys = await manageFetch<ApiKey[]>('/api-keys')
-  }
-  const system = await manageFetch<SystemInfo>('/system')
-  const version = await getVersionInfo()
-  let updater: UpdaterState | null = null
-  if (activeTab === 'updates') {
-    try {
-      updater = await manageFetch<UpdaterState>('/system/update')
-    } catch {
-      updater = null
-    }
-  }
+  const [{ timezone }, backups, deliveries, checkLog, apiKeys, system, version, updater] = await Promise.all([
+    getSiteConfig(),
+    when(activeTab === 'backups', function () {
+      return manageFetch<BackupsView>('/backups')
+    }),
+    when(activeTab === 'deliveries', function () {
+      return manageFetch<DeliveryList>(deliveriesApiPath(deliveryQuery))
+    }),
+    when(activeTab === 'checks', function () {
+      return manageFetch<CheckLog>(checkLogApiPath(checkLogQuery))
+    }),
+    when(activeTab === 'api-keys', function () {
+      return manageFetch<ApiKey[]>('/api-keys')
+    }),
+    manageFetch<SystemInfo>('/system'),
+    getVersionInfo(),
+    when(activeTab === 'updates', function () {
+      return manageFetch<UpdaterState>('/system/update').catch(function () {
+        return null
+      })
+    }),
+  ])
   const now = currentTimeMs()
   const overview = system.overview
 
@@ -394,6 +391,7 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
       {activeTab === 'backups' && backups && <BackupsPanel data={backups} timezone={timezone} isAdmin={user.is_admin} />}
 
       {activeTab === 'checks' && checkLog && <CheckLogPanel data={checkLog} query={checkLogQuery} timezone={timezone} />}
+      {activeTab === 'checks' && checkLogQuery.page === 1 && <LiveRefresh url="/manage/live" types={['check']} gapMs={3000} />}
 
       {activeTab === 'deliveries' && deliveries && (
         <DeliveriesPanel

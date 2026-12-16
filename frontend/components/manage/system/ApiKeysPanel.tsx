@@ -6,11 +6,12 @@ import { useConfirm } from '@/components/manage/confirm/Confirm'
 import CopyButton from '@/components/manage/CopyButton'
 import Table from '@/components/manage/Table'
 import { useErrorToast, useToast } from '@/components/manage/toast/Toasts'
-import { KEY_LIFETIMES, type ApiKey } from '@/lib/api-keys'
+import { KEY_LIFETIMES, KEY_SCOPES, scopeLabels, type ApiKey } from '@/lib/api-keys'
 import { formatDateTimeShort } from '@/lib/time'
 
-const initialState: CreateKeyState = { error: null, key: null }
+const initialState: CreateKeyState = { error: null, key: null, scopes: [] }
 
+/** The scrape config for prometheus.yml, pointed at this site. */
 function scrapeConfig(origin: string, key: string): string {
   let scheme = 'https'
   let host = origin
@@ -23,6 +24,7 @@ function scrapeConfig(origin: string, key: string): string {
   return ['scrape_configs:', '  - job_name: aerostat', '    scheme: ' + scheme, '    metrics_path: /metrics', '    authorization:', '      credentials: ' + key, '    static_configs:', '      - targets: [' + "'" + host + "'" + ']'].join('\n')
 }
 
+/** System → API keys: create keys with scopes, list and revoke them. */
 export default function ApiKeysPanel({ keys, timezone, now }: { keys: ApiKey[]; timezone: string; now: number }) {
   const show = useToast()
   const confirm = useConfirm()
@@ -41,7 +43,7 @@ export default function ApiKeysPanel({ keys, timezone, now }: { keys: ApiKey[]; 
   }
 
   function revoke(key: ApiKey) {
-    confirm({ title: 'Revoke ' + key.name + '?', message: 'Anything that uses this key gets no metrics any more. This cannot be undone.', confirmText: 'Revoke', danger: true }).then(function (ok) {
+    confirm({ title: 'Revoke ' + key.name + '?', message: 'Anything that uses this key loses access right away. This cannot be undone.', confirmText: 'Revoke', danger: true }).then(function (ok) {
       if (!ok) {
         return
       }
@@ -66,9 +68,13 @@ export default function ApiKeysPanel({ keys, timezone, now }: { keys: ApiKey[]; 
   }
 
   let config = ''
+  let curl = ''
   if (newKey) {
     config = scrapeConfig(window.location.origin, newKey)
+    curl = "curl -H 'Authorization: Bearer " + newKey + "' " + window.location.origin + '/api/status'
   }
+  const forMetrics = state.scopes.includes('metrics')
+  const forStatus = state.scopes.includes('status')
 
   return (
     <>
@@ -76,7 +82,7 @@ export default function ApiKeysPanel({ keys, timezone, now }: { keys: ApiKey[]; 
         <div className="activity-bar">
           <div>
             <h2>API keys</h2>
-            <small className="table-count">{countText}. A key can read /metrics, for Prometheus and Grafana.</small>
+            <small className="table-count">{countText}. A key can read /metrics, or the status API while the status page is private.</small>
           </div>
         </div>
         <form action={formAction} className="manage-form api-key-form">
@@ -96,6 +102,20 @@ export default function ApiKeysPanel({ keys, timezone, now }: { keys: ApiKey[]; 
               })}
             </select>
           </label>
+          <fieldset className="api-key-scopes">
+            <legend>Can read</legend>
+            {KEY_SCOPES.map(function (scope) {
+              return (
+                <label className="check-row hint-row" key={scope.value}>
+                  <input type="checkbox" name="scopes" value={scope.value} defaultChecked={scope.value === 'metrics'} />
+                  <span>
+                    <strong>{scope.label}</strong>
+                    <small>{scope.hint}</small>
+                  </span>
+                </label>
+              )
+            })}
+          </fieldset>
           <button type="submit" className="button-primary" disabled={pending}>
             {buttonText}
           </button>
@@ -108,8 +128,18 @@ export default function ApiKeysPanel({ keys, timezone, now }: { keys: ApiKey[]; 
               <code>{newKey}</code>
               <CopyButton text={newKey} label="Copy key" />
             </div>
-            <span>Add this to prometheus.yml:</span>
-            <pre className="setup-command">{config}</pre>
+            {forMetrics && (
+              <>
+                <span>Add this to prometheus.yml:</span>
+                <pre className="setup-command">{config}</pre>
+              </>
+            )}
+            {forStatus && (
+              <>
+                <span>Read the status API with it, also while the status page is private:</span>
+                <pre className="setup-command">{curl}</pre>
+              </>
+            )}
             <div className="form-actions">
               <button type="button" className="button-secondary" onClick={hideKey}>
                 Done
@@ -120,7 +150,7 @@ export default function ApiKeysPanel({ keys, timezone, now }: { keys: ApiKey[]; 
 
         {keys.length === 0 && <p className="manage-empty activity-empty">No API keys yet.</p>}
         {keys.length > 0 && (
-          <Table columns={[{ label: 'Name' }, { label: 'Created' }, { label: 'Last used' }, { label: 'Expires' }, { label: 'Actions', hidden: true }]} className="api-keys-table" scroll>
+          <Table columns={[{ label: 'Name' }, { label: 'Can read' }, { label: 'Created' }, { label: 'Last used' }, { label: 'Expires' }, { label: 'Actions', hidden: true }]} className="api-keys-table" scroll>
             {keys.map(function (key) {
               let by = ''
               if (key.created_by) {
@@ -151,6 +181,7 @@ export default function ApiKeysPanel({ keys, timezone, now }: { keys: ApiKey[]; 
                       </small>
                     </div>
                   </td>
+                  <td>{scopeLabels(key.scopes)}</td>
                   <td>
                     <div className="backup-made">
                       <span>{formatDateTimeShort(key.created_at, timezone)}</span>

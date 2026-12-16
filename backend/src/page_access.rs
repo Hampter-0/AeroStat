@@ -23,12 +23,7 @@ const MAX_FAILURES: i64 = 10;
 const FAILURE_WINDOW: i64 = 15 * 60;
 
 async fn value(db: &PgPool, key: &str) -> Option<String> {
-    sqlx::query_scalar("SELECT value FROM settings WHERE key = $1")
-        .bind(key)
-        .fetch_optional(db)
-        .await
-        .ok()
-        .flatten()
+    site_settings::get(db, key).await.ok().flatten()
 }
 
 /// Whether visitors need the password. Only true once a password is set.
@@ -116,6 +111,7 @@ pub async fn update(
     let on = if body.enabled { "true" } else { "" };
     site_settings::store(&mut *tx, PRIVATE_PAGE, on).await?;
     tx.commit().await?;
+    crate::site_settings::forget();
     let action = if body.enabled {
         "made the status page private"
     } else {
@@ -220,9 +216,21 @@ async fn signed_in(db: &PgPool, session: &str) -> bool {
 /// Whether a visitor may see the page: always while it is public (204), else
 /// with the cookie from the password form or a panel session (200, so the
 /// frontend can tell search engines to skip the page).
-pub async fn check(State(state): State<AppState>, Json(body): Json<CheckBody>) -> StatusCode {
+/// Whether a visitor may see the private status page: the frontend sends
+/// the cookies it got and passes on an `Authorization` header, so scripts
+/// can read the status API with a key that has the Status API scope.
+pub async fn check(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<CheckBody>,
+) -> StatusCode {
     if !is_private(&state.db).await {
         return StatusCode::NO_CONTENT;
+    }
+    if crate::api_keys::from_headers(&headers).is_some()
+        && crate::api_keys::check(&state.db, &headers, crate::api_keys::STATUS).await
+    {
+        return StatusCode::OK;
     }
     if let Some(key) = value(&state.db, PAGE_KEY).await {
         if !body.token.is_empty() && same(&sign(&key), &body.token) {

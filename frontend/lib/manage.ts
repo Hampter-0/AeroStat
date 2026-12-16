@@ -1,3 +1,4 @@
+import { cache } from 'react'
 import { cookies, headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { hasPermission } from './permissions'
@@ -100,7 +101,7 @@ export async function manageFetch<T>(path: string, init: RequestInit = {}): Prom
   return JSON.parse(body) as T
 }
 
-export async function getCurrentUser(): Promise<ManageUser | null> {
+export const getCurrentUser = cache(async function (): Promise<ManageUser | null> {
   const token = await getSessionToken()
   if (!token) {
     return null
@@ -113,7 +114,7 @@ export async function getCurrentUser(): Promise<ManageUser | null> {
     }
     throw error
   }
-}
+})
 
 export async function requireUser(allowBeforeSetup: boolean = false): Promise<ManageUser> {
   const user = await getCurrentUser()
@@ -141,6 +142,6 @@ export function errorMessage(error: unknown): string {
   return 'Could not reach the server. Try again in a moment.'
 }
 
-export async function getPanelStatus(): Promise<ServiceStatus[]> {
+export const getPanelStatus = cache(async function (): Promise<ServiceStatus[]> {
   return manageFetch<ServiceStatus[]>('/status')
-}
+})

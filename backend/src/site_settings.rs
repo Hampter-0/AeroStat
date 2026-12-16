@@ -1,4 +1,6 @@
 use std::collections::HashMap;
+use std::sync::{Arc, RwLock};
+use std::time::Instant;
 
 use chrono::{DateTime, Duration, LocalResult, NaiveDate, TimeZone, Utc};
 use chrono_tz::Tz;
@@ -184,8 +186,49 @@ pub const PAGE_PERMISSIONS: [&str; 7] = [
     "settings.time",
 ];
 
+/// Settings are read on almost every request, so the whole table is kept in
+/// memory. `store` and every change through the panel clear it. Writers
+/// outside the panel, like the update checker or the command line, show up
+/// after at most `CACHE_FOR`.
+struct Cached {
+    loaded: Instant,
+    values: Arc<HashMap<String, String>>,
+}
+
+static CACHE: RwLock<Option<Cached>> = RwLock::new(None);
+const CACHE_FOR: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Drops the cached settings, so the next read loads them again.
+pub fn forget() {
+    if let Ok(mut cache) = CACHE.write() {
+        *cache = None;
+    }
+}
+
+async fn cached(db: &PgPool) -> anyhow::Result<Arc<HashMap<String, String>>> {
+    if let Ok(cache) = CACHE.read() {
+        if let Some(cached) = cache.as_ref() {
+            if cached.loaded.elapsed() < CACHE_FOR {
+                return Ok(cached.values.clone());
+            }
+        }
+    }
+    let rows: Vec<(String, String)> = sqlx::query_as("SELECT key, value FROM settings")
+        .fetch_all(db)
+        .await?;
+    let values = Arc::new(rows.into_iter().collect::<HashMap<_, _>>());
+    if let Ok(mut cache) = CACHE.write() {
+        *cache = Some(Cached {
+            loaded: Instant::now(),
+            values: values.clone(),
+        });
+    }
+    Ok(values)
+}
+
 /// Saves one setting. An empty value removes it, so the default applies again.
 pub async fn store<'e, E: sqlx::PgExecutor<'e>>(db: E, key: &str, value: &str) -> sqlx::Result<()> {
+    forget();
     if value.is_empty() {
         sqlx::query("DELETE FROM settings WHERE key = $1")
             .bind(key)
@@ -204,18 +247,25 @@ pub async fn store<'e, E: sqlx::PgExecutor<'e>>(db: E, key: &str, value: &str) -
 }
 
 pub async fn all(db: &PgPool) -> anyhow::Result<HashMap<String, String>> {
-    let rows: Vec<(String, String)> = sqlx::query_as("SELECT key, value FROM settings")
-        .fetch_all(db)
-        .await?;
-    Ok(rows.into_iter().collect())
+    Ok((*cached(db).await?).clone())
 }
 
-async fn get(db: &PgPool, key: &str) -> anyhow::Result<Option<String>> {
-    let row: Option<(String,)> = sqlx::query_as("SELECT value FROM settings WHERE key = $1")
-        .bind(key)
-        .fetch_optional(db)
-        .await?;
-    Ok(row.map(|(value,)| value))
+/// The name shown when no site name is set.
+pub const DEFAULT_SITE_NAME: &str = "AeroStat";
+
+/// The site name for emails and notifications.
+pub async fn site_name(db: &PgPool) -> String {
+    get(db, SITE_NAME)
+        .await
+        .ok()
+        .flatten()
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| DEFAULT_SITE_NAME.to_string())
+}
+
+/// One setting, from the cache.
+pub async fn get(db: &PgPool, key: &str) -> anyhow::Result<Option<String>> {
+    Ok(cached(db).await?.get(key).cloned())
 }
 
 /// The status page address without a trailing slash, when it is set.
