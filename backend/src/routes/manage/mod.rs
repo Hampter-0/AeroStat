@@ -38,6 +38,7 @@ pub use users::{create_admin_from_cli, reset_password_from_cli};
 
 pub fn router() -> Router<AppState> {
     Router::new()
+        .route("/live", get(crate::live::panel))
         .route("/setup", get(setup::status).post(setup::create_owner))
         .route("/setup/check", post(setup::check))
         .route("/login", post(session::login))
@@ -273,4 +274,5 @@ pub fn router() -> Router<AppState> {
             "/maintenance/{id}/updates/{update_id}",
             patch(maintenance::edit_update).delete(maintenance::delete_update),
         )
+        .layer(axum::middleware::from_fn(crate::live::after_change))
 }

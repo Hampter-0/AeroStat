@@ -47,9 +47,16 @@ pub async fn after_check(db: &PgPool, service_id: &str) {
     };
 
     let all_offline = |from: usize, to: usize| (from..to).all(offline);
+    // Most checks change nothing, so the group is only looked up when the
+    // service goes down, stays down or comes back.
+    let went_down = all_offline(0, needed);
+    let came_back = online(0) && all_offline(1, needed + 1);
+    if !went_down && !came_back {
+        return;
+    }
     let group = together_group(db, service_id).await;
 
-    if all_offline(0, needed) && (rows.len() <= needed || online(needed)) {
+    if went_down && (rows.len() <= needed || online(needed)) {
         let since = rows[needed - 1].1;
         if let Some(group) = group {
             group_went_down(db, &group, service_id, global, &rows[0], since).await;
@@ -66,13 +73,13 @@ pub async fn after_check(db: &PgPool, service_id: &str) {
                 repeat: false,
             },
         );
-    } else if all_offline(0, needed) {
+    } else if went_down {
         if let Some(group) = group {
             resend_if_due(db, &group, service_id, global, &rows[0]).await;
         } else {
             resend_service_if_due(db, service_id, &rows[0]).await;
         }
-    } else if online(0) && all_offline(1, needed + 1) {
+    } else if came_back {
         if let Some(group) = group {
             group_maybe_up(db, &group, global).await;
             return;

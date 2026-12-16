@@ -95,6 +95,7 @@ pub async fn dismiss_failure(
     user: CurrentUser,
 ) -> Result<StatusCode, ApiError> {
     user.require(PERMISSION)?;
+    crate::site_settings::forget();
     sqlx::query("DELETE FROM settings WHERE key = $1")
         .bind(backups::FAILURE_KEY)
         .execute(&state.db)

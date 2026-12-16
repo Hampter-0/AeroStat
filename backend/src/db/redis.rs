@@ -84,8 +84,8 @@ pub async fn delete_matching(pool: &Pool, pattern: &str) -> anyhow::Result<usize
 /// Drops the cached uptime days and response times. The caller rebuilds the
 /// days, response times fill in again on the next request.
 pub async fn clear_cache(pool: &Pool) -> anyhow::Result<usize> {
-    Ok(
-        delete_matching(pool, "uptime:*").await?
-            + delete_matching(pool, "response-times:*").await?,
-    )
+    Ok(delete_matching(pool, "uptime:*").await?
+        + delete_matching(pool, "uptime-stats:*").await?
+        + delete_matching(pool, "uptime-summary").await?
+        + delete_matching(pool, "response-times:*").await?)
 }

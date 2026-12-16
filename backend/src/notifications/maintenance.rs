@@ -38,6 +38,7 @@ pub(super) async fn check_maintenance(db: &PgPool) -> anyhow::Result<()> {
     )
     .fetch_all(db)
     .await?;
+    let mut changed = !started.is_empty();
     for row in started {
         let fresh = Utc::now() - row.scheduled_start < chrono::Duration::minutes(10);
         if fresh && row.scheduled_end > Utc::now() {
@@ -62,6 +63,7 @@ pub(super) async fn check_maintenance(db: &PgPool) -> anyhow::Result<()> {
     )
     .fetch_all(db)
     .await?;
+    changed = changed || !ended.is_empty();
     for row in ended {
         if Utc::now() - row.scheduled_end < chrono::Duration::minutes(10) {
             notify(
@@ -73,6 +75,9 @@ pub(super) async fn check_maintenance(db: &PgPool) -> anyhow::Result<()> {
                 },
             );
         }
+    }
+    if changed {
+        crate::live::publish(crate::live::Live::Status);
     }
     Ok(())
 }

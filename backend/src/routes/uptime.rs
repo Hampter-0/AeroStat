@@ -85,10 +85,39 @@ fn slow_minutes_on_day(event: &EventRow, date: NaiveDate, tz: Tz) -> i64 {
     minutes_on_day(event, date, tz).max(1)
 }
 
+/// How long one service's uptime bars are kept in Redis. The status page
+/// and the panel load them for every service on each visit, and they only
+/// change slowly. The live status itself never comes from this cache.
+const STATS_SECONDS: u64 = 30;
+
+/// The 60-day uptime bars and numbers of one service, from Redis when they
+/// were worked out in the last `STATS_SECONDS`.
 pub async fn get(
     State(state): State<AppState>,
     Path(service_id): Path<String>,
-) -> Json<UptimeStats> {
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    use deadpool_redis::redis::AsyncCommands;
+    let key = format!("uptime-stats:{service_id}");
+    let mut conn = state.redis.get().await.ok();
+    if let Some(conn) = conn.as_mut() {
+        let cached: Option<String> = conn.get(&key).await.unwrap_or(None);
+        if let Some(text) = cached {
+            return (
+                [(axum::http::header::CONTENT_TYPE, "application/json")],
+                text,
+            )
+                .into_response();
+        }
+    }
+    let stats = stats(&state, service_id).await;
+    if let (Some(conn), Ok(text)) = (conn.as_mut(), serde_json::to_string(&stats)) {
+        let _: Result<(), _> = conn.set_ex(&key, text, STATS_SECONDS).await;
+    }
+    Json(stats).into_response()
+}
+
+async fn stats(state: &AppState, service_id: String) -> UptimeStats {
     let tz = site_settings::timezone(&state.db).await;
     let first_day = site_settings::today(tz) - Duration::days(HISTORY_DAYS - 1);
     let window_start = site_settings::start_of_day(first_day, tz);
@@ -124,21 +153,21 @@ pub async fn get(
     };
 
     let today = site_settings::today(tz);
-    let days = day_history(&state, &service_id, first_day, today)
+    let days = day_history(state, &service_id, first_day, today)
         .await
         .unwrap_or_else(|e| {
             tracing::error!("Uptime history for {service_id} failed: {e}");
             Vec::new()
         });
 
-    Json(UptimeStats {
+    UptimeStats {
         service_id,
         uptime_percent: (uptime_percent * 100.0).round() / 100.0,
         avg_response_time_ms: row.avg_response_time.unwrap_or(0.0).round() as i64,
         total_checks: total,
         period_days: HISTORY_DAYS as i32,
         days,
-    })
+    }
 }
 
 /// Past days come from Postgres, or Redis for days not saved there yet; today

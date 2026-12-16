@@ -10,6 +10,7 @@ mod deliveries;
 mod docker;
 mod email_layout;
 mod error;
+mod live;
 mod login_guard;
 mod mailer;
 mod models;

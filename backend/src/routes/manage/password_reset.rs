@@ -4,7 +4,6 @@ use axum::Json;
 use deadpool_redis::redis::AsyncCommands;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 
 use crate::activity;
@@ -54,8 +53,9 @@ pub async fn available(db: &PgPool) -> bool {
     mailer::config().is_some() && site_settings::public_url(db).await.is_some()
 }
 
+/// Links can pick up stray spaces when copied, so tokens are trimmed first.
 fn hash_token(token: &str) -> String {
-    hex::encode(Sha256::digest(token.trim().as_bytes()))
+    crate::auth::hash_token(token.trim())
 }
 
 fn new_token() -> String {
@@ -108,16 +108,8 @@ async fn may_email(state: &AppState, user_id: i64) -> bool {
     result.unwrap_or(true)
 }
 
-async fn site_name(db: &PgPool) -> String {
-    site_settings::all(db)
-        .await
-        .ok()
-        .and_then(|mut values| values.remove(site_settings::SITE_NAME))
-        .unwrap_or_else(|| "AeroStat".to_string())
-}
-
 async fn send_link(db: &PgPool, to: &str, username: &str, link: &str) -> anyhow::Result<()> {
-    let site = site_name(db).await;
+    let site = site_settings::site_name(db).await;
     let mut vars = std::collections::BTreeMap::new();
     vars.insert("username".to_string(), username.to_string());
     let mail =

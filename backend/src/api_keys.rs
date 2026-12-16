@@ -1,10 +1,17 @@
-//! API keys for reading /metrics. A key is "aerostat_" and 64 hex
-//! characters. Only its SHA-256 is saved, like session tokens.
+//! API keys for scripts and tools. A key is "aerostat_" and 64 hex
+//! characters. Only its SHA-256 is saved, like session tokens. Each key has
+//! scopes that say what it may read.
 
 use axum::http::HeaderMap;
 use sqlx::PgPool;
 
 pub const PREFIX: &str = "aerostat_";
+
+/// Reads /metrics.
+pub const METRICS: &str = "metrics";
+/// Reads the status API while the status page is private.
+pub const STATUS: &str = "status";
+pub const SCOPES: [&str; 2] = [METRICS, STATUS];
 
 /// A new key. The first part goes in the panel list, the rest is only shown
 /// once.
@@ -33,9 +40,9 @@ fn looks_valid(key: &str) -> bool {
         && key[PREFIX.len()..].chars().all(|c| c.is_ascii_hexdigit())
 }
 
-/// Whether the request carries a key that exists and has not expired. Marks
-/// the key as used, at most once a minute.
-pub async fn check(db: &PgPool, headers: &HeaderMap) -> bool {
+/// Whether the request carries a key that exists, has not expired and has
+/// `scope`. Marks the key as used, at most once a minute.
+pub async fn check(db: &PgPool, headers: &HeaderMap, scope: &str) -> bool {
     let Some(key) = from_headers(headers) else {
         return false;
     };
@@ -43,9 +50,10 @@ pub async fn check(db: &PgPool, headers: &HeaderMap) -> bool {
         return false;
     }
     let found: Option<(i64,)> = sqlx::query_as(
-        "SELECT id FROM api_keys WHERE key_hash = $1 AND (expires_at IS NULL OR expires_at > now())",
+        "SELECT id FROM api_keys WHERE key_hash = $1 AND $2 = ANY(scopes) AND (expires_at IS NULL OR expires_at > now())",
     )
     .bind(crate::auth::hash_token(&key))
+    .bind(scope)
     .fetch_optional(db)
     .await
     .ok()

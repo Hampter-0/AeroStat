@@ -182,8 +182,14 @@ pub async fn run(db: &PgPool, only: Option<&str>) -> anyhow::Result<()> {
             .execute(db)
             .await?;
         normal_now = normal.into_iter().filter(|id| ended.contains(id)).collect();
+        if !ended.is_empty() {
+            crate::live::publish(crate::live::Live::Status);
+        }
     }
     let normal = normal_now;
+    if !slow.is_empty() {
+        crate::live::publish(crate::live::Live::Status);
+    }
 
     if !slow.is_empty() {
         tracing::info!("{} service(s) answer slowly", slow.len());

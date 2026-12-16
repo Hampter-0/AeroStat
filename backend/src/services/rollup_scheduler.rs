@@ -9,7 +9,7 @@ use crate::site_settings;
 
 pub fn spawn(db: PgPool, redis: RedisPool) {
     tokio::spawn(async move {
-        if let Err(e) = crate::db::backfill(&db, &redis).await {
+        if let Err(e) = crate::db::backfill(&db, &redis, true).await {
             tracing::error!("Rollup backfill failed: {e}");
         }
 

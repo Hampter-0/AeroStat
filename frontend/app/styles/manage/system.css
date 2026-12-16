@@ -244,21 +244,6 @@
     font-weight: 600;
 }
 
-.channel-group {
-    padding: 14px 16px 16px;
-    border: 1px solid var(--border-soft);
-    border-radius: 10px;
-    gap: 12px;
-}
-
-.channel-group legend {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 0;
-    padding: 0 6px;
-}
-
 .notification-test {
     margin-top: 18px;
     padding-top: 16px;
@@ -316,17 +301,6 @@
     margin: 14px 0 0;
     color: var(--muted);
     font-size: 14px;
-}
-
-.config-example {
-    margin: 0;
-    padding: 12px 14px;
-    overflow-x: auto;
-    border-radius: 6px;
-    color: var(--text-soft);
-    background: var(--chip-bg);
-    font-size: 14px;
-    line-height: 1.6;
 }
 
 @media (max-width: 760px) {

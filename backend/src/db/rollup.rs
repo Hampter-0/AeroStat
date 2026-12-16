@@ -102,17 +102,24 @@ pub async fn day_status(
     }))
 }
 
+/// Works out the day's status for every service, or with `only_missing`
+/// only for services that have no saved day yet.
 pub async fn rollup_day(
     db: &PgPool,
     redis: &RedisPool,
     date: NaiveDate,
     tz: Tz,
+    only_missing: bool,
 ) -> anyhow::Result<()> {
     let date_text = date.format("%Y-%m-%d").to_string();
 
-    let service_ids: Vec<(String,)> = sqlx::query_as("SELECT id FROM services")
-        .fetch_all(db)
-        .await?;
+    let service_ids: Vec<(String,)> = sqlx::query_as(
+        "SELECT id FROM services s WHERE NOT $2 OR NOT EXISTS (SELECT 1 FROM daily_uptime d WHERE d.service_id = s.id AND d.day = $1)",
+    )
+    .bind(date)
+    .bind(only_missing)
+    .fetch_all(db)
+    .await?;
 
     for (service_id,) in service_ids {
         if let Some(rollup) = day_status(db, &service_id, date, tz).await? {
@@ -153,17 +160,28 @@ async fn save_day(
 pub async fn rollup_yesterday(db: &PgPool, redis: &RedisPool) -> anyhow::Result<()> {
     let tz = site_settings::timezone(db).await;
     let yesterday = site_settings::today(tz) - Duration::days(1);
-    rollup_day(db, redis, yesterday, tz).await?;
+    rollup_day(db, redis, yesterday, tz, false).await?;
     tracing::info!("Rolled up the uptime of {yesterday}");
     Ok(())
 }
 
-pub async fn backfill(db: &PgPool, redis: &RedisPool) -> anyhow::Result<()> {
+/// Works out the past days of uptime history. At startup `only_missing`
+/// skips the days that are already saved, so a restart doesn't redo two
+/// months of work. After the cache was cleared or the timezone changed,
+/// every day is worked out again.
+pub async fn backfill(db: &PgPool, redis: &RedisPool, only_missing: bool) -> anyhow::Result<()> {
     let tz = site_settings::timezone(db).await;
     let today = site_settings::today(tz);
     let mut days_back = 1;
     while days_back < HISTORY_DAYS {
-        rollup_day(db, redis, today - Duration::days(days_back), tz).await?;
+        rollup_day(
+            db,
+            redis,
+            today - Duration::days(days_back),
+            tz,
+            only_missing,
+        )
+        .await?;
         days_back += 1;
     }
     tracing::info!("Backfilled {} days of uptime history", HISTORY_DAYS - 1);

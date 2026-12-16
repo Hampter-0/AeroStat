@@ -28,6 +28,7 @@ pub fn build(state: AppState) -> Router {
         .route("/", get(root))
         .route("/health", get(health))
         .route("/api/status", get(status::get))
+        .route("/api/live", get(crate::live::public))
         .route("/api/calendar/{token}", get(maintenance::calendar))
         .route("/api/metrics", get(metrics::get))
         .route("/api/push/{token}", get(push::receive).post(push::receive))

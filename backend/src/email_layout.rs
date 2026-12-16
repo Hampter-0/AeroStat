@@ -491,7 +491,7 @@ pub async fn brand(db: &PgPool) -> Brand {
         .get(site_settings::SITE_NAME)
         .cloned()
         .filter(|name| !name.is_empty())
-        .unwrap_or_else(|| "AeroStat".to_string());
+        .unwrap_or_else(|| site_settings::DEFAULT_SITE_NAME.to_string());
     // The light accent of the theme: a changed colour, then the old accent
     // setting, then the theme's own.
     let is_color = |color: &String| color.len() == 7 && color.starts_with('#');

@@ -58,10 +58,6 @@ export function formatDayLong(iso: string, timezone: string): string {
   return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: timezone })
 }
 
-export function formatMonthYear(iso: string, timezone: string): string {
-  return new Date(iso).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: timezone })
-}
-
 export function formatTime(iso: string, timezone: string): string {
   return new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: timezone })
 }

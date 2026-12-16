@@ -28,14 +28,6 @@ export function IncidentMarker({ status, severity }: { status: string; severity:
   )
 }
 
-export function MaintenanceMarker({ status }: { status: string }) {
-  return (
-    <span className={'event-marker tone-' + maintenanceTone(status)}>
-      <StatusGlyph kind={maintenanceGlyph(status)} size={24} />
-    </span>
-  )
-}
-
 export function IncidentIcon({ status, severity }: { status: string; severity: string }) {
   return (
     <span className={'event-icon tone-' + incidentTone(status, severity)}>

@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import ArrowLink from '@/components/ArrowLink'
+import LiveRefresh from '@/components/LiveRefresh'
 import { AlertSmall, AlertTriangle, Arrow, Check, ExternalLink, Server, Tool } from '@/components/icons'
 import StatusGlyph, { type GlyphKind } from '@/components/StatusGlyph'
 import ActivityList from '@/components/manage/ActivityList'
@@ -7,6 +8,7 @@ import CopyButton from '@/components/manage/CopyButton'
 import DismissBackupWarning from '@/components/manage/dashboard/DismissBackupWarning'
 import DismissNotice from '@/components/manage/dashboard/DismissNotice'
 import { readDismissed } from '@/lib/dismissed'
+import { when } from '@/lib/when'
 import ResponseGroups, { type ResponseGroup } from '@/components/manage/dashboard/ResponseGroups'
 import type { ActivityResponse } from '@/lib/activity'
 import type { ManageService, ManageServicesResponse } from '@/lib/services'
@@ -49,31 +51,40 @@ export default async function ManageOverviewPage() {
   const canMaintenance = can(user, 'maintenance.view')
   const canServices = can(user, 'services.view')
 
-  const services: ServiceStatus[] = await getPanelStatus()
-  const dashboard = await manageFetch<DashboardData>('/dashboard')
-  const version = await getVersionInfo()
-  let activity: ActivityResponse | null = null
-  if (can(user, 'activity.view')) {
-    activity = await manageFetch<ActivityResponse>('/activity?per_page=' + RECENT_ACTIVITY)
-  }
+  const [services, dashboard, version, activity, incidents, maintenance, manageServices, dismissed] = await Promise.all([
+    getPanelStatus(),
+    manageFetch<DashboardData>('/dashboard'),
+    getVersionInfo(),
+    when(can(user, 'activity.view'), function () {
+      return manageFetch<ActivityResponse>('/activity?per_page=' + RECENT_ACTIVITY)
+    }),
+    when(canIncidents, getIncidents),
+    when(canMaintenance, getAllMaintenance),
+    when(canServices, function () {
+      return manageFetch<ManageServicesResponse>('/services')
+    }),
+    readDismissed(),
+  ])
   const now = currentTimeMs()
 
+  const ongoingIds = (incidents || [])
+    .filter(function (incident) {
+      return incident.status !== 'resolved'
+    })
+    .map(function (incident) {
+      return String(incident.id)
+    })
   const ongoing: IncidentDetail[] = []
-  if (canIncidents) {
-    for (const incident of await getIncidents()) {
-      if (incident.status !== 'resolved') {
-        const detail = await getIncident(String(incident.id))
-        if (detail) {
-          ongoing.push(detail)
-        }
-      }
+  for (const detail of await Promise.all(ongoingIds.map(getIncident))) {
+    if (detail) {
+      ongoing.push(detail)
     }
   }
 
   const inProgress: MaintenanceWindow[] = []
   const upcoming: MaintenanceWindow[] = []
-  if (canMaintenance) {
-    for (const item of await getAllMaintenance()) {
+  if (maintenance) {
+    for (const item of maintenance) {
       if (item.status === 'in_progress') {
         inProgress.push(item)
       } else if (item.status === 'scheduled' && new Date(item.scheduled_start).getTime() - now < UPCOMING_DAYS * 86400000) {
@@ -110,8 +121,7 @@ export default async function ManageOverviewPage() {
 
   const serviceUrls = new Map<string, string>()
   const expiring: ManageService[] = []
-  if (canServices) {
-    const manageServices = await manageFetch<ManageServicesResponse>('/services')
+  if (manageServices) {
     for (const service of manageServices.services) {
       serviceUrls.set(service.id, service.url)
       if (service.cert_expires_at && service.cert_warn_days) {
@@ -126,7 +136,6 @@ export default async function ManageOverviewPage() {
     })
   }
 
-  const dismissed = await readDismissed()
   let updateKey = ''
   if (version) {
     updateKey = 'update-' + version.latest
@@ -272,6 +281,7 @@ export default async function ManageOverviewPage() {
   return (
     <div className="manage-page">
       <PageHeader title={<>Welcome, {user.username}</>} description="How your services are doing right now." />
+      <LiveRefresh url="/manage/live" types={['status']} gapMs={3000} fallbackMs={60 * 1000} />
 
       {can(user, 'system.view') && version && version.update_available && showUpdate && (
         <section className="update-notice">

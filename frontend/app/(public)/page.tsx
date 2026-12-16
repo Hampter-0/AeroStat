@@ -35,17 +35,19 @@ export default async function Home() {
   const renderedAt = currentTimeMs()
 
   try {
-    services = await getStatus()
-    maintenanceWindows = await getAllMaintenance()
-    incidents = await getIncidents()
+    const pastFrom = new Date(renderedAt - (PAST_DAYS + 1) * 24 * 60 * 60 * 1000).toISOString()
+    const pastTo = new Date(renderedAt + 60 * 1000).toISOString()
+    const loaded = await Promise.all([getStatus(), getAllMaintenance(), getIncidents(), getIncidentsBetween(pastFrom, pastTo), getResponseTimes('day', '')])
+    services = loaded[0]
+    maintenanceWindows = loaded[1]
+    incidents = loaded[2]
+    pastIncidents = loaded[3]
+    responseTimes = loaded[4]
     uptimeResults = await Promise.all(
       services.map(function (service) {
         return getUptime(service.id)
       })
     )
-    const pastFrom = new Date(renderedAt - (PAST_DAYS + 1) * 24 * 60 * 60 * 1000).toISOString()
-    pastIncidents = await getIncidentsBetween(pastFrom, new Date(renderedAt + 60 * 1000).toISOString())
-    responseTimes = await getResponseTimes('day', '')
   } catch {
     backendIsDown = true
   }

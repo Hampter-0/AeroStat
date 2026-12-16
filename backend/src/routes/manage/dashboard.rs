@@ -145,9 +145,7 @@ async fn backup_failure(state: &AppState, user: &CurrentUser) -> Option<crate::b
     if !user.has("system.backups") {
         return None;
     }
-    let (value,): (String,) = sqlx::query_as("SELECT value FROM settings WHERE key = $1")
-        .bind(crate::backups::FAILURE_KEY)
-        .fetch_optional(&state.db)
+    let value = crate::site_settings::get(&state.db, crate::backups::FAILURE_KEY)
         .await
         .ok()??;
     let failure: crate::backups::Failure = serde_json::from_str(&value).ok()?;

@@ -1,4 +1,5 @@
 import { getAllMaintenance, getIncidents, getStatus } from './api'
+import { when } from './when'
 
 export type OverallStatus = 'operational' | 'degraded' | 'outage' | 'maintenance' | 'no_services'
 
@@ -60,13 +61,7 @@ export interface PublicServiceDetail extends PublicService {
 }
 
 export async function getPublicStatus(withUptime: boolean = false): Promise<PublicStatus> {
-  const services = await getStatus()
-  let uptimes: Record<string, PublicUptime> | null = null
-  if (withUptime) {
-    uptimes = await getUptimes()
-  }
-  const incidents = await getIncidents()
-  const maintenance = await getAllMaintenance()
+  const [services, uptimes, incidents, maintenance] = await Promise.all([getStatus(), when(withUptime, getUptimes), getIncidents(), getAllMaintenance()])
 
   const publicServices: PublicService[] = []
   let lastChecked: string | null = null

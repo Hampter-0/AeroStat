@@ -442,6 +442,7 @@ pub async fn update(
         site_settings::store(&mut *tx, key, value.as_deref().unwrap_or("")).await?;
     }
     tx.commit().await?;
+    crate::site_settings::forget();
     site_settings::apply_block_private(&state.db).await;
 
     if !changed.is_empty() {
@@ -463,7 +464,7 @@ pub async fn update(
         let db = state.db.clone();
         let redis = state.redis.clone();
         tokio::spawn(async move {
-            if let Err(e) = crate::db::backfill(&db, &redis).await {
+            if let Err(e) = crate::db::backfill(&db, &redis, false).await {
                 tracing::error!("Backfill after timezone change failed: {e}");
             }
         });

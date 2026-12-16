@@ -1,28 +1,16 @@
+import { cache } from 'react'
 import type { Incident, IncidentDetail, MaintenanceDetail, MaintenanceWindow, ResponseTimes, ServiceStatus, UptimeHistory, UptimeStats } from './types'
 import { affectedLabels } from './affected'
 
 const API_URL = process.env.API_URL
 
-export async function getStatus(): Promise<ServiceStatus[]> {
+export const getStatus = cache(async function (): Promise<ServiceStatus[]> {
   const res = await fetch(`${API_URL}/api/status`, { cache: 'no-store' })
   if (!res.ok) {
     throw new Error(`Failed to fetch status: ${res.status}`)
   }
   return res.json()
-}
-
-export async function getServiceNames(): Promise<Map<string, string>> {
-  const names = new Map<string, string>()
-  try {
-    const services = await getStatus()
-    for (const service of services) {
-      names.set(service.id, service.name)
-    }
-  } catch {
-    return names
-  }
-  return names
-}
+})
 
 export async function getUptimeHistory(serviceId: string, page: number): Promise<UptimeHistory | null> {
   try {
@@ -79,14 +67,6 @@ export async function getAffectedLabels(affected: string[] | null): Promise<stri
   }
 }
 
-export async function getUpcomingMaintenance(): Promise<MaintenanceWindow[]> {
-  const res = await fetch(`${API_URL}/api/maintenance`, { cache: 'no-store' })
-  if (!res.ok) {
-    throw new Error(`Failed to fetch maintenance: ${res.status}`)
-  }
-  return res.json()
-}
-
 export async function getUptime(serviceId: string): Promise<UptimeStats> {
   const res = await fetch(`${API_URL}/api/uptime/${serviceId}`, { cache: 'no-store' })
   if (!res.ok) {
@@ -129,7 +109,7 @@ export async function getAllMaintenance(): Promise<MaintenanceWindow[]> {
   }
   return res.json()
 }
-export async function getIncident(id: string): Promise<IncidentDetail | null> {
+export const getIncident = cache(async function (id: string): Promise<IncidentDetail | null> {
   const res = await fetch(`${API_URL}/api/incidents/${encodeURIComponent(id)}`, { cache: 'no-store' })
   if (res.status === 404 || res.status === 400) {
     return null
@@ -138,9 +118,9 @@ export async function getIncident(id: string): Promise<IncidentDetail | null> {
     throw new Error(`Failed to fetch incident ${id}: ${res.status}`)
   }
   return res.json()
-}
+})
 
-export async function getMaintenance(id: string): Promise<MaintenanceDetail | null> {
+export const getMaintenance = cache(async function (id: string): Promise<MaintenanceDetail | null> {
   const res = await fetch(`${API_URL}/api/maintenance/${encodeURIComponent(id)}`, { cache: 'no-store' })
   if (res.status === 404 || res.status === 400) {
     return null
@@ -149,4 +129,4 @@ export async function getMaintenance(id: string): Promise<MaintenanceDetail | nu
     throw new Error(`Failed to fetch maintenance ${id}: ${res.status}`)
   }
   return res.json()
-}
+})

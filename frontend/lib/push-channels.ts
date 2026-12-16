@@ -114,12 +114,3 @@ export const PUSH_CHANNELS: PushChannel[] = [
   },
 ]
 
-export function pushName(kind: string): string {
-  const found = PUSH_CHANNELS.find(function (channel) {
-    return channel.kind === kind
-  })
-  if (found) {
-    return found.name
-  }
-  return kind
-}

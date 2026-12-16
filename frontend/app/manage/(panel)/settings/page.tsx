@@ -12,6 +12,7 @@ import type { DockerHostsResponse } from '@/lib/docker'
 import { envDefaults, getSiteConfig } from '@/lib/branding'
 import { can, manageFetch, requireUser } from '@/lib/manage'
 import type { NotificationSettings, TemplatesView } from '@/lib/notifications'
+import { when } from '@/lib/when'
 import PageHeader from '@/components/manage/PageHeader'
 import GeneralTab from '@/components/manage/settings/tabs/GeneralTab'
 import AppearanceTab from '@/components/manage/settings/tabs/AppearanceTab'
@@ -75,17 +76,15 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const { tab } = await searchParams
 
   if (tabs.length === 1 && tabs[0].id === 'notifications') {
-    const onlyNotifications = await manageFetch<NotificationSettings>('/notifications')
-    const onlyTemplates = await manageFetch<TemplatesView>('/notifications/templates')
+    const [onlyNotifications, onlyTemplates, onlyConfig] = await Promise.all([manageFetch<NotificationSettings>('/notifications'), manageFetch<TemplatesView>('/notifications/templates'), getSiteConfig()])
     return (
       <div className="manage-page">
         <PageHeader title="Settings" description="Where the status page sends notifications." />
-        <NotificationsTab notifications={onlyNotifications} templates={onlyTemplates} siteName={(await getSiteConfig()).siteName} />
+        <NotificationsTab notifications={onlyNotifications} templates={onlyTemplates} siteName={onlyConfig.siteName} />
       </div>
     )
   }
 
-  const settings = await manageFetch<ManageSettings>('/settings')
   const defaults = envDefaults()
 
   let activeTab = tabs[0].id
@@ -95,38 +94,40 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     }
   }
 
-  let seenIp: string | null = null
-  let privatePage: { enabled: boolean; has_password: boolean } | null = null
-  if (activeTab === 'general') {
-    const store = await headers()
-    seenIp = await clientIp(store.get('x-forwarded-for'), store.get('x-aerostat-peer'))
-    privatePage = await manageFetch<{ enabled: boolean; has_password: boolean }>('/settings/private-page')
-  }
-
-  let dockerHosts: DockerHostsResponse | null = null
-  if (activeTab === 'docker') {
-    try {
-      dockerHosts = await manageFetch<DockerHostsResponse>('/docker-hosts')
-    } catch {
-      dockerHosts = null
-    }
-  }
-
-  let notifications: NotificationSettings | null = null
-  let templates: TemplatesView | null = null
-  let email: EmailInfo | null = null
-  let emailLayout: EmailLayoutData | null = null
-  if (activeTab === 'email') {
-    email = await manageFetch<EmailInfo>('/email')
-    emailLayout = await manageFetch<EmailLayoutData>('/email/layout')
-  }
+  const general = activeTab === 'general'
+  const [settings, seenIp, privatePage, dockerHosts, email, emailLayout, loadedThemes, notifications, templates] = await Promise.all([
+    manageFetch<ManageSettings>('/settings'),
+    when(general, async function () {
+      const store = await headers()
+      return clientIp(store.get('x-forwarded-for'), store.get('x-aerostat-peer'))
+    }),
+    when(general, function () {
+      return manageFetch<{ enabled: boolean; has_password: boolean }>('/settings/private-page')
+    }),
+    when(activeTab === 'docker', function () {
+      return manageFetch<DockerHostsResponse>('/docker-hosts').catch(function () {
+        return null
+      })
+    }),
+    when(activeTab === 'email', function () {
+      return manageFetch<EmailInfo>('/email')
+    }),
+    when(activeTab === 'email', function () {
+      return manageFetch<EmailLayoutData>('/email/layout')
+    }),
+    when(activeTab === 'code' || activeTab === 'appearance', function () {
+      return manageFetch<CodeTheme[]>('/code-themes')
+    }),
+    when(activeTab === 'notifications', function () {
+      return manageFetch<NotificationSettings>('/notifications')
+    }),
+    when(activeTab === 'notifications', function () {
+      return manageFetch<TemplatesView>('/notifications/templates')
+    }),
+  ])
   let codeThemes: CodeTheme[] = []
-  if (activeTab === 'code' || activeTab === 'appearance') {
-    codeThemes = await manageFetch<CodeTheme[]>('/code-themes')
-  }
-  if (activeTab === 'notifications') {
-    notifications = await manageFetch<NotificationSettings>('/notifications')
-    templates = await manageFetch<TemplatesView>('/notifications/templates')
+  if (loadedThemes) {
+    codeThemes = loadedThemes
   }
 
   let timezone = settings.defaults.timezone
