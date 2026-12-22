@@ -4,6 +4,13 @@ What changed in each release. The GitHub release for a version shows its section
 
 Add a section per release, newest first, with the version as the heading (`## 1.2.3`). Use `###` headings inside it, for example New, Fixes and Changes.
 
+## 0.45.0
+
+### Changes
+
+- **See how far an update is.** After **Update now** the Updates tab shows the steps: start, download, restart. The button is gone while an update runs, so you can't start it twice. The page reloads by itself when the update is done and says which version runs now.
+- **Why an update failed.** Admins see the last lines of the output when an update from the panel fails. When the update finished but the version stayed the same, the page says to check `AEROSTAT_VERSION`.
+
 ## 0.44.1
 
 ### New
