@@ -28,7 +28,7 @@ const DETAIL_HEADERS: [&str; 6] = [
     "cf-ray",
 ];
 
-pub const CHECK_TYPES: [&str; 17] = [
+pub const CHECK_TYPES: [&str; 26] = [
     "http",
     "tcp",
     "dns",
@@ -46,6 +46,15 @@ pub const CHECK_TYPES: [&str; 17] = [
     "push",
     "websocket",
     "alert",
+    "browser",
+    "snmp",
+    "radius",
+    "steam",
+    "mqtt",
+    "kafka",
+    "grpc",
+    "sqlserver",
+    "mongodb",
 ];
 pub const DNS_RECORD_TYPES: [&str; 5] = ["A", "AAAA", "CNAME", "MX", "TXT"];
 pub const HTTP_METHODS: [&str; 7] = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
@@ -57,7 +66,7 @@ pub const CHECK_COLUMNS: &str = "id, check_type, url, expected_status, keyword, 
     dns_record_type, dns_expected, cert_warn_days, cert_checked_at, http_method, http_headers, \
     http_body, auth_type, auth_username, auth_secret, ignore_tls, timeout_seconds, max_redirects, \
     upside_down, down_after_checks, retry_interval_seconds, check_interval_seconds, json_path, \
-    json_expected, http_proxy, client_cert, client_key, \
+    json_expected, http_proxy, client_cert, client_key, use_tls, probe_query, \
     GREATEST(last_push_at, push_started_at) AS push_base, \
     (SELECT address FROM docker_hosts WHERE docker_hosts.id = services.docker_host_id) AS docker_address";
 
@@ -102,6 +111,10 @@ pub struct CheckableService {
     pub client_cert: Option<String>,
     /// Its private key, encrypted with SECRET_KEY.
     pub client_key: Option<String>,
+    /// TLS from the start, for brokers, databases and gRPC.
+    pub use_tls: bool,
+    /// What to ask for: an SNMP OID, an MQTT topic or a gRPC service name.
+    pub probe_query: Option<String>,
     /// The last heartbeat, or when waiting for one started.
     pub push_base: Option<DateTime<Utc>>,
     /// The address of the chosen Docker host; None means the default one.
@@ -120,6 +133,11 @@ pub async fn check_service(
     client: &reqwest::Client,
     service: &CheckableService,
 ) -> Option<CheckResult> {
+    // Waiting for the browser is not part of the response time.
+    let _turn = match service.check_type.as_str() {
+        "browser" => super::browser::turn().await,
+        _ => None,
+    };
     let start = Instant::now();
     let timeout = service.timeout();
     let outcome = match service.check_type.as_str() {
@@ -146,6 +164,17 @@ pub async fn check_service(
                 Err(reason) => Err(failed(reason)),
             }
         }
+        "browser" => super::browser::run(service, timeout)
+            .await
+            .map(|_| None)
+            .map_err(failed),
+        other if super::protocols::handles(other) => match auth_secret(service) {
+            Ok(secret) => super::protocols::run(client, service, &secret, timeout)
+                .await
+                .map(|_| None)
+                .map_err(failed),
+            Err(failure) => Err(failure),
+        },
         other => super::probes::run(other, &service.url, timeout)
             .await
             .map(|_| None)

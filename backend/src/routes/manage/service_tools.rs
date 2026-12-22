@@ -20,7 +20,7 @@ const COPY_COLUMNS: &str = "check_type, url, group_id, expected_status, keyword,
     dns_record_type, dns_expected, cert_warn_days, check_interval_seconds, docker_host_id, \
     slow_above_ms, http_method, http_headers, http_body, auth_type, auth_username, auth_secret, \
     ignore_tls, timeout_seconds, max_redirects, upside_down, down_after_checks, \
-    retry_interval_seconds, json_path, json_expected, http_proxy, client_cert, client_key, \
+    retry_interval_seconds, json_path, json_expected, http_proxy, client_cert, client_key, use_tls, probe_query, \
     notify_channels, resend_minutes, description, public_link, show_on_page";
 
 #[derive(Serialize)]

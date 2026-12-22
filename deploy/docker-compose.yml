@@ -52,6 +52,9 @@ services:
       - backups:/data/backups
       - updates:/data/updates
       - secrets:/secrets:ro
+    networks:
+      - default
+      - browser
     environment:
       DATABASE_URL: ${DATABASE_URL:-}
       DATABASE_MAX_CONNECTIONS: ${DATABASE_MAX_CONNECTIONS:-20}
@@ -63,6 +66,7 @@ services:
       LOGIN_LOCKOUT_MINUTES: ${LOGIN_LOCKOUT_MINUTES:-15}
       UPDATE_CHECK: ${UPDATE_CHECK:-true}
       DOCKER_HOST: ${DOCKER_HOST:-http://docker-proxy:2375}
+      BROWSER_URL: ${BROWSER_URL:-http://browser:3000}
       SECRET_KEY: ${SECRET_KEY:-}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-}
@@ -83,6 +87,33 @@ services:
       CONTAINERS: 1
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
+
+  # Opens pages for checks of the type Page in a real browser. It uses up to
+  # 1 GB of memory, so it is off by default. It has a network of its own with
+  # only the backend, so a page it opens can't reach the other containers.
+  # Start it with: docker compose --profile browser up -d
+  browser:
+    image: gotenberg/gotenberg:9-chromium
+    restart: unless-stopped
+    profiles: ["browser"]
+    networks:
+      - browser
+    mem_limit: 1g
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    command:
+      - gotenberg
+      - --api-timeout=65s
+      - --api-disable-download-from
+      - --webhook-disable
+      - --chromium-max-concurrency=1
+      - --chromium-max-memory=800MB
+      - --chromium-idle-shutdown-timeout=10m
+      # Local files, and the addresses where cloud servers hand out keys.
+      - --chromium-deny-list=^file:(?!//\/tmp/).*
+      - --chromium-deny-list=^https?://(169\.254\.169\.254|169\.254\.170\.2|100\.100\.100\.200|\[fd00:ec2::254\])([:/]|$$)
+      - --chromium-deny-private-ips=${BROWSER_BLOCK_PRIVATE:-false}
+      - --log-level=warn
 
   # Installs updates when an admin presses Update now in the panel, with
   # docker compose pull and up -d for this project and its compose files.
@@ -202,6 +233,9 @@ services:
     command: ["tunnel", "--no-autoupdate", "run"]
     environment:
       TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+
+networks:
+  browser:
 
 volumes:
   postgres-data:

@@ -74,6 +74,8 @@ pub struct ServiceRow {
     client_cert: Option<String>,
     /// The key itself never leaves the server.
     has_client_key: bool,
+    use_tls: bool,
+    probe_query: Option<String>,
     /// The secret of the push URL, only for people who may edit services.
     push_token: Option<String>,
     last_push_at: Option<chrono::DateTime<chrono::Utc>>,
@@ -161,6 +163,11 @@ pub struct ServiceBody {
     /// A new private key. Empty keeps the saved one.
     #[serde(default)]
     client_key: Option<String>,
+    #[serde(default)]
+    use_tls: bool,
+    /// An SNMP OID, an MQTT topic or a gRPC service name.
+    #[serde(default)]
+    probe_query: Option<String>,
     /// Left out or null sends to every channel.
     #[serde(default)]
     notify_channels: Option<Vec<String>>,
@@ -233,6 +240,8 @@ struct CleanService {
     client_cert: Option<String>,
     /// The new private key, already encrypted. None keeps the saved one.
     client_key: Option<String>,
+    use_tls: bool,
+    probe_query: Option<String>,
     notify_channels: Option<Vec<String>>,
     resend_minutes: Option<i32>,
     description: Option<String>,
@@ -504,6 +513,8 @@ fn clean_service(body: ServiceBody) -> Result<CleanService, ApiError> {
         http_proxy: None,
         client_cert: None,
         client_key: None,
+        use_tls: false,
+        probe_query: None,
         notify_channels,
         resend_minutes,
         description,
@@ -533,6 +544,10 @@ fn clean_service(body: ServiceBody) -> Result<CleanService, ApiError> {
         clean.http_body = None;
         clean.json_path = None;
         clean.json_expected = None;
+    } else if check_type == "browser" {
+        clean.url = clean_url(&body.url)?;
+        clean.keyword = clean_text(body.keyword.clone(), 200, "keyword")?;
+        clean.keyword_absent = clean.keyword.is_some() && body.keyword_absent;
     } else if check_type == "tcp" {
         clean.url = clean_tcp_target(&body.url)?;
     } else if check_type == "ping" {
@@ -542,6 +557,7 @@ fn clean_service(body: ServiceBody) -> Result<CleanService, ApiError> {
         clean.docker_host_id = body.docker_host_id;
     } else if let Some(port) = crate::services::probes::default_port(&check_type) {
         clean.url = clean_server(&body.url, port)?;
+        clean_protocol(&body, &mut clean)?;
     } else if check_type == "dns" {
         clean.url = clean_dns_name(&body.url)?;
         let record = body
@@ -574,6 +590,63 @@ fn clean_service(body: ServiceBody) -> Result<CleanService, ApiError> {
         clean_request(&body, &mut clean)?;
     }
     Ok(clean)
+}
+
+/// The options of the checks in `services::protocols`. A password, community,
+/// shared secret or key is kept as a bearer secret when it has no username.
+fn clean_protocol(body: &ServiceBody, clean: &mut CleanService) -> Result<(), ApiError> {
+    let check_type = clean.check_type.as_str();
+    if matches!(check_type, "mqtt" | "kafka" | "grpc" | "mongodb") {
+        clean.use_tls = body.use_tls;
+        clean.ignore_tls = body.use_tls && body.ignore_tls;
+    }
+    match check_type {
+        "snmp" => {
+            clean.probe_query = clean_text(body.probe_query.clone(), 200, "OID")?;
+            let oid = clean.probe_query.as_deref();
+            if oid.is_some_and(|oid| crate::services::protocols::encode_oid(oid).is_none()) {
+                return Err(ApiError::BadRequest(
+                    "Enter the OID as numbers with dots, like 1.3.6.1.2.1.1.3.0".into(),
+                ));
+            }
+            clean.json_expected = clean_text(body.json_expected.clone(), 500, "expected value")?;
+            clean.auth_type = "bearer".to_string();
+        }
+        "mqtt" => {
+            clean.probe_query = clean_text(body.probe_query.clone(), 200, "topic")?;
+            if clean.probe_query.is_some() {
+                clean.keyword = clean_text(body.keyword.clone(), 200, "message text")?;
+            }
+            clean.auth_username = clean_text(body.auth_username.clone(), 200, "username")?;
+            if clean.auth_username.is_some() {
+                clean.auth_type = "basic".to_string();
+            }
+        }
+        "grpc" => {
+            clean.probe_query = clean_text(body.probe_query.clone(), 200, "service name")?;
+        }
+        "radius" => {
+            clean.auth_username = clean_text(body.auth_username.clone(), 200, "username")?;
+            clean.auth_type = "bearer".to_string();
+        }
+        "steam" => clean.auth_type = "bearer".to_string(),
+        _ => {}
+    }
+    if clean.auth_type != "none" {
+        clean.auth_secret = seal_secret(body)?;
+    }
+    Ok(())
+}
+
+/// The password, token or key from the form, encrypted.
+fn seal_secret(body: &ServiceBody) -> Result<Option<String>, ApiError> {
+    let Some(secret) = clean_text(body.auth_secret.clone(), MAX_SECRET_CHARS, "password")? else {
+        return Ok(None);
+    };
+    let sealed = crate::two_factor::encrypt(secret.as_bytes()).map_err(|_| {
+        ApiError::BadRequest("Set SECRET_KEY to save a password or token for checks".into())
+    })?;
+    Ok(Some(sealed))
 }
 
 /// How an HTTP check asks: method, headers, body, sign-in, TLS and redirects.
@@ -611,12 +684,7 @@ fn clean_request(body: &ServiceBody, clean: &mut CleanService) -> Result<(), Api
         }
     }
     if auth_type != "none" {
-        if let Some(secret) = clean_text(body.auth_secret.clone(), MAX_SECRET_CHARS, "password")? {
-            let sealed = crate::two_factor::encrypt(secret.as_bytes()).map_err(|_| {
-                ApiError::BadRequest("Set SECRET_KEY to save a password or token for checks".into())
-            })?;
-            clean.auth_secret = Some(sealed);
-        }
+        clean.auth_secret = seal_secret(body)?;
     }
     clean.auth_type = auth_type;
 
@@ -715,6 +783,11 @@ pub(super) fn new_push_token() -> String {
     hex::encode(bytes)
 }
 
+/// When a saved password or token may stay. One that was given for another
+/// kind of check is never sent to the new address. $2 is the new type.
+const KEEPS_SECRET: &str =
+    "(check_type = $2 OR (check_type IN ('http', 'websocket') AND $2 IN ('http', 'websocket')))";
+
 /// A bearer token is needed, so one must be saved already or come with the
 /// form.
 async fn check_secret(
@@ -722,13 +795,19 @@ async fn check_secret(
     service: &CleanService,
     id: Option<&str>,
 ) -> Result<(), ApiError> {
-    if service.auth_type != "bearer" || service.auth_secret.is_some() {
+    // Without a community the usual one is used, "public".
+    let optional = service.check_type == "snmp";
+    if service.auth_type != "bearer" || service.auth_secret.is_some() || optional {
         return Ok(());
     }
     let saved = match id {
         Some(id) => {
-            sqlx::query_scalar("SELECT auth_secret IS NOT NULL FROM services WHERE id = $1")
+            let query = format!(
+                "SELECT auth_secret IS NOT NULL AND {KEEPS_SECRET} FROM services WHERE id = $1"
+            );
+            sqlx::query_scalar(sqlx::AssertSqlSafe(query))
                 .bind(id)
+                .bind(&service.check_type)
                 .fetch_optional(db)
                 .await?
                 .unwrap_or(false)
@@ -738,7 +817,12 @@ async fn check_secret(
     if saved {
         return Ok(());
     }
-    Err(ApiError::BadRequest("Enter the token".into()))
+    let text = match service.check_type.as_str() {
+        "radius" => "Enter the shared secret",
+        "steam" => "Enter the Steam Web API key",
+        _ => "Enter the token",
+    };
+    Err(ApiError::BadRequest(text.into()))
 }
 
 fn clean_statuses(statuses: &[i32]) -> Result<Vec<i32>, ApiError> {
@@ -860,6 +944,7 @@ pub async fn list(
                auth_secret IS NOT NULL AS has_auth_secret, ignore_tls, timeout_seconds, max_redirects,
                upside_down, down_after_checks, retry_interval_seconds, paused_at, json_path,
                json_expected, http_proxy, client_cert, client_key IS NOT NULL AS has_client_key,
+               use_tls, probe_query,
                push_token, last_push_at, notify_channels, resend_minutes, description, public_link,
                show_on_page,
                ARRAY(SELECT page_id FROM status_page_services sp WHERE sp.service_id = services.id ORDER BY page_id) AS page_ids
@@ -912,9 +997,10 @@ pub async fn create(
             ignore_tls, timeout_seconds, max_redirects, upside_down, down_after_checks,
             retry_interval_seconds, json_path, json_expected, http_proxy, client_cert, client_key,
             notify_channels, resend_minutes, description, public_link, show_on_page,
-            push_token, push_started_at, sort_order)
+            use_tls, probe_query, push_token, push_started_at, sort_order)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19,
             $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $33, $34, $35, $36, $37,
+            $38, $39,
             CASE WHEN $3 IN ('push', 'alert') THEN $32 END, CASE WHEN $3 = 'push' THEN now() END,
             (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM services WHERE group_id IS NOT DISTINCT FROM $5))
         "#,
@@ -956,6 +1042,8 @@ pub async fn create(
     .bind(&service.description)
     .bind(&service.public_link)
     .bind(service.show_on_page)
+    .bind(service.use_tls)
+    .bind(&service.probe_query)
     .execute(&mut *tx)
     .await?;
     set_pages(&mut tx, &id, page_ids).await?;
@@ -1031,14 +1119,14 @@ pub async fn update(
     // A new address or type means the stored certificate date may be wrong,
     // so it is read again on the next check.
     let mut tx = state.db.begin().await?;
-    let updated = sqlx::query(
+    let query = format!(
         r#"
         UPDATE services
         SET name = $1, check_type = $2, url = $3, group_id = $4, expected_status = $5, keyword = $6,
             keyword_absent = $7, dns_record_type = $8, dns_expected = $9, cert_warn_days = $10,
             check_interval_seconds = $11, docker_host_id = $13, slow_above_ms = $14,
             http_method = $15, http_headers = $16, http_body = $17, auth_type = $18, auth_username = $19,
-            auth_secret = CASE WHEN $18 = 'none' THEN NULL ELSE COALESCE($20, auth_secret) END,
+            auth_secret = CASE WHEN $18 = 'none' THEN NULL ELSE COALESCE($20, CASE WHEN {KEEPS_SECRET} THEN auth_secret END) END,
             ignore_tls = $21, timeout_seconds = $22, max_redirects = $23, upside_down = $24,
             down_after_checks = $25, retry_interval_seconds = $26,
             json_path = $27, json_expected = $28, http_proxy = $29, client_cert = $30,
@@ -1046,6 +1134,7 @@ pub async fn update(
             push_token = CASE WHEN $2 IN ('push', 'alert') THEN COALESCE(push_token, $32) ELSE push_token END,
             notify_channels = $33, resend_minutes = $34,
             description = $35, public_link = $36, show_on_page = $37,
+            use_tls = $38, probe_query = $39,
             push_started_at = CASE WHEN $2 <> 'push' THEN NULL
                 WHEN check_type <> 'push' OR check_interval_seconds <> $11 THEN now()
                 ELSE push_started_at END,
@@ -1057,48 +1146,51 @@ pub async fn update(
             cert_expires_at = CASE WHEN url = $3 AND check_type = $2 THEN cert_expires_at END,
             cert_warned_for = CASE WHEN url = $3 AND check_type = $2 THEN cert_warned_for END
         WHERE id = $12
-        "#,
-    )
-    .bind(&service.name)
-    .bind(&service.check_type)
-    .bind(&service.url)
-    .bind(&group_id)
-    .bind(&service.expected_status)
-    .bind(&service.keyword)
-    .bind(service.keyword_absent)
-    .bind(&service.dns_record_type)
-    .bind(&service.dns_expected)
-    .bind(service.cert_warn_days)
-    .bind(interval)
-    .bind(&id)
-    .bind(service.docker_host_id)
-    .bind(service.slow_above_ms)
-    .bind(&service.http_method)
-    .bind(&service.http_headers)
-    .bind(&service.http_body)
-    .bind(&service.auth_type)
-    .bind(&service.auth_username)
-    .bind(&service.auth_secret)
-    .bind(service.ignore_tls)
-    .bind(service.timeout_seconds)
-    .bind(service.max_redirects)
-    .bind(service.upside_down)
-    .bind(service.down_after_checks)
-    .bind(service.retry_interval_seconds)
-    .bind(&service.json_path)
-    .bind(&service.json_expected)
-    .bind(&service.http_proxy)
-    .bind(&service.client_cert)
-    .bind(&service.client_key)
-    .bind(new_push_token())
-    .bind(&service.notify_channels)
-    .bind(service.resend_minutes)
-    .bind(&service.description)
-    .bind(&service.public_link)
-    .bind(service.show_on_page)
-    .execute(&mut *tx)
-    .await?
-    .rows_affected();
+        "#
+    );
+    let updated = sqlx::query(sqlx::AssertSqlSafe(query))
+        .bind(&service.name)
+        .bind(&service.check_type)
+        .bind(&service.url)
+        .bind(&group_id)
+        .bind(&service.expected_status)
+        .bind(&service.keyword)
+        .bind(service.keyword_absent)
+        .bind(&service.dns_record_type)
+        .bind(&service.dns_expected)
+        .bind(service.cert_warn_days)
+        .bind(interval)
+        .bind(&id)
+        .bind(service.docker_host_id)
+        .bind(service.slow_above_ms)
+        .bind(&service.http_method)
+        .bind(&service.http_headers)
+        .bind(&service.http_body)
+        .bind(&service.auth_type)
+        .bind(&service.auth_username)
+        .bind(&service.auth_secret)
+        .bind(service.ignore_tls)
+        .bind(service.timeout_seconds)
+        .bind(service.max_redirects)
+        .bind(service.upside_down)
+        .bind(service.down_after_checks)
+        .bind(service.retry_interval_seconds)
+        .bind(&service.json_path)
+        .bind(&service.json_expected)
+        .bind(&service.http_proxy)
+        .bind(&service.client_cert)
+        .bind(&service.client_key)
+        .bind(new_push_token())
+        .bind(&service.notify_channels)
+        .bind(service.resend_minutes)
+        .bind(&service.description)
+        .bind(&service.public_link)
+        .bind(service.show_on_page)
+        .bind(service.use_tls)
+        .bind(&service.probe_query)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
     if updated == 0 {
         return Err(ApiError::NotFound);
     }

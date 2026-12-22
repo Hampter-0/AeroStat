@@ -6,7 +6,19 @@ Add a section per release, newest first, with the version as the heading (`## 1.
 
 ## 0.45.0
 
+### New
+
+- **Check a page in a real browser.** The new check type **Page in a real browser** opens a page with its scripts and can look for a word on it, so you notice when the site answers but stays blank. It needs the optional browser container. Download the new docker-compose.yml once and add `browser` to `COMPOSE_PROFILES`.
+- **Message brokers.** MQTT checks can sign in and wait for a message on a topic. Kafka checks ask a broker which requests it knows.
+- **More databases.** SQL Server and MongoDB, without a password.
+- **Network devices and sign-in servers.** SNMP v2c checks read one value from a switch, printer or UPS and can compare it. RADIUS checks use the shared secret.
+- **gRPC services.** Asks the standard health service, for the whole server or one service.
+- **Steam server list.** For game servers that don't answer a server info query. Needs a Steam Web API key.
+- **TLS for MQTT, Kafka, MongoDB and gRPC**, with a switch for self-signed certificates.
+
 ### Changes
+
+- **A saved password stays with its kind of check.** When you change the check type of a service, the password or token of the old type is removed instead of sent to the new address.
 
 - **See how far an update is.** After **Update now** the Updates tab shows the steps: start, download, restart. The button is gone while an update runs, so you can't start it twice. The page reloads by itself when the update is done and says which version runs now.
 - **Why an update failed.** Admins see the last lines of the output when an update from the panel fails. When the update finished but the version stayed the same, the page says to check `AEROSTAT_VERSION`.
