@@ -102,6 +102,9 @@ services:
       - -c
       - |
         chown 10001 /updates
+        # This image sets DOCKER_HOST to the socket. Compose would hand that
+        # to the backend, which has no socket and needs the proxy.
+        unset DOCKER_HOST
         label() { docker inspect "$$HOSTNAME" --format "{{ index .Config.Labels \"com.docker.compose.$$1\" }}"; }
         project=$$(label project)
         files=$$(label project.config_files | sed 's/^/-f /; s/,/ -f /g')

@@ -2,18 +2,37 @@
 //! containers there are. A host is the local socket, a socket proxy or a
 //! remote Docker over HTTP.
 
+use std::path::Path;
 use std::time::Duration;
 
 use serde::Serialize;
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 
+const DEFAULT_SOCKET: &str = "unix:///var/run/docker.sock";
+/// The proxy from the compose file.
+const DEFAULT_PROXY: &str = "http://docker-proxy:2375";
+
 /// The Docker that checks without a chosen host use: DOCKER_HOST, or the
 /// socket at its usual place.
 pub fn default_address() -> String {
-    match std::env::var("DOCKER_HOST") {
+    let address = match std::env::var("DOCKER_HOST") {
         Ok(value) if !value.trim().is_empty() => normalize(&value).unwrap_or(value),
-        _ => "unix:///var/run/docker.sock".to_string(),
+        _ => DEFAULT_SOCKET.to_string(),
+    };
+    let in_docker = Path::new("/.dockerenv").exists();
+    let has_socket = Path::new("/var/run/docker.sock").exists();
+    proxy_without_socket(address, in_docker, has_socket)
+}
+
+/// Updater containers from before 0.44.1 start the backend with DOCKER_HOST
+/// set to the socket, also when the socket is not mounted. The proxy is what
+/// the compose file meant.
+fn proxy_without_socket(address: String, in_docker: bool, has_socket: bool) -> String {
+    if address == DEFAULT_SOCKET && in_docker && !has_socket {
+        DEFAULT_PROXY.to_string()
+    } else {
+        address
     }
 }
 
@@ -182,4 +201,19 @@ async fn unix_request(socket: &str, path: &str) -> Result<(u16, String), String>
 #[cfg(not(unix))]
 async fn unix_request(socket: &str, _path: &str) -> Result<(u16, String), String> {
     Err(format!("The Docker socket {socket} only works when the backend runs on Linux. Use a Docker host over HTTP instead."))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_socket_in_docker_uses_the_proxy() {
+        let socket = || DEFAULT_SOCKET.to_string();
+        assert_eq!(proxy_without_socket(socket(), true, false), DEFAULT_PROXY);
+        assert_eq!(proxy_without_socket(socket(), true, true), DEFAULT_SOCKET);
+        assert_eq!(proxy_without_socket(socket(), false, false), DEFAULT_SOCKET);
+        let own = "http://10.0.0.5:2375".to_string();
+        assert_eq!(proxy_without_socket(own.clone(), true, false), own);
+    }
 }

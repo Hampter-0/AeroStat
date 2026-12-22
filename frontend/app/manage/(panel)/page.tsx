@@ -183,6 +183,18 @@ export default async function ManageOverviewPage() {
       .sort()
       .join(',')
   const showUpdate = updateKey !== '' && !dismissed.includes(updateKey)
+  const needIncident: string[] = []
+  if (can(user, 'incidents.create')) {
+    for (const service of unexplained) {
+      if (!stillDown.has(service.id) || !can(user, 'incidents.update')) {
+        needIncident.push('service=' + encodeURIComponent(service.id))
+      }
+    }
+  }
+  let createClass = 'button-primary'
+  if (needIncident.length > 1) {
+    createClass = 'button-secondary'
+  }
   const showDown = unexplained.length > 0 && !dismissed.includes(downKey)
   const showCerts = expiring.length > 0 && !dismissed.includes(certKey)
 
@@ -435,7 +447,7 @@ export default async function ManageOverviewPage() {
                     </Link>
                   )}
                   {(!resolved || !can(user, 'incidents.update')) && can(user, 'incidents.create') && (
-                    <Link href={'/manage/incidents/new?service=' + encodeURIComponent(service.id)} className="button-primary">
+                    <Link href={'/manage/incidents/new?service=' + encodeURIComponent(service.id)} className={createClass}>
                       Create incident
                     </Link>
                   )}
@@ -445,6 +457,11 @@ export default async function ManageOverviewPage() {
           </div>
           <div className="dashboard-warning-actions">
             <DismissNotice noticeKey={downKey} />
+            {needIncident.length > 1 && (
+              <Link href={'/manage/incidents/new?' + needIncident.join('&')} className="button-primary">
+                One incident for all {needIncident.length}
+              </Link>
+            )}
           </div>
         </section>
       )}

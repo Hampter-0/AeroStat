@@ -9,7 +9,7 @@ export const metadata = {
   title: 'New incident',
 }
 
-export default async function NewIncidentPage({ searchParams }: { searchParams: Promise<{ service?: string }> }) {
+export default async function NewIncidentPage({ searchParams }: { searchParams: Promise<{ service?: string | string[] }> }) {
   const user = await requireUser()
   if (!can(user, 'incidents.create')) {
     redirect('/manage')
@@ -18,9 +18,15 @@ export default async function NewIncidentPage({ searchParams }: { searchParams: 
   const services = await getPanelStatus()
   const { timezone } = await getSiteConfig()
   const { service } = await searchParams
+  let requested: string[] = []
+  if (Array.isArray(service)) {
+    requested = service
+  } else if (service) {
+    requested = [service]
+  }
   const preselected: string[] = []
   for (const candidate of services) {
-    if (candidate.id === service) {
+    if (requested.includes(candidate.id)) {
       preselected.push(candidate.id)
     }
   }

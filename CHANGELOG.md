@@ -4,6 +4,17 @@ What changed in each release. The GitHub release for a version shows its section
 
 Add a section per release, newest first, with the version as the heading (`## 1.2.3`). Use `###` headings inside it, for example New, Fixes and Changes.
 
+## 0.44.1
+
+### New
+
+- **One incident for everything that is down.** When two or more services are down without an incident, the dashboard has a button that opens a new incident with all of them filled in.
+
+### Fixes
+
+- **Docker container checks keep working after Update now.** An update from the panel started the backend with the Docker socket as its Docker address instead of the proxy, so every Docker container check went down with "The Docker socket /var/run/docker.sock is not available". The backend now uses the proxy when there is no socket. The updater in docker-compose.yml no longer passes on the wrong address.
+- **Docker hosts in the settings.** The Test button has its normal size again and the result shows below the host.
+
 ## 0.44.0
 
 ### New
