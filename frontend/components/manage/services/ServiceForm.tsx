@@ -5,6 +5,7 @@ import type { FormState } from '@/app/manage/actions'
 import { createService, updateService } from '@/app/manage/(panel)/services/actions'
 import { useResultToast } from '@/components/manage/toast/Toasts'
 import DockerTarget from '@/components/manage/services/DockerTarget'
+import ProtocolFields, { hasProtocolFields } from '@/components/manage/services/ProtocolFields'
 import PasswordInput from '@/components/manage/PasswordInput'
 import type { DockerHostsResponse } from '@/lib/docker'
 import { CHANNEL_OPTIONS } from '@/lib/notifications'
@@ -22,6 +23,8 @@ import {
 import { useFormSubmit, useKeepValuesSubmit } from '@/lib/use-form-submit'
 
 const initialState: FormState = { error: null, success: null }
+/** A real browser needs more time than the other checks. */
+const BROWSER_TIMEOUT = '30'
 
 export default function ServiceForm({
   groups,
@@ -231,7 +234,7 @@ export default function ServiceForm({
 
   const typeInfo = checkTypeInfo(checkType)
   let targetType = 'text'
-  if (checkType === 'http') {
+  if (checkType === 'http' || checkType === 'browser') {
     targetType = 'url'
   }
   const isAlert = checkType === 'alert'
@@ -252,10 +255,37 @@ export default function ServiceForm({
     targetValue = ''
   }
 
+  let sameType: ManageService | null = null
+  if (service && service.check_type === checkType) {
+    sameType = service
+  }
+  let timeoutValue = timeout
+  if (checkType === 'browser' && !sameType) {
+    timeoutValue = BROWSER_TIMEOUT
+  }
+
   let certificateHint = 'Leave empty to turn it off. Only for https:// addresses, checked every few hours.'
   if (certificateText) {
     certificateHint = 'The certificate is valid until ' + certificateText + '. Leave empty to turn the warning off.'
   }
+
+  const keywordFields = (
+    <div className="form-row">
+      <label>
+        <span>Keyword (optional)</span>
+        <input name="keyword" defaultValue={keyword} maxLength={200} placeholder="e.g. Welcome" />
+        <small className="field-hint">Looked for in the page, ignoring upper and lower case.</small>
+      </label>
+      <label>
+        <span>The keyword</span>
+        <select name="keyword_mode" defaultValue={keywordMode}>
+          <option value="present">Must be on the page</option>
+          <option value="absent">Must not be on the page</option>
+        </select>
+        <small className="field-hint">For example, down when the page says “Error”.</small>
+      </label>
+    </div>
+  )
 
   const intervalField = (
     <label>
@@ -396,21 +426,7 @@ export default function ServiceForm({
               <small className="field-hint">{certificateHint}</small>
             </label>
           </div>
-          <div className="form-row">
-            <label>
-              <span>Keyword (optional)</span>
-              <input name="keyword" defaultValue={keyword} maxLength={200} placeholder="e.g. Welcome" />
-              <small className="field-hint">Looked for in the page, ignoring upper and lower case.</small>
-            </label>
-            <label>
-              <span>The keyword</span>
-              <select name="keyword_mode" defaultValue={keywordMode}>
-                <option value="present">Must be on the page</option>
-                <option value="absent">Must not be on the page</option>
-              </select>
-              <small className="field-hint">For example, down when the page says “Error”.</small>
-            </label>
-          </div>
+          {keywordFields}
           <div className="form-row">
             <label>
               <span>JSON value (optional)</span>
@@ -425,6 +441,8 @@ export default function ServiceForm({
           </div>
         </>
       )}
+      {checkType === 'browser' && keywordFields}
+      {hasProtocolFields(checkType) && <ProtocolFields key={'protocol-' + checkType} checkType={checkType} service={sameType} />}
       {checkType === 'dns' && (
         <div className="form-row">
           <label>
@@ -563,7 +581,7 @@ export default function ServiceForm({
                 <label>
                   <span>Timeout</span>
                   <div className="interval-field">
-                    <input name="timeout_seconds" type="number" min={1} max={60} step={1} defaultValue={timeout} required aria-label="Timeout in seconds" />
+                    <input key={'timeout-' + timeoutValue} name="timeout_seconds" type="number" min={1} max={60} step={1} defaultValue={timeoutValue} required aria-label="Timeout in seconds" />
                     <span className="interval-suffix">seconds</span>
                   </div>
                   <small className="field-hint">A check that takes longer fails. Between 1 and 60.</small>

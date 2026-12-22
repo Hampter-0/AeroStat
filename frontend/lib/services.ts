@@ -43,6 +43,8 @@ export interface ManageService {
   http_proxy: string | null
   client_cert: string | null
   has_client_key: boolean
+  use_tls: boolean
+  probe_query: string | null
   push_token: string | null
   last_push_at: string | null
   notify_channels: string[] | null
@@ -103,6 +105,24 @@ export const CHECK_TYPES: CheckType[] = [
     target: 'URL to check',
     placeholder: 'https://example.com/health',
     hint: 'Up when it answers with one of the expected status codes.',
+  },
+  {
+    value: 'browser',
+    label: 'Page in a real browser',
+    group: 'Web',
+    short: 'Browser',
+    target: 'URL to open',
+    placeholder: 'https://example.com',
+    hint: 'Up when the page loads in a real browser, with its scripts. Needs the browser container, see the docs.',
+  },
+  {
+    value: 'grpc',
+    label: 'gRPC service',
+    group: 'Web',
+    short: 'gRPC',
+    target: 'Host and port',
+    placeholder: 'api.example.com:50051',
+    hint: 'Up when the gRPC health service says it is serving. The port is 50051 when you leave it out.',
   },
   {
     value: 'websocket',
@@ -168,6 +188,24 @@ export const CHECK_TYPES: CheckType[] = [
     hint: 'Up when the container runs and is not unhealthy. Needs the Docker socket mounted into the backend, see the docs.',
   },
   {
+    value: 'snmp',
+    label: 'SNMP device',
+    group: 'Network',
+    short: 'SNMP',
+    target: 'Host and port',
+    placeholder: 'switch.example.com',
+    hint: 'For switches, routers, printers and UPSes. Up when it answers over SNMP v2c. The port is 161 when you leave it out.',
+  },
+  {
+    value: 'radius',
+    label: 'RADIUS',
+    group: 'Network',
+    short: 'RADIUS',
+    target: 'Host and port',
+    placeholder: 'radius.example.com',
+    hint: 'Up when it gives an answer made with the shared secret. The port is 1812 when you leave it out.',
+  },
+  {
     value: 'postgres',
     label: 'PostgreSQL',
     group: 'Databases',
@@ -193,6 +231,42 @@ export const CHECK_TYPES: CheckType[] = [
     target: 'Host and port',
     placeholder: 'cache.example.com:6379',
     hint: 'Up when it answers PING. No password needed, the port is 6379 when you leave it out.',
+  },
+  {
+    value: 'sqlserver',
+    label: 'SQL Server',
+    group: 'Databases',
+    short: 'SQL Server',
+    target: 'Host and port',
+    placeholder: 'db.example.com:1433',
+    hint: 'Up when it answers like SQL Server. No password needed, the port is 1433 when you leave it out.',
+  },
+  {
+    value: 'mongodb',
+    label: 'MongoDB',
+    group: 'Databases',
+    short: 'MongoDB',
+    target: 'Host and port',
+    placeholder: 'db.example.com:27017',
+    hint: 'Up when it answers hello. No password needed, the port is 27017 when you leave it out.',
+  },
+  {
+    value: 'mqtt',
+    label: 'MQTT',
+    group: 'Message brokers',
+    short: 'MQTT',
+    target: 'Host and port',
+    placeholder: 'broker.example.com:1883',
+    hint: 'Up when the broker answers. The port is 1883 when you leave it out, brokers often use 8883 for TLS.',
+  },
+  {
+    value: 'kafka',
+    label: 'Kafka',
+    group: 'Message brokers',
+    short: 'Kafka',
+    target: 'Host and port',
+    placeholder: 'kafka.example.com:9092',
+    hint: 'Up when the broker says which requests it knows. No password needed, the port is 9092 when you leave it out.',
   },
   {
     value: 'smtp',
@@ -247,6 +321,15 @@ export const CHECK_TYPES: CheckType[] = [
     target: 'Server address',
     placeholder: 'play.example.com:27015',
     hint: 'Up when it answers a server info query. The port is 27015 when you leave it out.',
+  },
+  {
+    value: 'steam',
+    label: 'Steam server list',
+    group: 'Game servers',
+    short: 'Steam',
+    target: 'Server address',
+    placeholder: 'play.example.com:27015',
+    hint: 'Up when Steam lists the server. For servers that don’t answer a server info query. Needs a Steam Web API key.',
   },
 ]
 

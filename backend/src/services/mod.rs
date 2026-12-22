@@ -1,8 +1,10 @@
 pub mod address_guard;
+mod browser;
 pub mod checker;
 mod cleanup_scheduler;
 pub mod maintenance_repeat;
 pub mod probes;
+pub mod protocols;
 mod rollup_scheduler;
 pub mod scheduler;
 pub mod slow_checker;

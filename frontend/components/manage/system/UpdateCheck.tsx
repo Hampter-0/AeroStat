@@ -7,16 +7,13 @@ import { useConfirm } from '@/components/manage/confirm/Confirm'
 import CopyButton from '@/components/manage/CopyButton'
 import { UPDATE_COMMAND, UPDATER_DOCS } from '@/lib/update-command'
 import type { VersionInfo } from '@/lib/version'
+import type { UpdaterState } from '@/lib/updater'
+import { updateRunning } from '@/lib/updater'
 import { useResultToast } from '@/components/manage/toast/Toasts'
+import UpdateProgress from './UpdateProgress'
 
 const initialState: FormState = { error: null, success: null }
-
-export interface UpdaterState {
-  available: boolean
-  requested: boolean
-  status: string | null
-  log: string | null
-}
+const JUST_NOW_SECONDS = 15 * 60
 
 function InstallButton({ latest }: { latest: string }) {
   const [state, formAction, pending] = useActionState(startUpdate, initialState)
@@ -73,16 +70,23 @@ export default function UpdateCheck({
   }
 
   let canInstall = false
-  if (version.update_available && version.latest && updater && updater.available && !updater.requested && isAdmin) {
+  if (version.update_available && version.latest && updater && updater.available && isAdmin) {
     canInstall = true
   }
-  let updaterText = ''
-  if (updater && updater.requested) {
-    updaterText = 'The update starts in a few seconds.'
-  } else if (updater && updater.status && updater.status.startsWith('running')) {
-    updaterText = 'Updating now. AeroStat restarts in a moment.'
-  } else if (updater && updater.status && updater.status.startsWith('failed')) {
-    updaterText = 'The last update from the panel failed. Run the update command on the server to see why.'
+  let justFinished = false
+  if (updater && updater.phase === 'done' && updater.finished_seconds !== null && updater.finished_seconds < JUST_NOW_SECONDS) {
+    justFinished = true
+  }
+  let resultText = ''
+  let failed = false
+  if (updater && updater.phase === 'failed' && version.update_available) {
+    failed = true
+    resultText = 'The last update from the panel failed. AeroStat still runs v' + version.current + '.'
+  } else if (justFinished && version.update_available) {
+    resultText =
+      'The update finished, but AeroStat still runs v' + version.current + '. Check whether AEROSTAT_VERSION in .env pins a version.'
+  } else if (justFinished) {
+    resultText = 'The update finished. AeroStat now runs v' + version.current + '.'
   }
 
   let updaterOn = false
@@ -93,6 +97,10 @@ export default function UpdateCheck({
   let buttonText = 'Check for updates'
   if (pending) {
     buttonText = 'Checking…'
+  }
+
+  if (updater && updateRunning(updater.phase)) {
+    return <UpdateProgress from={version.current} to={version.latest} startPhase={updater.phase} />
   }
 
   return (
@@ -106,7 +114,7 @@ export default function UpdateCheck({
             Docker images are built.
           </small>
         )}
-        {updaterText && <small>{updaterText}</small>}
+        {resultText && !failed && <small>{resultText}</small>}
         {updater && updaterOn && <small>Updates from the panel are on.</small>}
         {updater && !updaterOn && (
           <small>
@@ -129,6 +137,12 @@ export default function UpdateCheck({
           {buttonText}
         </button>
       </div>
+      {failed && (
+        <div className="update-failed">
+          <p className="form-error">{resultText}</p>
+          {updater && updater.log && <pre tabIndex={0}>{updater.log}</pre>}
+        </div>
+      )}
     </form>
   )
 }

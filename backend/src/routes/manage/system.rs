@@ -228,7 +228,11 @@ pub async fn update_state(
     user: CurrentUser,
 ) -> Result<Json<crate::updater::UpdaterState>, ApiError> {
     user.require("system.view")?;
-    Ok(Json(crate::updater::state()))
+    let mut state = crate::updater::state();
+    if !user.is_admin {
+        state.log = None;
+    }
+    Ok(Json(state))
 }
 
 /// Starts an update through the updater container. Admins only, since it

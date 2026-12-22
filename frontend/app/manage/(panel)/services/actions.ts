@@ -130,6 +130,8 @@ function serviceBody(formData: FormData) {
     http_proxy: text(formData, 'http_proxy'),
     client_cert: text(formData, 'client_cert'),
     client_key: text(formData, 'client_key'),
+    use_tls: formData.get('use_tls') === 'on',
+    probe_query: text(formData, 'probe_query'),
     notify_channels: notifyChannels,
     resend_minutes: optionalNumber(formData, 'resend_minutes'),
     description: text(formData, 'description'),

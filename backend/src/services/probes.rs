@@ -22,6 +22,14 @@ pub fn default_port(check_type: &str) -> Option<u16> {
         "smtp" => Some(25),
         "imap" => Some(143),
         "pop3" => Some(110),
+        "snmp" => Some(161),
+        "radius" => Some(1812),
+        "steam" => Some(27015),
+        "mqtt" => Some(1883),
+        "kafka" => Some(9092),
+        "grpc" => Some(50051),
+        "sqlserver" => Some(1433),
+        "mongodb" => Some(27017),
         _ => None,
     }
 }
@@ -57,7 +65,7 @@ async fn resolve(target: &str) -> Result<SocketAddr, String> {
         .ok_or_else(|| "The host name could not be found.".to_string())
 }
 
-async fn connect(target: &str) -> Result<TcpStream, String> {
+pub(super) async fn connect(target: &str) -> Result<TcpStream, String> {
     let addresses = crate::services::address_guard::resolve_target(target).await?;
     match TcpStream::connect(addresses.as_slice()).await {
         Ok(stream) => Ok(stream),
