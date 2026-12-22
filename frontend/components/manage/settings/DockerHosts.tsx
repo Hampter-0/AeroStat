@@ -9,13 +9,13 @@ import type { DockerHostsResponse } from '@/lib/docker'
 
 const initialState: FormState = { error: null, success: null }
 
-function TestButton({ hostId }: { hostId: number | null }) {
+function HostRow({ id, name, detail, canDelete }: { id: number | null; name: string; detail: string; canDelete: boolean }) {
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null)
   const [testing, setTesting] = useState(false)
 
   function test() {
     setTesting(true)
-    listContainers(hostId).then(function (answer) {
+    listContainers(id).then(function (answer) {
       setTesting(false)
       if (answer.list) {
         let text = answer.list.containers.length + ' containers found'
@@ -39,11 +39,20 @@ function TestButton({ hostId }: { hostId: number | null }) {
   }
 
   return (
-    <div className="docker-test">
+    <div className="manage-list-row docker-host-row">
+      <div>
+        <strong>{name}</strong>
+        <span>{detail}</span>
+      </div>
       <button type="button" className="button-secondary" onClick={test} disabled={testing}>
         {label}
       </button>
-      {result && <span className={resultClass}>{result.text}</span>}
+      {canDelete && id !== null && <DeleteHost id={id} name={name} />}
+      {result && (
+        <p className={resultClass} role="status">
+          {result.text}
+        </p>
+      )}
     </div>
   )
 }
@@ -82,17 +91,11 @@ export default function DockerHosts({ data, canEdit }: { data: DockerHostsRespon
     <section className="manage-panel">
       <h2>Docker hosts</h2>
       <p className="panel-intro">
-        Docker checks ask Docker whether a container runs. This server uses the address below; add other servers that
-        share Docker over HTTP, preferably through a socket proxy.
+        Docker checks ask Docker whether a container runs. This server uses the address below. Add other servers
+        that share Docker over HTTP, preferably through a socket proxy.
       </p>
       <div className="manage-list">
-        <div className="manage-list-row docker-host-row">
-          <div>
-            <strong>This server</strong>
-            <span>{data.default_address}</span>
-          </div>
-          <TestButton hostId={null} />
-        </div>
+        <HostRow id={null} name="This server" detail={data.default_address} canDelete={false} />
         {data.hosts.map(function (host) {
           let usedText = 'Not used yet'
           if (host.services === 1) {
@@ -101,16 +104,13 @@ export default function DockerHosts({ data, canEdit }: { data: DockerHostsRespon
             usedText = 'Used by ' + host.services + ' services'
           }
           return (
-            <div className="manage-list-row docker-host-row" key={host.id}>
-              <div>
-                <strong>{host.name}</strong>
-                <span>
-                  {host.address}, {usedText.toLowerCase()}
-                </span>
-              </div>
-              <TestButton hostId={host.id} />
-              {canEdit && <DeleteHost id={host.id} name={host.name} />}
-            </div>
+            <HostRow
+              key={host.id}
+              id={host.id}
+              name={host.name}
+              detail={host.address + ', ' + usedText.toLowerCase()}
+              canDelete={canEdit}
+            />
           )
         })}
       </div>
