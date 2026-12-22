@@ -19,7 +19,13 @@ export const metadata = {
   title: 'Incident',
 }
 
-export default async function ManageIncidentPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ManageIncidentPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>
+  searchParams: Promise<{ reopen?: string }>
+}) {
   const user = await requireUser()
   if (!can(user, 'incidents.view')) {
     redirect('/manage')
@@ -38,6 +44,17 @@ export default async function ManageIncidentPage({ params }: { params: Promise<{
     meetingUrl = meeting.url
   } catch {
     meetingUrl = null
+  }
+
+  const stillDown: string[] = []
+  for (const service of services) {
+    if (service.status === 'offline' && (incident.affected_services || []).includes(service.id)) {
+      stillDown.push(service.name)
+    }
+  }
+  let startStatus = incident.status
+  if (incident.status === 'resolved' && (await searchParams).reopen === '1') {
+    startStatus = 'investigating'
   }
 
   const canEdit = can(user, 'incidents.edit')
@@ -71,9 +88,15 @@ export default async function ManageIncidentPage({ params }: { params: Promise<{
       {can(user, 'incidents.update') && (
         <section className="manage-panel">
           <h2>Post an update</h2>
+          {incident.status === 'resolved' && stillDown.length > 0 && (
+            <p className="panel-intro">
+              Still down: {stillDown.join(', ')}. Post an update with another status than Resolved to reopen this incident.
+            </p>
+          )}
           <PostUpdateForm
             parentId={incident.id}
-            currentStatus={incident.status}
+            currentStatus={startStatus}
+            stillDown={stillDown}
             statuses={INCIDENT_STATUSES}
             hints={STATUS_HINTS}
             action={postUpdate}

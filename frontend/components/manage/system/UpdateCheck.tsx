@@ -5,7 +5,7 @@ import type { FormState } from '@/app/manage/actions'
 import { checkForUpdates, startUpdate } from '@/app/manage/(panel)/settings/actions'
 import { useConfirm } from '@/components/manage/confirm/Confirm'
 import CopyButton from '@/components/manage/CopyButton'
-import { UPDATE_COMMAND } from '@/lib/update-command'
+import { UPDATE_COMMAND, UPDATER_DOCS } from '@/lib/update-command'
 import type { VersionInfo } from '@/lib/version'
 import { useResultToast } from '@/components/manage/toast/Toasts'
 
@@ -85,6 +85,11 @@ export default function UpdateCheck({
     updaterText = 'The last update from the panel failed. Run the update command on the server to see why.'
   }
 
+  let updaterOn = false
+  if (updater && updater.available) {
+    updaterOn = true
+  }
+
   let buttonText = 'Check for updates'
   if (pending) {
     buttonText = 'Checking…'
@@ -102,6 +107,15 @@ export default function UpdateCheck({
           </small>
         )}
         {updaterText && <small>{updaterText}</small>}
+        {updater && updaterOn && <small>Updates from the panel are on.</small>}
+        {updater && !updaterOn && (
+          <small>
+            Updates from the panel are off.{' '}
+            <a href={UPDATER_DOCS} target="_blank" rel="noreferrer">
+              How to turn them on
+            </a>
+          </small>
+        )}
         {version.update_available && version.release_url && (
           <a href={version.release_url} target="_blank" rel="noreferrer">
             See what&apos;s new in v{version.latest}

@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import { Check } from '@/components/icons'
+import { Calendar, Check } from '@/components/icons'
 import StatusGlyph, { type GlyphKind } from '@/components/StatusGlyph'
 
 export interface HistoryItem {
@@ -9,6 +9,8 @@ export interface HistoryItem {
   title: string
   badge: ReactNode
   at: string
+  /** The planned time, for maintenance. */
+  when?: string
   update: {
     label: string
     time: string
@@ -76,6 +78,11 @@ export default function HistoryMonth({
                 <strong>{item.title}</strong>
                 {item.badge}
               </span>
+              {item.when && (
+                <span className="history-event-when">
+                  <Calendar /> {item.when}
+                </span>
+              )}
               <span className="history-timeline">
                 <span className="history-update">
                   <span className={'history-marker tone-' + item.update.tone}>

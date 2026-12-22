@@ -39,6 +39,15 @@ pub struct Dashboard {
     /// The last backup that failed, while no newer backup worked. Only for
     /// people who may manage backups.
     backup_failure: Option<crate::backups::Failure>,
+    /// Services that never came back after their incident was resolved.
+    still_down: Vec<StillDown>,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct StillDown {
+    service_id: String,
+    incident_id: i64,
+    title: String,
 }
 
 #[derive(sqlx::FromRow)]
@@ -138,7 +147,35 @@ pub async fn get(
             downtime_minutes: (downtime_seconds.unwrap_or(0) + 59) / 60,
         },
         backup_failure: backup_failure(&state, &user).await,
+        still_down: still_down(&state, &user).await?,
     }))
+}
+
+async fn still_down(state: &AppState, user: &CurrentUser) -> Result<Vec<StillDown>, ApiError> {
+    if !user.has("incidents.view") {
+        return Ok(Vec::new());
+    }
+    let rows = sqlx::query_as(
+        r#"
+        SELECT s.id AS service_id, i.id AS incident_id, i.title
+        FROM services s
+        JOIN LATERAL (
+            SELECT status FROM metrics WHERE service_id = s.id ORDER BY checked_at DESC LIMIT 1
+        ) m ON m.status = 'offline'
+        JOIN LATERAL (
+            SELECT id, title, resolved_at FROM incidents
+            WHERE s.id = ANY(affected_services) AND resolved_at IS NOT NULL
+            ORDER BY resolved_at DESC LIMIT 1
+        ) i ON true
+        WHERE s.paused_at IS NULL AND NOT EXISTS (
+            SELECT 1 FROM metrics
+            WHERE service_id = s.id AND checked_at > i.resolved_at AND status = 'online'
+        )
+        "#,
+    )
+    .fetch_all(&state.db)
+    .await?;
+    Ok(rows)
 }
 
 async fn backup_failure(state: &AppState, user: &CurrentUser) -> Option<crate::backups::Failure> {

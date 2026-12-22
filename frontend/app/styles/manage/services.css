@@ -43,6 +43,10 @@
     gap: 8px;
 }
 
+.with-action > .header-actions {
+    flex: 0 0 auto;
+}
+
 .group-edit-form {
     width: 100%;
     padding: 16px;
@@ -570,7 +574,7 @@
 .board-services > .manage-empty,
 .board-rows .manage-empty {
     margin: 0;
-    padding: 0 20px;
+    padding: 8px 20px 10px;
 }
 
 .board-services > .link-button {
@@ -644,7 +648,7 @@
 
     .board-services > .manage-empty,
     .board-rows .manage-empty {
-        padding: 0 12px;
+        padding: 8px 12px 10px;
     }
 
     .board-services > .link-button {

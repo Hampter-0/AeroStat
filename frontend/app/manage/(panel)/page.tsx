@@ -29,6 +29,7 @@ interface DashboardData {
   response_times: { service_id: string; points: { hour: string; avg_ms: number | null }[] }[]
   stats: { days: number; incidents: number; mean_minutes_to_resolve: number | null; downtime_minutes: number }
   backup_failure?: { at: string; description: string; error: string } | null
+  still_down?: { service_id: string; incident_id: number; title: string }[]
 }
 
 const UPCOMING_DAYS = 7
@@ -119,6 +120,26 @@ export default async function ManageOverviewPage() {
     }
   }
 
+  const stillDown = new Map<string, { incident_id: number; title: string }>()
+  for (const item of dashboard.still_down || []) {
+    stillDown.set(item.service_id, item)
+  }
+  const downHintParts: string[] = []
+  if (
+    unexplained.some(function (service) {
+      return !stillDown.has(service.id)
+    })
+  ) {
+    downHintParts.push('Visitors see these services as down, but no incident or maintenance explains why.')
+  }
+  if (
+    unexplained.some(function (service) {
+      return stillDown.has(service.id)
+    })
+  ) {
+    downHintParts.push('A service that never came back after its incident was resolved is listed here too. Reopen the incident if the problem isn’t over.')
+  }
+
   const serviceUrls = new Map<string, string>()
   const expiring: ManageService[] = []
   if (manageServices) {
@@ -144,6 +165,10 @@ export default async function ManageOverviewPage() {
     'down-' +
     unexplained
       .map(function (service) {
+        const resolved = stillDown.get(service.id)
+        if (resolved) {
+          return service.id + '@' + resolved.incident_id
+        }
         return service.id
       })
       .sort()
@@ -387,23 +412,32 @@ export default async function ManageOverviewPage() {
         )}
       </section>
 
-      {can(user, 'incidents.create') && showDown && (
+      {(can(user, 'incidents.create') || can(user, 'incidents.update')) && showDown && (
         <section className="manage-panel dashboard-warning">
           <h2>
             <AlertTriangle size={16} /> Down without an incident
           </h2>
-          <p>Visitors see these services as down, but no incident or maintenance explains why.</p>
+          <p>{downHintParts.join(' ')}</p>
           <div className="manage-list">
             {unexplained.map(function (service) {
+              const resolved = stillDown.get(service.id)
               return (
                 <div className="manage-list-row" key={service.id}>
                   <div>
                     <strong>{service.name}</strong>
-                    {serviceUrls.has(service.id) && <span>{serviceUrls.get(service.id)}</span>}
+                    {!resolved && serviceUrls.has(service.id) && <span>{serviceUrls.get(service.id)}</span>}
+                    {resolved && <span>Still down after “{resolved.title}” was resolved</span>}
                   </div>
-                  <Link href={'/manage/incidents/new?service=' + encodeURIComponent(service.id)} className="button-primary">
-                    Create incident
-                  </Link>
+                  {resolved && can(user, 'incidents.update') && (
+                    <Link href={'/manage/incidents/' + resolved.incident_id + '?reopen=1'} className="button-primary">
+                      Reopen incident
+                    </Link>
+                  )}
+                  {(!resolved || !can(user, 'incidents.update')) && can(user, 'incidents.create') && (
+                    <Link href={'/manage/incidents/new?service=' + encodeURIComponent(service.id)} className="button-primary">
+                      Create incident
+                    </Link>
+                  )}
                 </div>
               )
             })}

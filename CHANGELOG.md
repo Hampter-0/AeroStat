@@ -4,6 +4,27 @@ What changed in each release. The GitHub release for a version shows its section
 
 Add a section per release, newest first, with the version as the heading (`## 1.2.3`). Use `###` headings inside it, for example New, Fixes and Changes.
 
+## 0.43.0
+
+### New
+
+- **Maintenance posts its own updates.** An In progress update is added when maintenance starts and a Completed update when it ends, so the timeline and the icons always match the status. Maintenance that already ended without one gets it during the update.
+- **All planned maintenance on the status page.** The first three planned windows show at the top, with a link to the rest, instead of only the nearest one.
+- **Still down after a resolved incident.** The overview lists services that never came back after their incident was resolved, with a button to reopen it. Resolving an incident while a service is still down asks to confirm first.
+- **Updates from the panel: on or off.** System → Updates says whether the updater container runs, with a link to how to turn it on.
+
+### Changes
+
+- **View as only looks.** Nothing can be changed while you view the panel as someone else. Forms are switched off and the backend refuses every change.
+- **Theme header and footer HTML** only show on the status page, never in the panel. CSS and JavaScript still work in both.
+- **Clearer maintenance times.** Updates say when they were posted, and the maintenance history shows the planned time of every window.
+
+### Fixes
+
+- **Recurring maintenance moved.** Posting Completed or In progress before the planned time also moved the next window of the series and changed its length. The series now keeps the planned time and length.
+- **Affected services list** on incident and maintenance pages opens on the right side at once instead of jumping up.
+- **Spacing** of the invite page, the open invites, the user page and the incident and maintenance lists in the panel.
+
 ## 0.42.1
 
 ### Fixes

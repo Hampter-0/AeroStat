@@ -22,5 +22,6 @@
 @import './styles/manage/profile.css';
 @import './styles/manage/dialogs.css';
 @import './styles/manage/backups.css';
+@import './styles/manage/users.css';
 @import './styles/manage/help.css';
 @import './styles/manage/extras.css';

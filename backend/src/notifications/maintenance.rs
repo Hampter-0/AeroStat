@@ -28,7 +28,39 @@ pub fn spawn_maintenance_watcher(db: PgPool) {
     });
 }
 
+/// Puts an entry on the timeline for something the schedule did, unless the
+/// newest entry already says so. It always lands on top, also when the
+/// maintenance was added after it took place.
+pub(crate) async fn add_schedule_entry(
+    db: &mut sqlx::PgConnection,
+    id: i64,
+    status: &str,
+    message: &str,
+    at: DateTime<Utc>,
+) -> sqlx::Result<()> {
+    sqlx::query(
+        r#"
+        INSERT INTO maintenance_updates (maintenance_id, status, message, created_at)
+        SELECT $1, $2, $3, GREATEST($4, (
+            SELECT MAX(created_at) + interval '1 millisecond' FROM maintenance_updates WHERE maintenance_id = $1
+        ))
+        WHERE (
+            SELECT status FROM maintenance_updates WHERE maintenance_id = $1
+            ORDER BY created_at DESC, id DESC LIMIT 1
+        ) IS DISTINCT FROM $2
+        "#,
+    )
+    .bind(id)
+    .bind(status)
+    .bind(message)
+    .bind(at)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
 pub(super) async fn check_maintenance(db: &PgPool) -> anyhow::Result<()> {
+    let mut tx = db.begin().await?;
     let started: Vec<MaintenanceRow> = sqlx::query_as(
         r#"
         UPDATE maintenance SET start_notified = true
@@ -36,9 +68,42 @@ pub(super) async fn check_maintenance(db: &PgPool) -> anyhow::Result<()> {
         RETURNING id, title, scheduled_start, scheduled_end, affected_services
         "#,
     )
-    .fetch_all(db)
+    .fetch_all(&mut *tx)
     .await?;
-    let mut changed = !started.is_empty();
+    for row in &started {
+        if row.scheduled_end > Utc::now() {
+            add_schedule_entry(
+                &mut tx,
+                row.id,
+                "in_progress",
+                "Maintenance has started.",
+                row.scheduled_start,
+            )
+            .await?;
+        }
+    }
+    let ended: Vec<MaintenanceRow> = sqlx::query_as(
+        r#"
+        UPDATE maintenance SET end_notified = true
+        WHERE NOT end_notified AND status <> 'cancelled' AND scheduled_end <= now()
+        RETURNING id, title, scheduled_start, scheduled_end, affected_services
+        "#,
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    for row in &ended {
+        add_schedule_entry(
+            &mut tx,
+            row.id,
+            "completed",
+            "Maintenance is complete.",
+            row.scheduled_end,
+        )
+        .await?;
+    }
+    tx.commit().await?;
+
+    let changed = !started.is_empty() || !ended.is_empty();
     for row in started {
         let fresh = Utc::now() - row.scheduled_start < chrono::Duration::minutes(10);
         if fresh && row.scheduled_end > Utc::now() {
@@ -53,17 +118,6 @@ pub(super) async fn check_maintenance(db: &PgPool) -> anyhow::Result<()> {
             );
         }
     }
-
-    let ended: Vec<MaintenanceRow> = sqlx::query_as(
-        r#"
-        UPDATE maintenance SET end_notified = true
-        WHERE NOT end_notified AND status <> 'cancelled' AND scheduled_end <= now()
-        RETURNING id, title, scheduled_start, scheduled_end, affected_services
-        "#,
-    )
-    .fetch_all(db)
-    .await?;
-    changed = changed || !ended.is_empty();
     for row in ended {
         if Utc::now() - row.scheduled_end < chrono::Duration::minutes(10) {
             notify(
@@ -90,9 +144,25 @@ struct RepeatRow {
     affected_services: Option<Vec<String>>,
     scheduled_start: DateTime<Utc>,
     scheduled_end: DateTime<Utc>,
+    planned_start: Option<DateTime<Utc>>,
+    planned_end: Option<DateTime<Utc>>,
     repeat_kind: String,
     repeat_cron: Option<String>,
     repeat_timezone: Option<String>,
+}
+
+impl RepeatRow {
+    /// The start and length the series repeats: the planned ones when an
+    /// update moved this window.
+    fn planned(&self) -> (DateTime<Utc>, chrono::Duration) {
+        let start = self.planned_start.unwrap_or(self.scheduled_start);
+        let end = self.planned_end.unwrap_or(self.scheduled_end);
+        let mut length = end - start;
+        if length <= chrono::Duration::zero() {
+            length = self.scheduled_end - self.scheduled_start;
+        }
+        (start, length)
+    }
 }
 
 /// Makes the next window of each recurring maintenance whose window is over.
@@ -102,7 +172,7 @@ pub(super) async fn plan_next_windows(db: &PgPool) -> anyhow::Result<()> {
     let due: Vec<RepeatRow> = sqlx::query_as(
         r#"
         SELECT id, title, description, affected_services, scheduled_start, scheduled_end,
-            repeat_kind, repeat_cron, repeat_timezone
+            planned_start, planned_end, repeat_kind, repeat_cron, repeat_timezone
         FROM maintenance
         WHERE repeat_kind IS NOT NULL AND scheduled_end <= now()
         FOR UPDATE SKIP LOCKED
@@ -121,11 +191,12 @@ pub(super) async fn plan_next_windows(db: &PgPool) -> anyhow::Result<()> {
             .bind(row.id)
             .execute(&mut *tx)
             .await?;
+        let (planned_start, length) = row.planned();
         let Some(start) = crate::services::maintenance_repeat::next_start(
             &row.repeat_kind,
             row.repeat_cron.as_deref(),
             tz,
-            row.scheduled_start,
+            planned_start,
             Utc::now(),
         ) else {
             tracing::warn!(
@@ -134,7 +205,7 @@ pub(super) async fn plan_next_windows(db: &PgPool) -> anyhow::Result<()> {
             );
             continue;
         };
-        let end = start + (row.scheduled_end - row.scheduled_start);
+        let end = start + length;
         let (id,): (i64,) = sqlx::query_as(
             r#"
             INSERT INTO maintenance (title, description, status, affected_services, scheduled_start, scheduled_end,
@@ -179,4 +250,42 @@ pub(super) async fn plan_next_windows(db: &PgPool) -> anyhow::Result<()> {
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(text: &str) -> DateTime<Utc> {
+        DateTime::parse_from_rfc3339(text)
+            .unwrap()
+            .with_timezone(&Utc)
+    }
+
+    fn row(planned: Option<(&str, &str)>) -> RepeatRow {
+        RepeatRow {
+            id: 1,
+            title: "Reboot".into(),
+            description: None,
+            affected_services: None,
+            scheduled_start: at("2026-12-18T14:52:00Z"),
+            scheduled_end: at("2026-12-18T14:55:00Z"),
+            planned_start: planned.map(|(start, _)| at(start)),
+            planned_end: planned.map(|(_, end)| at(end)),
+            repeat_kind: "weekly".into(),
+            repeat_cron: None,
+            repeat_timezone: None,
+        }
+    }
+
+    #[test]
+    fn a_series_repeats_the_planned_times() {
+        let (start, length) = row(Some(("2026-12-18T15:00:00Z", "2026-12-18T17:00:00Z"))).planned();
+        assert_eq!(start, at("2026-12-18T15:00:00Z"));
+        assert_eq!(length, chrono::Duration::hours(2));
+
+        let (start, length) = row(None).planned();
+        assert_eq!(start, at("2026-12-18T14:52:00Z"));
+        assert_eq!(length, chrono::Duration::minutes(3));
+    }
 }

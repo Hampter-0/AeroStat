@@ -125,6 +125,21 @@ a.range-button:hover {
     overflow-wrap: anywhere;
 }
 
+.history-event-when {
+    margin-top: 8px;
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    color: var(--muted);
+    font-size: 15px;
+    line-height: 1.4;
+}
+
+.history-event-when svg {
+    flex: 0 0 auto;
+    margin-top: 3px;
+}
+
 .history-timeline {
     display: block;
     margin-top: 26px;

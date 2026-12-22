@@ -373,11 +373,11 @@ impl FromRequestParts<AppState> for CurrentUser {
             return Err(ApiError::Forbidden);
         }
         if let (Some(id), Some(username)) = (row.impersonator_id, row.impersonator_name) {
-            if parts.method != axum::http::Method::GET && blocked_while_viewing_as(parts.uri.path())
+            if parts.method != axum::http::Method::GET
+                && !["/logout", "/view-as/stop"].contains(&parts.uri.path())
             {
                 return Err(ApiError::BadRequest(
-                    "Security settings can't be changed while you view the panel as someone else."
-                        .into(),
+                    "Nothing can be changed while you view the panel as someone else.".into(),
                 ));
             }
             user.impersonated_by = Some(Impersonator { id, username });
@@ -407,24 +407,6 @@ impl FromRequestParts<AppState> for CurrentUser {
 
         Ok(user)
     }
-}
-
-/// Account and security changes stay with the real owner of the account,
-/// also while an admin views the panel as them.
-fn blocked_while_viewing_as(path: &str) -> bool {
-    [
-        "/profile",
-        "/passkeys",
-        "/two-factor",
-        "/api-keys",
-        "/users",
-        "/roles",
-        "/settings/private-page",
-        "/system",
-        "/backups",
-    ]
-    .iter()
-    .any(|prefix| path == *prefix || path.starts_with(&format!("{prefix}/")))
 }
 
 /// What someone who still has to set up two-factor may use: their profile,

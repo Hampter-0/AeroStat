@@ -3,6 +3,7 @@ import { cookies } from 'next/headers'
 import type { ReactNode } from 'react'
 import ManageSidebar from '@/components/manage/ManageSidebar'
 import ConfirmProvider from '@/components/manage/confirm/Confirm'
+import ReadOnlyForms from '@/components/manage/ReadOnlyForms'
 import UnsavedFormsGuard from '@/components/manage/UnsavedFormsGuard'
 import ToastProvider from '@/components/manage/toast/Toasts'
 import { getSiteConfig } from '@/lib/branding'
@@ -26,7 +27,8 @@ export default async function PanelLayout({ children }: { children: ReactNode })
   return (
     <ToastProvider>
       <ConfirmProvider>
-        <UnsavedFormsGuard />
+        {!user.impersonated_by && <UnsavedFormsGuard />}
+        {user.impersonated_by && <ReadOnlyForms />}
         {code && code.panelCss && <style id="panel-css" dangerouslySetInnerHTML={{ __html: code.panelCss }} />}
         <div className="manage-shell">
           <ManageSidebar siteName={config.siteName} user={user} version={version} />
@@ -35,9 +37,8 @@ export default async function PanelLayout({ children }: { children: ReactNode })
               <div className="safe-mode-banner view-as-banner" role="status">
                 <User />
                 <span>
-                  You are viewing the panel as <strong>{user.username}</strong>, signed in as {user.impersonated_by.username}. What you change here
-                  changes their account, and the activity log notes that it was you. Security settings can&apos;t be changed meanwhile. To go back,
-                  open the account menu at the top right and choose <strong>Stop viewing</strong>.
+                  You are viewing the panel as <strong>{user.username}</strong>, signed in as {user.impersonated_by.username}. You can look
+                  around, but nothing can be changed. To go back, open the account menu at the top right and choose <strong>Stop viewing</strong>.
                 </span>
               </div>
             )}
@@ -48,9 +49,7 @@ export default async function PanelLayout({ children }: { children: ReactNode })
                 <button type="submit">Leave safe mode</button>
               </form>
             )}
-            {code && code.panelHeader && <div id="panel-header" dangerouslySetInnerHTML={{ __html: code.panelHeader }} />}
             {children}
-            {code && code.panelFooter && <div id="panel-footer" dangerouslySetInnerHTML={{ __html: code.panelFooter }} />}
           </div>
         </div>
         {code && code.panelJs && (
