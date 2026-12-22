@@ -1,6 +1,7 @@
 'use server'
 
 import { visitorHeaders } from '@/lib/manage'
+import { pageHeaders } from '@/lib/page'
 
 export interface SubscribeChoice {
   id: string
@@ -28,7 +29,7 @@ const UNREACHABLE = 'The status page could not be reached. Try again in a moment
 async function backend(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers)
   headers.set('content-type', 'application/json')
-  const visitor = await visitorHeaders()
+  const visitor = Object.assign(await pageHeaders(), await visitorHeaders())
   for (const name of Object.keys(visitor)) {
     headers.set(name, visitor[name])
   }

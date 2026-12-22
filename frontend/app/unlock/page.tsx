@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation'
 import LoginShell from '@/components/manage/LoginShell'
 import UnlockForm from '@/components/UnlockForm'
 import { getSiteConfig } from '@/lib/branding'
+import { pageBase } from '@/lib/page'
 import { safeNext } from '@/lib/page-access'
 
 export const metadata: Metadata = {
@@ -13,7 +14,7 @@ export const metadata: Metadata = {
 export default async function UnlockPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const config = await getSiteConfig()
   const params = await searchParams
-  const next = safeNext(params.next)
+  const next = safeNext(params.next, await pageBase())
   if (!config.privatePage) {
     redirect(next)
   }

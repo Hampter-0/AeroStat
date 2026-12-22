@@ -3,7 +3,9 @@ import { headers } from 'next/headers'
 import type { ReactNode } from 'react'
 import './globals.css'
 import ThemeSync from '@/components/layout/ThemeSync'
+import PageBase from '@/components/PageBase'
 import { getSiteConfig } from '@/lib/branding'
+import { pageBase } from '@/lib/page'
 import { themeInitScript } from '@/lib/theme'
 import { overridesFor, themeCss } from '@/lib/theme-colors'
 
@@ -20,7 +22,7 @@ async function publicBaseUrl(): Promise<URL> {
   if (!protocol) {
     protocol = 'http'
   }
-  return new URL(protocol.split(',')[0].trim() + '://' + host.split(',')[0].trim())
+  return new URL(protocol.split(',')[0].trim() + '://' + host.split(',')[0].trim() + (await pageBase()) + '/')
 }
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -50,6 +52,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const config = await getSiteConfig()
+  const base = await pageBase()
   const colorCss = themeCss(config.theme, overridesFor(config.themeColors, config.theme), config.customAccent)
 
   return (
@@ -60,7 +63,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       </head>
       <body>
         <ThemeSync />
-        {children}
+        <PageBase base={base}>{children}</PageBase>
       </body>
     </html>
   )

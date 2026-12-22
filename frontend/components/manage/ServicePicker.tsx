@@ -37,9 +37,13 @@ function GroupCheckbox({
 export default function ServicePicker({
   services,
   selected,
+  legend = 'Affected services',
+  name = 'affected_services',
 }: {
   services: PickerService[]
   selected: string[]
+  legend?: string
+  name?: string
 }) {
   const [chosen, setChosen] = useState<string[]>(selected)
   const groups = groupServices(services)
@@ -75,7 +79,7 @@ export default function ServicePicker({
 
   return (
     <fieldset className="service-picker">
-      <legend>Affected services</legend>
+      <legend>{legend}</legend>
       {services.length > 1 && (
         <GroupCheckbox
           label="Select all"
@@ -105,7 +109,7 @@ export default function ServicePicker({
                   <label className="check-row" key={service.id}>
                     <input
                       type="checkbox"
-                      name="affected_services"
+                      name={name}
                       value={service.id}
                       checked={chosen.includes(service.id)}
                       onChange={function (event) {

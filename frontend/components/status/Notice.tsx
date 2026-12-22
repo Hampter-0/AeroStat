@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import { PageLink } from '@/components/PageBase'
 import { ChevronRight } from '@/components/icons'
 import StatusGlyph, { type GlyphKind } from '@/components/StatusGlyph'
 
@@ -28,12 +28,12 @@ export default function Notice({
   )
   if (href) {
     return (
-      <Link href={href} className={'notice tone-' + tone}>
+      <PageLink href={href} className={'notice tone-' + tone}>
         {inner}
         <span className="notice-arrow" aria-hidden="true">
           <ChevronRight />
         </span>
-      </Link>
+      </PageLink>
     )
   }
   return <section className={'notice tone-' + tone}>{inner}</section>

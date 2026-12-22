@@ -6,6 +6,7 @@ use deadpool_redis::redis::AsyncCommands;
 use serde::{Deserialize, Serialize};
 
 use crate::state::AppState;
+use crate::status_pages::Scope;
 
 const CACHE_SECONDS: u64 = 60;
 
@@ -44,12 +45,14 @@ fn range_spec(range: &str) -> (&'static str, Duration, i64) {
 /// a timeout says nothing about speed. Public, so it is cached for a minute.
 pub async fn get(
     State(state): State<AppState>,
+    scope: Scope,
     Query(query): Query<RangeQuery>,
 ) -> Json<ResponseTimes> {
     let (range, span, bucket) = range_spec(query.range.as_deref().unwrap_or("day"));
     let service = query.service.filter(|id| !id.is_empty() && id.len() <= 100);
     let key = format!(
-        "response-times:{range}:{}",
+        "response-times:{}:{range}:{}",
+        scope.cache_key(),
         service.as_deref().unwrap_or("all")
     );
 
@@ -64,20 +67,20 @@ pub async fn get(
 
     let to = Utc::now();
     let from = to - span;
-    let points: Vec<Point> = sqlx::query_as(
+    let points: Vec<Point> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         r#"
         SELECT to_timestamp(floor(extract(epoch FROM m.checked_at) / $3) * $3) AS t,
                ROUND(AVG(m.response_time))::int AS ms
         FROM services s
         JOIN metrics m ON m.service_id = s.id AND m.checked_at >= $1
-        LEFT JOIN groups g ON g.id = s.group_id
         WHERE m.status = 'online'
-          AND s.show_on_page AND (g.id IS NULL OR g.show_on_page)
+          AND {}
           AND ($2::text IS NULL OR s.id = $2)
         GROUP BY 1
         ORDER BY 1
         "#,
-    )
+        scope.service_sql()
+    )))
     .bind(from)
     .bind(service.as_deref())
     .bind(bucket as f64)

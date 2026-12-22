@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { getAffectedLabeler, getIncidents } from '@/lib/api'
+import { getPanelIncidents, getPanelLabeler } from '@/lib/panel-api'
 import { formatDateTime, formatStatus } from '@/lib/format'
 import { incidentTone } from '@/lib/incidents'
 import { getSiteConfig } from '@/lib/branding'
@@ -38,9 +38,9 @@ export default async function ManageIncidentsPage() {
     redirect('/manage')
   }
 
-  const incidents = await getIncidents()
+  const incidents = await getPanelIncidents()
   const { timezone } = await getSiteConfig()
-  const labelsOf = await getAffectedLabeler()
+  const labelsOf = await getPanelLabeler()
 
   const ongoing: Incident[] = []
   const resolved: Incident[] = []

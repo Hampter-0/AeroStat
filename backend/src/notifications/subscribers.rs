@@ -3,31 +3,98 @@
 //! down or coming back when that is turned on.
 
 use super::*;
+use crate::status_pages::Scope;
 
-/// The services an event is about, or None when subscribers don't get it.
-/// Reminders while something stays down are never sent to them.
-async fn subscriber_services(db: &PgPool, event: &Event) -> Option<Vec<String>> {
-    match event {
+/// The event as subscribers of one page get it: only the services on that
+/// page. None when it is not for them.
+async fn page_event(db: &PgPool, scope: &Scope, event: &Event) -> anyhow::Result<Option<Event>> {
+    let mut event = event.clone();
+    match &mut event {
+        Event::IncidentCreated { id, services, .. }
+        | Event::IncidentUpdated { id, services, .. } => {
+            if !shows(db, scope, "incidents", *id).await? {
+                return Ok(None);
+            }
+            *services = scope.keep(db, services).await?;
+        }
+        Event::MaintenanceScheduled { id, services, .. }
+        | Event::MaintenanceStarted { id, services, .. }
+        | Event::MaintenanceCompleted { id, services, .. }
+        | Event::MaintenanceCancelled { id, services, .. } => {
+            if !shows(db, scope, "maintenance", *id).await? {
+                return Ok(None);
+            }
+            *services = scope.keep(db, services).await?;
+        }
+        // Reminders while something stays down are never sent to them.
+        Event::ServiceDown { repeat: true, .. } | Event::GroupDown { repeat: true, .. } => {
+            return Ok(None);
+        }
+        Event::ServiceDown { service_id, .. } | Event::ServiceUp { service_id, .. } => {
+            if scope
+                .keep(db, std::slice::from_ref(service_id))
+                .await?
+                .is_empty()
+            {
+                return Ok(None);
+            }
+        }
+        Event::GroupDown { down, .. } => {
+            *down = scope.keep(db, down).await?;
+            if down.is_empty() {
+                return Ok(None);
+            }
+        }
+        Event::GroupUp { group, .. } => {
+            if scope
+                .keep(db, &group_services(db, group).await?)
+                .await?
+                .is_empty()
+            {
+                return Ok(None);
+            }
+        }
+        _ => return Ok(None),
+    }
+    Ok(Some(event))
+}
+
+/// Whether an incident or maintenance shows on this page.
+async fn shows(db: &PgPool, scope: &Scope, table: &str, id: i64) -> anyhow::Result<bool> {
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT EXISTS (SELECT 1 FROM {table} WHERE id = $1 AND {})",
+        scope.event_sql(table)
+    )))
+    .bind(id)
+    .fetch_one(db)
+    .await?)
+}
+
+async fn group_services(db: &PgPool, group: &str) -> anyhow::Result<Vec<String>> {
+    Ok(sqlx::query_scalar(
+        "SELECT s.id FROM services s JOIN groups g ON g.id = s.group_id WHERE g.name = $1",
+    )
+    .bind(group)
+    .fetch_all(db)
+    .await?)
+}
+
+/// The services that decide which parts of the page the event is about.
+async fn event_services(db: &PgPool, scope: &Scope, event: &Event) -> anyhow::Result<Vec<String>> {
+    Ok(match event {
         Event::IncidentCreated { services, .. }
         | Event::IncidentUpdated { services, .. }
         | Event::MaintenanceScheduled { services, .. }
         | Event::MaintenanceStarted { services, .. }
         | Event::MaintenanceCompleted { services, .. }
-        | Event::MaintenanceCancelled { services, .. } => Some(services.clone()),
-        Event::ServiceDown {
-            service_id, repeat, ..
-        } => (!repeat).then(|| vec![service_id.clone()]),
-        Event::ServiceUp { service_id, .. } => Some(vec![service_id.clone()]),
-        Event::GroupDown { down, repeat, .. } => (!repeat).then(|| down.clone()),
-        Event::GroupUp { group, .. } => sqlx::query_scalar(
-            "SELECT s.id FROM services s JOIN groups g ON g.id = s.group_id WHERE g.name = $1",
-        )
-        .bind(group)
-        .fetch_all(db)
-        .await
-        .ok(),
-        _ => None,
-    }
+        | Event::MaintenanceCancelled { services, .. } => services.clone(),
+        Event::ServiceDown { service_id, .. } | Event::ServiceUp { service_id, .. } => {
+            vec![service_id.clone()]
+        }
+        Event::GroupDown { down, .. } => down.clone(),
+        Event::GroupUp { group, .. } => scope.keep(db, &group_services(db, group).await?).await?,
+        _ => Vec::new(),
+    })
 }
 
 /// Down and up emails for the public: what is down and since when, without
@@ -97,13 +164,11 @@ async fn public_service_content(db: &PgPool, event: &Event, times: &Times, conte
     }
 }
 
-/// Mails every confirmed subscriber who wants this part of the page. An event
-/// without services is about everything, so everyone gets it.
+/// Mails the subscribers of every status page the event shows on.
 pub(super) async fn deliver(
     db: &PgPool,
     settings: &NotificationSettings,
     event: &Event,
-    image: Option<String>,
 ) -> anyhow::Result<()> {
     if !crate::subscribers::events(db)
         .await
@@ -112,34 +177,34 @@ pub(super) async fn deliver(
     {
         return Ok(());
     }
-    let Some(mut services) = subscriber_services(db, event).await else {
-        return Ok(());
-    };
-    // Down and up of a service that isn't on the status page stay with the team.
-    if matches!(
-        event,
-        Event::ServiceDown { .. }
-            | Event::ServiceUp { .. }
-            | Event::GroupDown { .. }
-            | Event::GroupUp { .. }
-    ) {
-        services = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-            "SELECT s.id FROM services s WHERE s.id = ANY($1) AND {}",
-            crate::subscribers::ON_PAGE
-        )))
-        .bind(&services)
-        .fetch_all(db)
-        .await?;
-        if services.is_empty() {
-            return Ok(());
+    for scope in Scope::all(db).await? {
+        if let Err(e) = deliver_page(db, &scope, settings, event).await {
+            let page = scope.site_name(db).await;
+            tracing::warn!("Could not email the subscribers of {page}: {e}");
         }
     }
-    if !crate::subscribers::available(db).await {
+    Ok(())
+}
+
+/// Mails every confirmed subscriber who wants this part of the page. An event
+/// without services is about everything, so everyone gets it.
+async fn deliver_page(
+    db: &PgPool,
+    scope: &Scope,
+    settings: &NotificationSettings,
+    event: &Event,
+) -> anyhow::Result<()> {
+    if !crate::subscribers::available(db, scope).await {
         return Ok(());
     }
-    let Some(base) = settings.public_url.clone() else {
+    let Some(base) = scope.address(db).await else {
         return Ok(());
     };
+    let Some(event) = page_event(db, scope, event).await? else {
+        return Ok(());
+    };
+    let event = &event;
+    let services = event_services(db, scope, event).await?;
     let groups: Vec<String> = sqlx::query_scalar(
         "SELECT DISTINCT COALESCE(group_id, $2) FROM services WHERE id = ANY($1)",
     )
@@ -151,22 +216,30 @@ pub(super) async fn deliver(
         r#"
         SELECT email, token FROM subscribers
         WHERE confirmed_at IS NOT NULL
+          AND page_id IS NOT DISTINCT FROM $2
           AND (group_ids IS NULL OR cardinality($1::text[]) = 0 OR group_ids && $1)
         ORDER BY id
         "#,
     )
     .bind(&groups)
+    .bind(scope.page_id())
     .fetch_all(db)
     .await?;
     if recipients.is_empty() {
         return Ok(());
     }
 
-    let site = site_name(db).await;
+    // Links and the picture go to this page, never to another one.
+    let mut settings = settings.clone();
+    settings.public_url = Some(base.clone());
+    settings.page_name = scope.page().map(|page| page.name.clone());
+    let settings = &settings;
+    let image = card_image(db, settings, event_card(db, event).await).await;
+    let site = scope.site_name(db).await;
     let times = Times::Email(site_settings::timezone(db).await);
     let mut content = content(db, settings, event, &times, image).await;
     public_service_content(db, event, &times, &mut content).await;
-    let brand = crate::email_layout::brand(db).await;
+    let brand = crate::email_layout::page_brand(db, scope).await;
     let subject = content
         .email
         .subject

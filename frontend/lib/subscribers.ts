@@ -2,6 +2,8 @@ export interface Subscriber {
   id: number
   email: string
   groups: string[] | null
+  /** The extra status page, or null for the main one. */
+  page: string | null
   confirmed_at: string | null
   created_at: string
 }
@@ -26,6 +28,7 @@ export interface SubscriberList {
   subscribers: Subscriber[]
   total: number
   confirmed: number
+  has_pages: boolean
   page: number
   per_page: number
 }

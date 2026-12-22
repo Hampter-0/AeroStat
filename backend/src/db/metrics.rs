@@ -33,9 +33,11 @@ pub async fn record(pool: &PgPool, result: &CheckResult) -> anyhow::Result<()> {
         .fetch_one(pool)
         .await?;
 
+    let pages = crate::status_pages::pages_with(pool, &result.service_id).await;
     live::publish(Live::Check {
         service_id: result.service_id.clone(),
         on_page,
+        pages,
         at,
     });
     if previous.as_deref() != Some(result.status.as_str()) {

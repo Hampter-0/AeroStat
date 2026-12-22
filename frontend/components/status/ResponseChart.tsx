@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { usePageBase } from '@/components/PageBase'
 import type { ResponsePoint, ResponseTimes } from '@/lib/types'
 
 const WIDTH = 1000
@@ -164,12 +165,12 @@ function formatPoint(iso: string, timezone: string, daily?: boolean): string {
   return day + ', ' + time
 }
 
-function publicLoad(range: string, service: string): Promise<ResponseTimes | null> {
+function publicLoad(base: string, range: string, service: string): Promise<ResponseTimes | null> {
   const params = new URLSearchParams({ range: range })
   if (service) {
     params.set('service', service)
   }
-  return fetch('/api/response-times?' + params.toString()).then(function (res) {
+  return fetch(base + '/api/response-times?' + params.toString()).then(function (res) {
     if (!res.ok) {
       return null
     }
@@ -190,6 +191,7 @@ export default function ResponseChart({
   loader?: (range: string, service: string) => Promise<ResponseTimes | null>
   title?: string | null
 }) {
+  const base = usePageBase()
   const [data, setData] = useState<ResponseTimes>(initial)
   const [range, setRange] = useState(initial.range)
   const [service, setService] = useState('')
@@ -198,7 +200,7 @@ export default function ResponseChart({
 
   function load(nextRange: string, nextService: string) {
     setLoading(true)
-    let request = publicLoad(nextRange, nextService)
+    let request = publicLoad(base, nextRange, nextService)
     if (loader) {
       request = loader(nextRange, nextService)
     }

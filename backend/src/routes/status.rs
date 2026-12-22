@@ -1,6 +1,7 @@
 use axum::{extract::State, Json};
 
 use crate::state::AppState;
+use crate::status_pages::Scope;
 
 /// Public, so it never includes the check URL: that can be an internal address.
 #[derive(serde::Serialize, sqlx::FromRow)]
@@ -25,13 +26,14 @@ pub struct ServiceStatus {
     link: Option<String>,
     /// Whether the group starts open on the status page.
     group_open: Option<bool>,
-    /// True when the service or its group is hidden from the status page.
+    /// True when the service or its group is hidden from the main status page.
+    /// Only for the panel.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     hidden: bool,
 }
 
-pub async fn get(State(state): State<AppState>) -> Json<Vec<ServiceStatus>> {
-    Json(load(&state.db, false).await)
+pub async fn get(State(state): State<AppState>, scope: Scope) -> Json<Vec<ServiceStatus>> {
+    Json(load(&state.db, &scope).await)
 }
 
 /// Every service, also those hidden from the status page, for the panel.
@@ -40,11 +42,12 @@ pub async fn get_all(
     user: crate::auth::CurrentUser,
 ) -> Result<Json<Vec<ServiceStatus>>, crate::error::ApiError> {
     user.require("services.view")?;
-    Ok(Json(load(&state.db, true).await))
+    Ok(Json(load(&state.db, &Scope::Everything).await))
 }
 
-async fn load(db: &sqlx::PgPool, hidden_too: bool) -> Vec<ServiceStatus> {
-    sqlx::query_as(
+async fn load(db: &sqlx::PgPool, scope: &Scope) -> Vec<ServiceStatus> {
+    let panel = matches!(scope, Scope::Everything);
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         r#"
         SELECT
             s.id,
@@ -61,7 +64,7 @@ async fn load(db: &sqlx::PgPool, hidden_too: bool) -> Vec<ServiceStatus> {
             s.description,
             s.public_link AS link,
             g.open_by_default AS group_open,
-            NOT (s.show_on_page AND (g.id IS NULL OR g.show_on_page)) AS hidden
+            $1 AND NOT (s.show_on_page AND (g.id IS NULL OR g.show_on_page)) AS hidden
         FROM services s
         LEFT JOIN groups g ON g.id = s.group_id
         LEFT JOIN LATERAL (
@@ -71,11 +74,12 @@ async fn load(db: &sqlx::PgPool, hidden_too: bool) -> Vec<ServiceStatus> {
             ORDER BY checked_at DESC
             LIMIT 1
         ) m ON true
-        WHERE $1 OR (s.show_on_page AND (g.id IS NULL OR g.show_on_page))
+        WHERE {}
         ORDER BY g.sort_order, s.sort_order
         "#,
-    )
-    .bind(hidden_too)
+        scope.service_sql()
+    )))
+    .bind(panel)
     .fetch_all(db)
     .await
     .unwrap_or_default()

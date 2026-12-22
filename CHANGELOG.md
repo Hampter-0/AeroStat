@@ -4,6 +4,21 @@ What changed in each release. The GitHub release for a version shows its section
 
 Add a section per release, newest first, with the version as the heading (`## 1.2.3`). Use `###` headings inside it, for example New, Fixes and Changes.
 
+## 0.44.0
+
+### New
+
+- **More than one status page.** Add extra status pages under **Status pages** in the panel, like one per product or customer. You pick the services of each page, and visitors only see those, with the incidents and maintenance that affect them. The API, badges, share images and live updates of a page follow the same rule. Your current page stays the main page and keeps working as it did.
+- **Its own address.** An extra page opens at `/s/` and its path, or on a domain of its own. The panel stays on the main address.
+- **Its own look and rules.** Each page has its own name, description, contact link, theme, accent colour, logo, favicon and notices. It can ask for its own password and have its own email subscribers, who only hear about the services on that page.
+- **Pick the pages per service.** The Status page part of a service lists the extra pages, so you can put it on more than one.
+- **New permissions** to view, add, edit and delete status pages. The Subscribers list says which page someone signed up on.
+- **More domains with the Caddy from the compose file.** `AEROSTAT_DOMAIN` can hold several domains, separated by commas. Download the new docker-compose.yml once to use it.
+
+### Changes
+
+- **Hidden services stay hidden everywhere.** An incident or maintenance that only affects services that are not on the main page no longer shows there, and the API no longer lists the ids of those services.
+
 ## 0.43.0
 
 ### New

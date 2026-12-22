@@ -14,6 +14,7 @@ use crate::error::ApiError;
 use crate::mailer;
 use crate::site_settings;
 use crate::state::AppState;
+use crate::status_pages::Scope;
 use crate::subscribers;
 
 const DEFAULT_PER_PAGE: i64 = 25;
@@ -32,6 +33,8 @@ pub struct SubscriberRow {
     email: String,
     /// The picked parts of the page, or None for everything.
     groups: Option<Vec<String>>,
+    /// The name of the extra status page, or None for the main one.
+    page: Option<String>,
     confirmed_at: Option<DateTime<Utc>>,
     created_at: DateTime<Utc>,
 }
@@ -41,6 +44,7 @@ struct StoredRow {
     id: i64,
     email: String,
     group_ids: Option<Vec<String>>,
+    page_id: Option<i64>,
     confirmed_at: Option<DateTime<Utc>>,
     created_at: DateTime<Utc>,
 }
@@ -55,6 +59,8 @@ pub struct SubscriberList {
     /// The status page address is set, so the links in emails work.
     url_ready: bool,
     subscribers: Vec<SubscriberRow>,
+    /// There are extra status pages, so the list says which one each is for.
+    has_pages: bool,
     total: i64,
     confirmed: i64,
     page: i64,
@@ -84,7 +90,7 @@ pub async fn list(
     .fetch_one(&state.db)
     .await?;
     let rows: Vec<StoredRow> = sqlx::query_as(
-        "SELECT id, email, group_ids, confirmed_at, created_at FROM subscribers \
+        "SELECT id, email, group_ids, page_id, confirmed_at, created_at FROM subscribers \
              WHERE $1::text IS NULL OR email ILIKE $1 ORDER BY id DESC LIMIT $2 OFFSET $3",
     )
     .bind(&search)
@@ -92,9 +98,22 @@ pub async fn list(
     .bind((page - 1) * per_page)
     .fetch_all(&state.db)
     .await?;
-    let choices = subscribers::choices(&state.db).await?;
+    let scopes = Scope::all(&state.db).await?;
+    let mut choices = std::collections::HashMap::new();
+    for scope in &scopes {
+        choices.insert(
+            scope.page_id(),
+            subscribers::choices(&state.db, scope).await?,
+        );
+    }
+    let page_name = |id: Option<i64>| {
+        let page = scopes
+            .iter()
+            .find_map(|scope| scope.page().filter(|page| Some(page.id) == id));
+        page.map(|page| page.name.clone())
+    };
     Ok(Json(SubscriberList {
-        enabled: subscribers::turned_on(&state.db).await,
+        enabled: subscribers::turned_on(&state.db, &Scope::Main).await,
         events: subscribers::events(&state.db).await,
         mail_ready: mailer::config().is_some(),
         url_ready: site_settings::public_url(&state.db).await.is_some(),
@@ -103,11 +122,16 @@ pub async fn list(
             .map(|row| SubscriberRow {
                 id: row.id,
                 email: row.email,
-                groups: subscribers::labels(&row.group_ids, &choices),
+                groups: subscribers::labels(
+                    &row.group_ids,
+                    choices.get(&row.page_id).map(Vec::as_slice).unwrap_or(&[]),
+                ),
+                page: page_name(row.page_id),
                 confirmed_at: row.confirmed_at,
                 created_at: row.created_at,
             })
             .collect(),
+        has_pages: scopes.len() > 1,
         total,
         confirmed,
         page,
@@ -126,7 +150,7 @@ pub async fn save_settings(
     Json(body): Json<SettingsBody>,
 ) -> Result<StatusCode, ApiError> {
     user.require("subscribers.edit")?;
-    let before = subscribers::turned_on(&state.db).await;
+    let before = subscribers::turned_on(&state.db, &Scope::Main).await;
     let value = if body.enabled { "true" } else { "" };
     site_settings::store(&state.db, site_settings::SUBSCRIBE_EMAIL, value).await?;
     if before != body.enabled {

@@ -22,6 +22,7 @@ mod session;
 mod sessions;
 mod settings;
 pub mod setup;
+mod status_pages;
 mod subscribers;
 mod system;
 mod templates;
@@ -72,6 +73,20 @@ pub fn router() -> Router<AppState> {
         .route(
             "/system/update",
             get(system::update_state).post(system::start_update),
+        )
+        .route(
+            "/status-pages",
+            get(status_pages::list).post(status_pages::create),
+        )
+        .route(
+            "/status-pages/{id}",
+            get(status_pages::get)
+                .patch(status_pages::update)
+                .delete(status_pages::delete),
+        )
+        .route(
+            "/status-pages/{id}/brand/{name}",
+            put(status_pages::upload_asset).delete(status_pages::delete_asset),
         )
         .route("/subscribers", get(subscribers::list))
         .route("/subscribers/settings", put(subscribers::save_settings))
@@ -154,10 +169,15 @@ pub fn router() -> Router<AppState> {
             "/users/{id}/reset-two-factor",
             post(users::reset_two_factor),
         )
-        .route("/incidents", post(incidents::create))
+        .route(
+            "/incidents",
+            get(crate::routes::incidents::list_all).post(incidents::create),
+        )
         .route(
             "/incidents/{id}",
-            patch(incidents::update).delete(incidents::delete),
+            get(crate::routes::incidents::get_any)
+                .patch(incidents::update)
+                .delete(incidents::delete),
         )
         .route("/incidents/{id}/updates", post(incidents::add_update))
         .route(
@@ -183,6 +203,7 @@ pub fn router() -> Router<AppState> {
             get(service_tools::response_times),
         )
         .route("/response-times", get(service_tools::many_response_times))
+        .route("/services/{id}/uptime", get(crate::routes::uptime::get_any))
         .route("/services/{id}/test", post(services::test_now))
         .route(
             "/services/{id}",
@@ -259,10 +280,15 @@ pub fn router() -> Router<AppState> {
             patch(services::update_group).delete(services::delete_group),
         )
         .route("/groups/order", put(service_tools::group_order))
-        .route("/maintenance", post(maintenance::create))
+        .route(
+            "/maintenance",
+            get(crate::routes::maintenance::list_all).post(maintenance::create),
+        )
         .route(
             "/maintenance/{id}",
-            patch(maintenance::update).delete(maintenance::delete),
+            get(crate::routes::maintenance::get_any)
+                .patch(maintenance::update)
+                .delete(maintenance::delete),
         )
         .route("/maintenance/{id}/cancel", post(maintenance::cancel))
         .route(

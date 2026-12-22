@@ -25,6 +25,7 @@ export const ACTIVITY_CATEGORIES: { value: string; label: string; anyOf: string[
   { value: 'maintenance', label: 'Maintenance', anyOf: ['maintenance.view'] },
   { value: 'services', label: 'Services', anyOf: ['services.view'] },
   { value: 'groups', label: 'Groups', anyOf: ['services.view'] },
+  { value: 'status_pages', label: 'Status pages', anyOf: ['status_pages.view'] },
   { value: 'subscribers', label: 'Subscribers', anyOf: ['subscribers.view'] },
   {
     value: 'settings',
@@ -53,6 +54,9 @@ export function activityLink(entry: ActivityEntry): string | null {
   }
   if (entry.category === 'services') {
     return '/manage/services/' + id
+  }
+  if (entry.category === 'status_pages') {
+    return '/manage/status-pages/' + id
   }
   return null
 }

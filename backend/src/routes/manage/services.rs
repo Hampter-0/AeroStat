@@ -83,12 +83,22 @@ pub struct ServiceRow {
     description: Option<String>,
     public_link: Option<String>,
     show_on_page: bool,
+    /// The extra status pages it is on.
+    page_ids: Vec<i64>,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct PageChoice {
+    id: i64,
+    name: String,
 }
 
 #[derive(Serialize)]
 pub struct ServicesResponse {
     groups: Vec<GroupRow>,
     services: Vec<ServiceRow>,
+    /// The extra status pages a service can be on.
+    pages: Vec<PageChoice>,
 }
 
 #[derive(Deserialize)]
@@ -162,6 +172,9 @@ pub struct ServiceBody {
     public_link: Option<String>,
     #[serde(default = "default_true")]
     show_on_page: bool,
+    /// The extra status pages it is on. Left out keeps them as they are.
+    #[serde(default)]
+    page_ids: Option<Vec<i64>>,
 }
 
 fn default_true() -> bool {
@@ -848,7 +861,8 @@ pub async fn list(
                upside_down, down_after_checks, retry_interval_seconds, paused_at, json_path,
                json_expected, http_proxy, client_cert, client_key IS NOT NULL AS has_client_key,
                push_token, last_push_at, notify_channels, resend_minutes, description, public_link,
-               show_on_page
+               show_on_page,
+               ARRAY(SELECT page_id FROM status_page_services sp WHERE sp.service_id = services.id ORDER BY page_id) AS page_ids
         FROM services ORDER BY sort_order, name
         "#,
     )
@@ -861,7 +875,15 @@ pub async fn list(
             service.push_token = None;
         }
     }
-    Ok(Json(ServicesResponse { groups, services }))
+    let pages: Vec<PageChoice> =
+        sqlx::query_as("SELECT id, name FROM status_pages ORDER BY name, id")
+            .fetch_all(&state.db)
+            .await?;
+    Ok(Json(ServicesResponse {
+        groups,
+        services,
+        pages,
+    }))
 }
 
 pub async fn create(
@@ -872,6 +894,7 @@ pub async fn create(
     user.require("services.create")?;
     let group_id = body.group_id.clone();
     let interval = body.check_interval_seconds;
+    let page_ids = body.page_ids.clone();
     let service = clean_service(body)?;
     check_group(&state.db, &group_id).await?;
     check_docker_host(&state.db, service.docker_host_id).await?;
@@ -880,6 +903,7 @@ pub async fn create(
     let name = service.name.clone();
 
     let id = unique_id(&state.db, "services", &name, "service").await?;
+    let mut tx = state.db.begin().await?;
     sqlx::query(
         r#"
         INSERT INTO services (id, name, check_type, url, group_id, expected_status, keyword, keyword_absent,
@@ -932,8 +956,10 @@ pub async fn create(
     .bind(&service.description)
     .bind(&service.public_link)
     .bind(service.show_on_page)
-    .execute(&state.db)
+    .execute(&mut *tx)
     .await?;
+    set_pages(&mut tx, &id, page_ids).await?;
+    tx.commit().await?;
     crate::services::scheduler::wake();
 
     let details = activity::created(activity::snapshot(&state.db, "services", &id).await);
@@ -950,6 +976,39 @@ pub async fn create(
     Ok((StatusCode::CREATED, Json(Created { id })))
 }
 
+/// Puts a service on these extra status pages and takes it off the others.
+async fn set_pages(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    id: &str,
+    pages: Option<Vec<i64>>,
+) -> Result<(), ApiError> {
+    let Some(pages) = pages else {
+        return Ok(());
+    };
+    sqlx::query("DELETE FROM status_page_services WHERE service_id = $1 AND page_id <> ALL($2)")
+        .bind(id)
+        .bind(&pages)
+        .execute(&mut **tx)
+        .await?;
+    sqlx::query(
+        "INSERT INTO status_page_services (page_id, service_id) SELECT id, $1 FROM status_pages WHERE id = ANY($2) ON CONFLICT DO NOTHING",
+    )
+    .bind(id)
+    .bind(&pages)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+async fn page_names(db: &sqlx::PgPool, id: &str) -> Result<Vec<String>, ApiError> {
+    Ok(sqlx::query_scalar(
+        "SELECT p.name FROM status_pages p JOIN status_page_services sp ON sp.page_id = p.id WHERE sp.service_id = $1 ORDER BY p.name",
+    )
+    .bind(id)
+    .fetch_all(db)
+    .await?)
+}
+
 pub async fn update(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -959,6 +1018,7 @@ pub async fn update(
     user.require("services.edit")?;
     let group_id = body.group_id.clone();
     let interval = body.check_interval_seconds;
+    let page_ids = body.page_ids.clone();
     let service = clean_service(body)?;
     check_group(&state.db, &group_id).await?;
     check_docker_host(&state.db, service.docker_host_id).await?;
@@ -966,9 +1026,11 @@ pub async fn update(
     check_client_key(&state.db, &service, Some(&id)).await?;
     let name = service.name.clone();
     let before = activity::snapshot(&state.db, "services", &id).await;
+    let pages_before = page_names(&state.db, &id).await?;
 
     // A new address or type means the stored certificate date may be wrong,
     // so it is read again on the next check.
+    let mut tx = state.db.begin().await?;
     let updated = sqlx::query(
         r#"
         UPDATE services
@@ -1034,15 +1096,24 @@ pub async fn update(
     .bind(&service.description)
     .bind(&service.public_link)
     .bind(service.show_on_page)
-    .execute(&state.db)
+    .execute(&mut *tx)
     .await?
     .rows_affected();
-    crate::services::scheduler::wake();
-
     if updated == 0 {
         return Err(ApiError::NotFound);
     }
-    let details = activity::changes(before, activity::snapshot(&state.db, "services", &id).await);
+    set_pages(&mut tx, &id, page_ids).await?;
+    tx.commit().await?;
+    crate::services::scheduler::wake();
+
+    let mut details =
+        activity::changes(before, activity::snapshot(&state.db, "services", &id).await);
+    let pages_after = page_names(&state.db, &id).await?;
+    if pages_before != pages_after {
+        let all = details.get_or_insert_with(|| serde_json::json!({ "changes": {} }));
+        all["changes"]["status_pages"] =
+            serde_json::json!({ "from": pages_before, "to": pages_after });
+    }
     activity::record(
         &state.db,
         &user,
@@ -1070,6 +1141,13 @@ pub async fn delete(
 pub(super) async fn remove(state: &AppState, user: &CurrentUser, id: &str) -> Result<(), ApiError> {
     let before = activity::snapshot(&state.db, "services", id).await;
     let mut tx = state.db.begin().await?;
+    let on_main: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT EXISTS (SELECT 1 FROM services s WHERE s.id = $1 AND {})",
+        crate::subscribers::ON_PAGE
+    )))
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await?;
     let deleted: Option<(String,)> =
         sqlx::query_as("DELETE FROM services WHERE id = $1 RETURNING name")
             .bind(id)
@@ -1077,12 +1155,14 @@ pub(super) async fn remove(state: &AppState, user: &CurrentUser, id: &str) -> Re
             .await?;
     let (name,) = deleted.ok_or(ApiError::NotFound)?;
     let id = id.to_string();
-    sqlx::query("UPDATE incidents SET affected_services = array_remove(affected_services, $1) WHERE $1 = ANY(affected_services)")
+    sqlx::query("UPDATE incidents SET affected_services = array_remove(affected_services, $1), off_main_page = off_main_page OR (NOT $2 AND cardinality(array_remove(affected_services, $1)) = 0) WHERE $1 = ANY(affected_services)")
         .bind(&id)
+        .bind(on_main)
         .execute(&mut *tx)
         .await?;
-    sqlx::query("UPDATE maintenance SET affected_services = array_remove(affected_services, $1) WHERE $1 = ANY(affected_services)")
+    sqlx::query("UPDATE maintenance SET affected_services = array_remove(affected_services, $1), off_main_page = off_main_page OR (NOT $2 AND cardinality(array_remove(affected_services, $1)) = 0) WHERE $1 = ANY(affected_services)")
         .bind(&id)
+        .bind(on_main)
         .execute(&mut *tx)
         .await?;
     sqlx::query("UPDATE incident_updates SET affected_services = array_remove(affected_services, $1) WHERE $1 = ANY(affected_services)")

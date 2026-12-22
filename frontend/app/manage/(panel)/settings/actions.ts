@@ -47,6 +47,15 @@ export async function saveSettings(_state: FormState, formData: FormData): Promi
   return { error: null, success: 'Saved' }
 }
 
+/** The logo and favicon of the main status page, or of an extra one when the form has a page_id. */
+function assetPath(formData: FormData, name: string): string {
+  const pageId = String(formData.get('page_id') || '')
+  if (pageId) {
+    return '/status-pages/' + encodeURIComponent(pageId) + '/brand/' + name
+  }
+  return '/brand/' + name
+}
+
 export async function uploadAsset(_state: FormState, formData: FormData): Promise<FormState> {
   const name = String(formData.get('name') || '')
   const file = formData.get('file')
@@ -63,7 +72,7 @@ export async function uploadAsset(_state: FormState, formData: FormData): Promis
   }
 
   try {
-    await manageFetch('/brand/' + name, {
+    await manageFetch(assetPath(formData, name), {
       method: 'PUT',
       headers: { 'content-type': contentType },
       body: Buffer.from(await file.arrayBuffer()),
@@ -81,7 +90,7 @@ export async function removeAsset(_state: FormState, formData: FormData): Promis
     return { error: 'Unknown file', success: null }
   }
   try {
-    await manageFetch('/brand/' + name, { method: 'DELETE' })
+    await manageFetch(assetPath(formData, name), { method: 'DELETE' })
   } catch (error) {
     return { error: errorMessage(error), success: null }
   }

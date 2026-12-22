@@ -14,7 +14,7 @@ import type { ActivityResponse } from '@/lib/activity'
 import type { ManageService, ManageServicesResponse } from '@/lib/services'
 import { UPDATE_COMMAND, getVersionInfo } from '@/lib/version'
 import { affectedLabels } from '@/lib/affected'
-import { getAllMaintenance, getIncident, getIncidents } from '@/lib/api'
+import { getPanelIncident, getPanelIncidents, getPanelMaintenance } from '@/lib/panel-api'
 import { getSiteConfig } from '@/lib/branding'
 import { formatStatus } from '@/lib/format'
 import { incidentTone } from '@/lib/incidents'
@@ -52,20 +52,21 @@ export default async function ManageOverviewPage() {
   const canMaintenance = can(user, 'maintenance.view')
   const canServices = can(user, 'services.view')
 
-  const [services, dashboard, version, activity, incidents, maintenance, manageServices, dismissed] = await Promise.all([
-    getPanelStatus(),
+  const [panelServices, dashboard, version, activity, incidents, maintenance, manageServices, dismissed] = await Promise.all([
+    when(canServices, getPanelStatus),
     manageFetch<DashboardData>('/dashboard'),
     getVersionInfo(),
     when(can(user, 'activity.view'), function () {
       return manageFetch<ActivityResponse>('/activity?per_page=' + RECENT_ACTIVITY)
     }),
-    when(canIncidents, getIncidents),
-    when(canMaintenance, getAllMaintenance),
+    when(canIncidents, getPanelIncidents),
+    when(canMaintenance, getPanelMaintenance),
     when(canServices, function () {
       return manageFetch<ManageServicesResponse>('/services')
     }),
     readDismissed(),
   ])
+  const services = panelServices || []
   const now = currentTimeMs()
 
   const ongoingIds = (incidents || [])
@@ -76,7 +77,7 @@ export default async function ManageOverviewPage() {
       return String(incident.id)
     })
   const ongoing: IncidentDetail[] = []
-  for (const detail of await Promise.all(ongoingIds.map(getIncident))) {
+  for (const detail of await Promise.all(ongoingIds.map(getPanelIncident))) {
     if (detail) {
       ongoing.push(detail)
     }

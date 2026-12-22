@@ -1,4 +1,5 @@
 import { cache } from 'react'
+import { pageBase, pageFetch } from './page'
 
 export interface AnalyticsConfig {
   provider: string
@@ -108,7 +109,7 @@ export const getSiteConfig = cache(async function (): Promise<SiteConfig> {
   const config = envDefaults()
   let settings: PublicSettings
   try {
-    const res = await fetch(process.env.API_URL + '/api/settings', { cache: 'no-store' })
+    const res = await pageFetch('/api/settings')
     if (!res.ok) {
       return config
     }
@@ -186,7 +187,7 @@ export const getSiteConfig = cache(async function (): Promise<SiteConfig> {
     config.replaceHeader = true
   }
   if (settings.favicon_version) {
-    config.faviconUrl = '/branding/favicon?v=' + settings.favicon_version
+    config.faviconUrl = (await pageBase()) + '/branding/favicon?v=' + settings.favicon_version
   }
   return config
 })

@@ -24,6 +24,7 @@ mod security_mail;
 mod services;
 mod site_settings;
 mod state;
+mod status_pages;
 mod subscribers;
 mod system_info;
 mod two_factor;

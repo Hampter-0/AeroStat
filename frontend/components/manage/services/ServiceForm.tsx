@@ -17,6 +17,7 @@ import {
   splitInterval,
   type ManageGroup,
   type ManageService,
+  type PageChoice,
 } from '@/lib/services'
 import { useFormSubmit, useKeepValuesSubmit } from '@/lib/use-form-submit'
 
@@ -28,12 +29,15 @@ export default function ServiceForm({
   defaultGroupId,
   certificateText,
   dockerHosts,
+  pages,
 }: {
   groups: ManageGroup[]
   service: ManageService | null
   defaultGroupId: string
   certificateText: string | null
   dockerHosts: DockerHostsResponse | null
+  /** The extra status pages. */
+  pages: PageChoice[]
 }) {
   let action = createService
   if (service) {
@@ -180,12 +184,18 @@ export default function ServiceForm({
   let description = ''
   let publicLink = ''
   let showOnPage = true
+  let pageIds: number[] = []
+  let showLabel = 'Show on status page'
+  if (pages.length > 0) {
+    showLabel = 'Show on the main status page'
+  }
   if (service) {
     description = service.description || ''
     publicLink = service.public_link || ''
     showOnPage = service.show_on_page
+    pageIds = service.page_ids
   }
-  const pageOpen = description !== '' || publicLink !== '' || !showOnPage
+  const pageOpen = description !== '' || publicLink !== '' || !showOnPage || pageIds.length > 0
   let notifyOpen = false
   if (savedChannels !== null || resendMinutes !== '') {
     notifyOpen = true
@@ -604,10 +614,24 @@ export default function ServiceForm({
           <label className="check-row hint-row">
             <input type="checkbox" name="show_on_page" defaultChecked={showOnPage} />
             <span>
-              <strong>Show on status page</strong>
+              <strong>{showLabel}</strong>
               <small>When off, it is still checked and you still get notifications, but visitors and subscribers don’t see it.</small>
             </span>
           </label>
+          {pages.length > 0 && (
+            <fieldset className="radio-stack">
+              <legend>Also on</legend>
+              <input type="hidden" name="pages_form" value="1" />
+              {pages.map(function (page) {
+                return (
+                  <label className="check-row" key={page.id}>
+                    <input type="checkbox" name="page_ids" value={page.id} defaultChecked={pageIds.includes(page.id)} />
+                    <span>{page.name}</span>
+                  </label>
+                )
+              })}
+            </fieldset>
+          )}
           <label>
             <span>Description</span>
             <textarea name="description" rows={2} maxLength={500} defaultValue={description} placeholder="Optional, like: Our main website and blog" />

@@ -1,3 +1,4 @@
+import { pageFetch } from '@/lib/page'
 import { getPublicStatus, type OverallStatus, type PublicServiceStatus, type PublicStatus } from '@/lib/public-status'
 
 const GREEN = '#2ea043'
@@ -95,7 +96,7 @@ interface BadgeData {
 
 async function badgeData(serviceId: string): Promise<BadgeData | null> {
   try {
-    const res = await fetch(process.env.API_URL + '/api/uptime/' + encodeURIComponent(serviceId) + '/badge', { cache: 'no-store' })
+    const res = await pageFetch('/api/uptime/' + encodeURIComponent(serviceId) + '/badge')
     if (!res.ok) {
       return null
     }

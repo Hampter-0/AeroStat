@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { pageFetch } from '@/lib/page'
 
 const ASSETS = ['logo', 'favicon', 'email-logo']
 
@@ -10,7 +11,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ nam
 
   let upstream: Response | null = null
   try {
-    upstream = await fetch(process.env.API_URL + '/api/brand/' + name, { cache: 'no-store' })
+    upstream = await pageFetch('/api/brand/' + name)
   } catch {
     upstream = null
   }

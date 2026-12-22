@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { getAffectedLabeler, getAllMaintenance } from '@/lib/api'
+import { getPanelLabeler, getPanelMaintenance } from '@/lib/panel-api'
 import { formatDateTime, formatStatus } from '@/lib/format'
 import { maintenanceTone } from '@/lib/maintenance'
 import { getSiteConfig } from '@/lib/branding'
@@ -38,9 +38,9 @@ export default async function ManageMaintenancePage() {
     redirect('/manage')
   }
 
-  const items = await getAllMaintenance()
+  const items = await getPanelMaintenance()
   const { timezone } = await getSiteConfig()
-  const labelsOf = await getAffectedLabeler()
+  const labelsOf = await getPanelLabeler()
 
   const inProgress: MaintenanceWindow[] = []
   const upcoming: MaintenanceWindow[] = []

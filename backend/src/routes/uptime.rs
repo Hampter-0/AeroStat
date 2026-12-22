@@ -5,9 +5,12 @@ use serde::Deserialize;
 use serde::Serialize;
 use std::collections::HashMap;
 
+use crate::auth::CurrentUser;
 use crate::db::{day_status, get_daily_statuses, HISTORY_DAYS};
+use crate::error::ApiError;
 use crate::site_settings;
 use crate::state::AppState;
+use crate::status_pages::Scope;
 
 #[derive(Serialize)]
 pub struct UptimeStats {
@@ -94,8 +97,24 @@ const STATS_SECONDS: u64 = 30;
 /// were worked out in the last `STATS_SECONDS`.
 pub async fn get(
     State(state): State<AppState>,
+    scope: Scope,
     Path(service_id): Path<String>,
-) -> axum::response::Response {
+) -> Result<axum::response::Response, ApiError> {
+    scope.require_service(&state.db, &service_id).await?;
+    Ok(cached_stats(&state, service_id).await)
+}
+
+/// The same for any service, for the panel.
+pub async fn get_any(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(service_id): Path<String>,
+) -> Result<axum::response::Response, ApiError> {
+    user.require("services.view")?;
+    Ok(cached_stats(&state, service_id).await)
+}
+
+async fn cached_stats(state: &AppState, service_id: String) -> axum::response::Response {
     use axum::response::IntoResponse;
     use deadpool_redis::redis::AsyncCommands;
     let key = format!("uptime-stats:{service_id}");
@@ -112,7 +131,7 @@ pub async fn get(
                 .into_response();
         }
     }
-    let stats = stats(&state, service_id).await;
+    let stats = stats(state, service_id).await;
     if let (Ok(mut conn), Ok(text)) = (state.redis.get().await, serde_json::to_string(&stats)) {
         let _: Result<(), _> = conn.set_ex(&key, text, STATS_SECONDS).await;
     }
@@ -375,9 +394,11 @@ fn shift_month(year: i32, month: u32, by: i32) -> (i32, u32) {
 /// page. Days keep their colours and events like the bars.
 pub async fn history(
     State(state): State<AppState>,
+    scope: Scope,
     Path(service_id): Path<String>,
     Query(query): Query<HistoryQuery>,
-) -> Json<UptimeHistory> {
+) -> Result<Json<UptimeHistory>, ApiError> {
+    scope.require_service(&state.db, &service_id).await?;
     let tz = site_settings::timezone(&state.db).await;
     let today = site_settings::today(tz);
     let page = query.page.unwrap_or(0).clamp(-120, 0);
@@ -419,11 +440,11 @@ pub async fn history(
     .await
     .unwrap_or(false);
 
-    Json(UptimeHistory {
+    Ok(Json(UptimeHistory {
         service_id,
         months,
         has_older,
-    })
+    }))
 }
 
 /// Uptime over the checked days, weighted by how long each day was.
@@ -508,10 +529,11 @@ const PERIOD_DAYS: [i32; 4] = [1, 7, 30, 90];
 
 type CountRow = (String, i64, i64, i64, i64, i64, i64, i64, i64);
 
-/// Uptime of the services on the status page, all of them or one, in one
+/// Uptime of the services on a status page, all of them or one, in one
 /// grouped query. Services without checks in the last 90 days are left out.
 pub async fn uptimes(
     db: &sqlx::PgPool,
+    scope: &Scope,
     service: Option<&str>,
 ) -> sqlx::Result<HashMap<String, Uptime>> {
     let mut columns = String::new();
@@ -531,7 +553,7 @@ pub async fn uptimes(
             AND {}
         GROUP BY m.service_id
         "#,
-        crate::subscribers::ON_PAGE
+        scope.service_sql()
     );
     let rows: Vec<CountRow> = sqlx::query_as(sqlx::AssertSqlSafe(query))
         .bind(service)
@@ -549,21 +571,23 @@ pub async fn uptimes(
 const SUMMARY_KEY: &str = "uptime-summary";
 const SUMMARY_SECONDS: u64 = 60;
 
-/// Uptime of every service on the status page, kept in Redis for a minute.
+/// Uptime of every service on this page, kept in Redis for a minute.
 pub async fn summary(
     State(state): State<AppState>,
-) -> Result<Json<HashMap<String, Uptime>>, crate::error::ApiError> {
+    scope: Scope,
+) -> Result<Json<HashMap<String, Uptime>>, ApiError> {
     use deadpool_redis::redis::AsyncCommands;
+    let key = format!("{SUMMARY_KEY}:{}", scope.cache_key());
     let mut conn = state.redis.get().await.ok();
     if let Some(conn) = conn.as_mut() {
-        let cached: Option<String> = conn.get(SUMMARY_KEY).await.unwrap_or(None);
+        let cached: Option<String> = conn.get(&key).await.unwrap_or(None);
         if let Some(map) = cached.and_then(|text| serde_json::from_str(&text).ok()) {
             return Ok(Json(map));
         }
     }
-    let map = uptimes(&state.db, None).await?;
+    let map = uptimes(&state.db, &scope, None).await?;
     if let (Some(conn), Ok(text)) = (conn.as_mut(), serde_json::to_string(&map)) {
-        let _: Result<(), _> = conn.set_ex(SUMMARY_KEY, text, SUMMARY_SECONDS).await;
+        let _: Result<(), _> = conn.set_ex(&key, text, SUMMARY_SECONDS).await;
     }
     Ok(Json(map))
 }
@@ -599,8 +623,9 @@ impl BadgeData {
 
 pub async fn badge_data(
     State(state): State<AppState>,
+    scope: Scope,
     Path(service_id): Path<String>,
-) -> Result<Json<BadgeData>, crate::error::ApiError> {
+) -> Result<Json<BadgeData>, ApiError> {
     let row: Option<(Option<f64>, Option<DateTime<Utc>>)> =
         sqlx::query_as(sqlx::AssertSqlSafe(format!(
             r#"
@@ -611,15 +636,15 @@ pub async fn badge_data(
         FROM services s
         WHERE s.id = $1 AND {}
         "#,
-            crate::subscribers::ON_PAGE
+            scope.service_sql()
         )))
         .bind(&service_id)
         .fetch_optional(&state.db)
         .await?;
     let Some((response_ms, cert_expires_at)) = row else {
-        return Err(crate::error::ApiError::NotFound);
+        return Err(ApiError::NotFound);
     };
-    let uptime = uptimes(&state.db, Some(&service_id))
+    let uptime = uptimes(&state.db, &scope, Some(&service_id))
         .await?
         .remove(&service_id)
         .unwrap_or_default();

@@ -13,6 +13,7 @@ use sqlx::PgPool;
 use crate::auth::{hash_password, verify_password, CurrentUser};
 use crate::error::ApiError;
 use crate::state::AppState;
+use crate::status_pages::Scope;
 use crate::{activity, login_guard, site_settings};
 
 pub const PRIVATE_PAGE: &str = "private_page";
@@ -27,9 +28,44 @@ async fn value(db: &PgPool, key: &str) -> Option<String> {
 }
 
 /// Whether visitors need the password. Only true once a password is set.
-pub async fn is_private(db: &PgPool) -> bool {
+pub async fn is_private(db: &PgPool, scope: &Scope) -> bool {
+    if let Some(page) = scope.page() {
+        return page.is_private();
+    }
     value(db, PRIVATE_PAGE).await.is_some_and(|on| on == "true")
         && value(db, PAGE_PASSWORD).await.is_some()
+}
+
+/// The password hash and cookie key of a page, once a password is set.
+async fn secrets(db: &PgPool, scope: &Scope) -> Option<(String, String)> {
+    if let Some(page) = scope.page() {
+        return Some((page.password_hash.clone()?, page.page_key.clone()?));
+    }
+    Some((value(db, PAGE_PASSWORD).await?, value(db, PAGE_KEY).await?))
+}
+
+/// Refuses a password that is too short or long, or missing when `needed`.
+/// Empty means it stays the same.
+pub fn check_password(password: &str, needed: bool) -> Result<(), ApiError> {
+    if password.is_empty() {
+        if needed {
+            return Err(ApiError::BadRequest(
+                "Set a password to make the status page private.".into(),
+            ));
+        }
+        return Ok(());
+    }
+    if password.chars().count() < 6 {
+        return Err(ApiError::BadRequest(
+            "The password needs at least 6 characters.".into(),
+        ));
+    }
+    if password.chars().count() > 200 {
+        return Err(ApiError::BadRequest(
+            "The password can be at most 200 characters.".into(),
+        ));
+    }
+    Ok(())
 }
 
 fn sign(key: &str) -> String {
@@ -85,22 +121,7 @@ pub async fn update(
     user.require("settings.general")?;
     let password = body.password.unwrap_or_default();
     let has_password = value(&state.db, PAGE_PASSWORD).await.is_some();
-    if !password.is_empty() {
-        if password.chars().count() < 6 {
-            return Err(ApiError::BadRequest(
-                "The password needs at least 6 characters.".into(),
-            ));
-        }
-        if password.chars().count() > 200 {
-            return Err(ApiError::BadRequest(
-                "The password can be at most 200 characters.".into(),
-            ));
-        }
-    } else if body.enabled && !has_password {
-        return Err(ApiError::BadRequest(
-            "Set a password to make the status page private.".into(),
-        ));
-    }
+    check_password(&password, body.enabled && !has_password)?;
     let mut tx = state.db.begin().await?;
     if !password.is_empty() {
         let hash = hash_password(password).await.map_err(ApiError::Internal)?;
@@ -166,6 +187,7 @@ async fn failures(state: &AppState, key: &str) -> i64 {
 /// Checks the shared password and hands back the cookie value.
 pub async fn unlock(
     State(state): State<AppState>,
+    scope: Scope,
     headers: HeaderMap,
     Json(body): Json<UnlockBody>,
 ) -> Result<Json<Unlocked>, ApiError> {
@@ -176,10 +198,7 @@ pub async fn unlock(
             "Too many wrong passwords. Try again in 15 minutes.".into(),
         ));
     }
-    let (Some(hash), Some(key)) = (
-        value(&state.db, PAGE_PASSWORD).await,
-        value(&state.db, PAGE_KEY).await,
-    ) else {
+    let Some((hash, key)) = secrets(&state.db, &scope).await else {
         return Err(ApiError::NotFound);
     };
     if body.password.is_empty()
@@ -214,17 +233,17 @@ async fn signed_in(db: &PgPool, session: &str) -> bool {
 }
 
 /// Whether a visitor may see the page: always while it is public (204), else
-/// with the cookie from the password form or a panel session (200, so the
-/// frontend can tell search engines to skip the page).
-/// Whether a visitor may see the private status page: the frontend sends
-/// the cookies it got and passes on an `Authorization` header, so scripts
-/// can read the status API with a key that has the Status API scope.
+/// with the cookie from its password form or a panel session (200, so the
+/// frontend can tell search engines to skip the page). The frontend also
+/// passes on an `Authorization` header, so scripts can read the status API
+/// with a key that has the Status API scope.
 pub async fn check(
     State(state): State<AppState>,
+    scope: Scope,
     headers: HeaderMap,
     Json(body): Json<CheckBody>,
 ) -> StatusCode {
-    if !is_private(&state.db).await {
+    if !is_private(&state.db, &scope).await {
         return StatusCode::NO_CONTENT;
     }
     if crate::api_keys::from_headers(&headers).is_some()
@@ -232,7 +251,7 @@ pub async fn check(
     {
         return StatusCode::OK;
     }
-    if let Some(key) = value(&state.db, PAGE_KEY).await {
+    if let Some((_, key)) = secrets(&state.db, &scope).await {
         if !body.token.is_empty() && same(&sign(&key), &body.token) {
             return StatusCode::OK;
         }

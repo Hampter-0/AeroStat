@@ -18,14 +18,17 @@ use serde_json::json;
 use tokio::sync::broadcast;
 
 use crate::auth::CurrentUser;
+use crate::status_pages::Scope;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Live {
     /// A check finished. `on_page` is false for services hidden from the
-    /// status page, which visitors don't hear about.
+    /// main status page and `pages` are the extra pages it is on. Visitors
+    /// don't hear about services on other pages.
     Check {
         service_id: String,
         on_page: bool,
+        pages: Vec<i64>,
         at: DateTime<Utc>,
     },
     /// Something visitors can see changed: a status, an incident,
@@ -56,52 +59,54 @@ pub fn publish(event: Live) {
 
 /// What a stream sends for an event, or None when it is not for this
 /// audience. Visitors only get a check's time, never which service it was.
-fn to_event(live: &Live, panel: bool) -> Option<Event> {
+fn to_event(live: &Live, scope: &Scope) -> Option<Event> {
     match live {
         Live::Status => Some(Event::default().event("status").data("{}")),
         Live::Check {
             service_id,
             on_page,
+            pages,
             at,
         } => {
-            if panel {
-                let data = json!({ "service": service_id, "at": at });
-                Some(Event::default().event("check").data(data.to_string()))
-            } else if *on_page {
-                let data = json!({ "at": at });
-                Some(Event::default().event("check").data(data.to_string()))
-            } else {
-                None
-            }
+            let shown = match scope {
+                Scope::Everything => {
+                    let data = json!({ "service": service_id, "at": at });
+                    return Some(Event::default().event("check").data(data.to_string()));
+                }
+                Scope::Main => *on_page,
+                Scope::Page(page) => pages.contains(&page.id),
+            };
+            let data = json!({ "at": at });
+            shown.then(|| Event::default().event("check").data(data.to_string()))
         }
     }
 }
 
-fn stream(panel: bool) -> impl Stream<Item = Result<Event, Infallible>> {
+fn stream(scope: Scope) -> impl Stream<Item = Result<Event, Infallible>> {
     let receiver = channel().subscribe();
     let deadline = tokio::time::Instant::now() + MAX_STREAM;
-    futures_util::stream::unfold(receiver, move |mut receiver| async move {
+    futures_util::stream::unfold((receiver, scope), move |(mut receiver, scope)| async move {
         loop {
             let live = match tokio::time::timeout_at(deadline, receiver.recv()).await {
                 Err(_) | Ok(Err(broadcast::error::RecvError::Closed)) => return None,
                 Ok(Err(broadcast::error::RecvError::Lagged(_))) => Live::Status,
                 Ok(Ok(live)) => live,
             };
-            if let Some(event) = to_event(&live, panel) {
-                return Some((Ok(event), receiver));
+            if let Some(event) = to_event(&live, &scope) {
+                return Some((Ok(event), (receiver, scope)));
             }
         }
     })
 }
 
-/// `GET /api/live`: the status page's stream.
-pub async fn public() -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
-    Sse::new(stream(false)).keep_alive(KeepAlive::new().interval(KEEP_ALIVE))
+/// `GET /api/live`: the stream of a status page.
+pub async fn public(scope: Scope) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
+    Sse::new(stream(scope)).keep_alive(KeepAlive::new().interval(KEEP_ALIVE))
 }
 
 /// `GET /api/manage/live`: the panel's stream, with every check.
 pub async fn panel(_user: CurrentUser) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
-    Sse::new(stream(true)).keep_alive(KeepAlive::new().interval(KEEP_ALIVE))
+    Sse::new(stream(Scope::Everything)).keep_alive(KeepAlive::new().interval(KEEP_ALIVE))
 }
 
 /// Middleware for the panel API: after a change has gone through, the
@@ -126,16 +131,22 @@ mod tests {
         Live::Check {
             service_id: "website".into(),
             on_page,
+            pages: vec![7],
             at: Utc::now(),
         }
     }
 
     #[test]
     fn visitors_only_hear_about_their_services() {
-        assert!(to_event(&check(true), false).is_some());
-        assert!(to_event(&check(false), false).is_none());
-        assert!(to_event(&check(false), true).is_some());
-        assert!(to_event(&Live::Status, false).is_some());
+        use crate::status_pages::tests::page;
+        let on_it = Scope::Page(std::sync::Arc::new(page(7, "one", None)));
+        let other = Scope::Page(std::sync::Arc::new(page(8, "two", None)));
+        assert!(to_event(&check(true), &Scope::Main).is_some());
+        assert!(to_event(&check(false), &Scope::Main).is_none());
+        assert!(to_event(&check(false), &on_it).is_some());
+        assert!(to_event(&check(true), &other).is_none());
+        assert!(to_event(&check(false), &Scope::Everything).is_some());
+        assert!(to_event(&Live::Status, &other).is_some());
     }
 
     #[tokio::test]

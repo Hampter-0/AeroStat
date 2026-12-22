@@ -4,7 +4,7 @@ import AddGroupForm from '@/components/manage/services/AddGroupForm'
 import CheckNowButton from '@/components/manage/services/CheckNowButton'
 import ServiceBoard from '@/components/manage/services/ServiceBoard'
 import type { ServiceStats } from '@/components/manage/services/ServiceListRow'
-import { getUptime } from '@/lib/api'
+import { getPanelUptime } from '@/lib/panel-api'
 import { can, manageFetch, requireUser, getPanelStatus } from '@/lib/manage'
 import type { ManageServicesResponse } from '@/lib/services'
 import PageHeader from '@/components/manage/PageHeader'
@@ -38,7 +38,7 @@ export default async function ManageServicesPage() {
   const stats: Record<string, ServiceStats> = {}
   const uptimes = await Promise.all(
     data.services.map(function (service) {
-      return getUptime(service.id).catch(function () {
+      return getPanelUptime(service.id).catch(function () {
         return null
       })
     })

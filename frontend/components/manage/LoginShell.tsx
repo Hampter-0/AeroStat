@@ -1,8 +1,8 @@
-import Link from 'next/link'
 import type { ReactNode } from 'react'
 import Logo from '@/components/layout/Logo'
 import ToastProvider from '@/components/manage/toast/Toasts'
 import { getSiteConfig } from '@/lib/branding'
+import { PageLink } from '@/components/PageBase'
 
 export default async function LoginShell({ children, wide }: { children: ReactNode; wide?: boolean }) {
   const config = await getSiteConfig()
@@ -12,7 +12,7 @@ export default async function LoginShell({ children, wide }: { children: ReactNo
   if (config.companyName) {
     ownerName = config.companyName
   }
-  let owner = <Link href="/">{ownerName}</Link>
+  let owner = <PageLink href="/">{ownerName}</PageLink>
   if (config.companyUrl) {
     owner = (
       <a href={config.companyUrl} target="_blank" rel="noopener">

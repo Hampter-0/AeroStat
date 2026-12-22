@@ -4,11 +4,12 @@ import { cookies, headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import type { FormState } from '@/app/manage/actions'
 import { visitorHeaders } from '@/lib/manage'
-import { PAGE_COOKIE, safeNext } from '@/lib/page-access'
+import { pageBase, pageHeaders, pageSlug } from '@/lib/page'
+import { pageCookie, safeNext } from '@/lib/page-access'
 
 export async function unlock(_previous: FormState, formData: FormData): Promise<FormState> {
   const password = String(formData.get('password') || '')
-  const next = safeNext(String(formData.get('next') || ''))
+  const next = safeNext(String(formData.get('next') || ''), await pageBase())
   if (password === '') {
     return { error: 'Enter the password.', success: null }
   }
@@ -17,7 +18,7 @@ export async function unlock(_previous: FormState, formData: FormData): Promise<
     const visitor = await visitorHeaders()
     res = await fetch(process.env.API_URL + '/api/page-access', {
       method: 'POST',
-      headers: Object.assign({ 'content-type': 'application/json' }, visitor),
+      headers: Object.assign({ 'content-type': 'application/json' }, await pageHeaders(), visitor),
       body: JSON.stringify({ password: password }),
       cache: 'no-store',
     })
@@ -45,7 +46,7 @@ export async function unlock(_previous: FormState, formData: FormData): Promise<
   const body = (await res.json()) as { token: string }
   const headerStore = await headers()
   const store = await cookies()
-  store.set(PAGE_COOKIE, body.token, {
+  store.set(pageCookie(await pageSlug()), body.token, {
     httpOnly: true,
     sameSite: 'lax',
     secure: headerStore.get('x-forwarded-proto') === 'https',

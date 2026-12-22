@@ -1,4 +1,5 @@
 import { getAllMaintenance, getIncidents, getStatus } from './api'
+import { pageFetch } from './page'
 import { when } from './when'
 
 export type OverallStatus = 'operational' | 'degraded' | 'outage' | 'maintenance' | 'no_services'
@@ -25,7 +26,7 @@ export interface PublicUptime {
 const NO_UPTIME: PublicUptime = { '24h': null, '7d': null, '30d': null, '90d': null }
 
 async function getUptimes(): Promise<Record<string, PublicUptime>> {
-  const res = await fetch(process.env.API_URL + '/api/uptime', { cache: 'no-store' })
+  const res = await pageFetch('/api/uptime')
   if (!res.ok) {
     throw new Error('Could not load uptime')
   }
