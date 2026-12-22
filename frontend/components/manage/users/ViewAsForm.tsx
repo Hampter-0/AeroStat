@@ -15,17 +15,15 @@ export default function ViewAsForm({ id, username }: { id: number; username: str
     buttonText = 'Opening…'
   }
   return (
-    <form action={formAction} className="manage-form">
+    <form action={formAction} className="view-as-form">
       <input type="hidden" name="id" value={id} />
-      <p className="panel-intro">
-        See the panel exactly as {username} sees it, with their permissions. It ends after an hour or when you press Stop. Security
-        settings can&apos;t be changed meanwhile, and the activity log notes it.
+      <p>
+        See the panel exactly as {username} sees it, with their permissions. You can only look, nothing can be
+        changed. It ends after an hour or when you choose Stop viewing, and the activity log notes it.
       </p>
-      <div className="form-actions">
-        <button type="submit" className="button-secondary" disabled={pending}>
-          {buttonText}
-        </button>
-      </div>
+      <button type="submit" className="button-secondary" disabled={pending}>
+        {buttonText}
+      </button>
     </form>
   )
 }

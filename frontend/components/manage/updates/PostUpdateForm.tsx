@@ -3,6 +3,7 @@
 import { useActionState, useState } from 'react'
 import DateTimeField from '@/components/manage/DateTimeField'
 import type { FormState } from '@/app/manage/actions'
+import type { ConfirmOptions } from '@/components/manage/confirm/Confirm'
 import { useResultToast } from '@/components/manage/toast/Toasts'
 import { formatStatus } from '@/lib/format'
 import { zoneAbbreviation } from '@/lib/time'
@@ -17,6 +18,7 @@ export default function PostUpdateForm({
   hints,
   action,
   timezone = null,
+  stillDown = [],
 }: {
   parentId: number
   currentStatus: string
@@ -24,17 +26,32 @@ export default function PostUpdateForm({
   hints: Record<string, string>
   action: (state: FormState, formData: FormData) => Promise<FormState>
   timezone?: string | null
+  /** Affected services that are down now. Resolving asks to confirm first. */
+  stillDown?: string[]
 }) {
   const [state, formAction, pending] = useActionState(action, initialState)
   useResultToast(state)
-  const { formRef, onSubmit } = useFormSubmit(formAction, state)
+  const [status, setStatus] = useState(currentStatus)
+
+  let warning: ConfirmOptions | undefined
+  if (status === 'resolved' && stillDown.length > 0) {
+    let names = stillDown.join(', ') + ' is still down.'
+    if (stillDown.length > 1) {
+      names = stillDown.join(', ') + ' are still down.'
+    }
+    warning = {
+      title: 'Resolve while it is still down?',
+      message: names + ' Visitors keep seeing the outage, but no incident explains it anymore.',
+      confirmText: 'Resolve anyway',
+      danger: true,
+    }
+  }
+  const { formRef, onSubmit } = useFormSubmit(formAction, state, warning)
 
   let buttonText = 'Post update'
   if (pending) {
     buttonText = 'Posting…'
   }
-
-  const [status, setStatus] = useState(currentStatus)
 
   function changeStatus(event: React.ChangeEvent<HTMLSelectElement>) {
     setStatus(event.target.value)

@@ -14,6 +14,7 @@ export default function UpdateServices({
   kind: GlyphKind
 }) {
   const [open, setOpen] = useState(false)
+  const [peek, setPeek] = useState(false)
   const [up, setUp] = useState(false)
   const wrapRef = useRef<HTMLDivElement>(null)
 
@@ -53,6 +54,29 @@ export default function UpdateServices({
     setUp(below < needed && box.top > below)
   }
 
+  // The side is picked in the same render that shows the list, so it never
+  // opens on one side and jumps to the other.
+  function show() {
+    pickSide()
+    setPeek(true)
+  }
+
+  function hide() {
+    setPeek(false)
+  }
+
+  function onPointerEnter(event: React.PointerEvent) {
+    if (event.pointerType === 'mouse') {
+      show()
+    }
+  }
+
+  function onFocus(event: React.FocusEvent) {
+    if (event.currentTarget.matches(':focus-visible')) {
+      show()
+    }
+  }
+
   function toggle() {
     if (window.matchMedia('(hover: hover)').matches) {
       return
@@ -71,24 +95,26 @@ export default function UpdateServices({
 
   return (
     <div className={className} ref={wrapRef}>
-      <button type="button" className="update-services-button" aria-label="Affected services at this update" aria-expanded={open} onClick={toggle} onMouseEnter={pickSide} onFocus={pickSide}>
+      <button type="button" className="update-services-button" aria-label="Affected services at this update" aria-expanded={open || peek} onClick={toggle} onPointerEnter={onPointerEnter} onPointerLeave={hide} onFocus={onFocus} onBlur={hide}>
         <Info />
       </button>
-      <div className="update-services-popover" role="tooltip">
-        <span className="update-services-title">Affected services</span>
-        <ul>
-          {services.map(function (name) {
-            return (
-              <li key={name}>
-                <span className={'tone-' + tone}>
-                  <StatusGlyph kind={kind} size={18} />
-                </span>
-                {name}
-              </li>
-            )
-          })}
-        </ul>
-      </div>
+      {(open || peek) && (
+        <div className="update-services-popover" role="tooltip">
+          <span className="update-services-title">Affected services</span>
+          <ul>
+            {services.map(function (name) {
+              return (
+                <li key={name}>
+                  <span className={'tone-' + tone}>
+                    <StatusGlyph kind={kind} size={18} />
+                  </span>
+                  {name}
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
     </div>
   )
 }

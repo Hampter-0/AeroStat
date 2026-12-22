@@ -53,7 +53,7 @@ export default async function MaintenanceDetailPage({ params }: { params: Promis
       entries.push({
         key: 'update-' + update.id,
         label: formatStatus(update.status),
-        time: formatDateTime(update.created_at),
+        time: 'Posted ' + formatDateTime(update.created_at),
         message: update.message,
         tone: maintenanceTone(update.status),
         kind: maintenanceGlyph(update.status),

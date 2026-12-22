@@ -129,7 +129,7 @@ function Editor({ theme, onDone, onDelete }: { theme: CodeTheme; onDone: (saved:
               onChange={setCode('header_html')}
               placeholder={'<div class="my-banner">We are moving to a new server on Friday.</div>'}
             />
-            <small className="field-hint">Shown at the top of every page the theme applies to, for a banner or announcement.</small>
+            <small className="field-hint">Shown at the top of every status page, for a banner or announcement. The panel never shows it.</small>
           </label>
           <label>
             <span>Footer HTML</span>
@@ -140,7 +140,7 @@ function Editor({ theme, onDone, onDelete }: { theme: CodeTheme; onDone: (saved:
               onChange={setCode('footer_html')}
               placeholder={'<p>© Example Ltd. <a href="/terms">Terms</a></p>'}
             />
-            <small className="field-hint">Shown at the bottom of every page the theme applies to.</small>
+            <small className="field-hint">Shown at the bottom of every status page. The panel never shows it.</small>
           </label>
           <label>
             <span>JavaScript</span>

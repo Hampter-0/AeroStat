@@ -266,13 +266,18 @@ pub async fn update(
     check_window(body.scheduled_start, body.scheduled_end)?;
     check_services(&state.db, &body.affected_services).await?;
     let (repeat_kind, repeat_cron, repeat_timezone) = clean_repeat(&body)?;
+    let old_status = current_status(&state.db, id).await?;
 
+    // The form works in whole minutes, so a time only counts as changed when
+    // the minute is different.
     sqlx::query(
         r#"
         UPDATE maintenance
         SET title = $1, description = $2, affected_services = $3, scheduled_start = $4, scheduled_end = $5,
             start_notified = start_notified AND $4 <= now(),
             end_notified = end_notified AND $5 <= now(),
+            planned_start = CASE WHEN date_trunc('minute', scheduled_start) = date_trunc('minute', $4) THEN planned_start END,
+            planned_end = CASE WHEN date_trunc('minute', scheduled_end) = date_trunc('minute', $5) THEN planned_end END,
             repeat_kind = $7, repeat_cron = $8, repeat_timezone = $9
         WHERE id = $6
         "#,
@@ -288,6 +293,19 @@ pub async fn update(
     .bind(&repeat_timezone)
     .execute(&state.db)
     .await?;
+
+    // Moving the times can take the maintenance back. The watcher adds the
+    // entries for a start and an end.
+    let new_status = current_status(&state.db, id).await?;
+    let entry = match (old_status.as_str(), new_status.as_str()) {
+        ("in_progress" | "completed", "scheduled") => Some("Maintenance has been rescheduled."),
+        ("completed", "in_progress") => Some("Maintenance continues."),
+        _ => None,
+    };
+    if let Some(message) = entry {
+        let mut conn = state.db.acquire().await?;
+        notifications::add_schedule_entry(&mut conn, id, &new_status, message, Utc::now()).await?;
+    }
 
     let details = activity::changes(before, snapshot(&state, "maintenance", id).await);
     log(
@@ -472,7 +490,8 @@ fn check_new_status(new: &str, current: &str) -> Result<(), ApiError> {
 
 /// The status follows the schedule, so an update moves the schedule:
 /// "completed" ends it now and "in progress" starts it now. The maintenance
-/// watcher then sends the usual started or completed message.
+/// watcher then sends the usual started or completed message. The planned
+/// times are kept for the next window of a series.
 async fn move_schedule(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     id: i64,
@@ -483,7 +502,9 @@ async fn move_schedule(
             sqlx::query_as(
                 r#"
                 UPDATE maintenance
-                SET scheduled_end = now(), scheduled_start = LEAST(scheduled_start, now())
+                SET scheduled_end = now(), scheduled_start = LEAST(scheduled_start, now()),
+                    planned_start = COALESCE(planned_start, scheduled_start),
+                    planned_end = COALESCE(planned_end, scheduled_end)
                 WHERE id = $1 AND status <> 'cancelled' AND scheduled_end > now()
                 RETURNING scheduled_start, scheduled_end
                 "#,
@@ -495,7 +516,10 @@ async fn move_schedule(
         "in_progress" => {
             sqlx::query_as(
                 r#"
-                UPDATE maintenance SET scheduled_start = now()
+                UPDATE maintenance
+                SET scheduled_start = now(),
+                    planned_start = COALESCE(planned_start, scheduled_start),
+                    planned_end = COALESCE(planned_end, scheduled_end)
                 WHERE id = $1 AND status <> 'cancelled' AND scheduled_start > now()
                 RETURNING scheduled_start, scheduled_end
                 "#,

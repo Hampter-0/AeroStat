@@ -15,6 +15,9 @@ import type { Incident, MaintenanceWindow, ResponseTimes, ServiceStatus, UptimeS
 import { affectedLabels } from '@/lib/affected'
 import { incidentTone } from '@/lib/incidents'
 
+/** How many planned maintenance windows show before the link to the rest. */
+const PLANNED_SHOWN = 3
+
 export default async function Home() {
   const { timezone, siteTimezone } = await getDisplayTime()
   const { hiddenNotices } = await getSiteConfig()
@@ -227,20 +230,14 @@ export default async function Home() {
     staleNoticeText = staleServices.length + ' services have not been checked for a while, so their status may be out of date'
   }
 
-  let upcomingMaintenanceWindow: MaintenanceWindow | null = null
-  for (const maintenanceWindow of maintenanceWindows) {
-    if (maintenanceWindow.status === 'scheduled') {
-      const start = new Date(maintenanceWindow.scheduled_start)
-      if (upcomingMaintenanceWindow === null) {
-        upcomingMaintenanceWindow = maintenanceWindow
-      } else {
-        const currentBestStart = new Date(upcomingMaintenanceWindow.scheduled_start)
-        if (start < currentBestStart) {
-          upcomingMaintenanceWindow = maintenanceWindow
-        }
-      }
-    }
-  }
+  const plannedWindows = maintenanceWindows
+    .filter(function (maintenanceWindow) {
+      return maintenanceWindow.status === 'scheduled'
+    })
+    .sort(function (a, b) {
+      return new Date(a.scheduled_start).getTime() - new Date(b.scheduled_start).getTime()
+    })
+  const morePlanned = plannedWindows.length - PLANNED_SHOWN
 
   const groupEntries = Array.from(groups.entries())
 
@@ -287,14 +284,23 @@ export default async function Home() {
         )
       })}
 
-      {showNotice('maintenance_planned') && upcomingMaintenanceWindow && (
-        <Notice
-          tone="amber"
-          kind="clock"
-          title={upcomingMaintenanceWindow.title}
-          text={'Scheduled maintenance, ' + formatWindow(upcomingMaintenanceWindow.scheduled_start, upcomingMaintenanceWindow.scheduled_end, timezone)}
-          href={'/maintenance/' + upcomingMaintenanceWindow.id}
-        />
+      {showNotice('maintenance_planned') && plannedWindows.slice(0, PLANNED_SHOWN).map(function (maintenanceWindow) {
+        return (
+          <Notice
+            tone="amber"
+            kind="clock"
+            title={maintenanceWindow.title}
+            text={'Scheduled maintenance, ' + formatWindow(maintenanceWindow.scheduled_start, maintenanceWindow.scheduled_end, timezone)}
+            href={'/maintenance/' + maintenanceWindow.id}
+            key={'planned-maintenance-' + maintenanceWindow.id}
+          />
+        )
+      })}
+
+      {showNotice('maintenance_planned') && morePlanned > 0 && (
+        <p className="notice-more">
+          <ArrowLink href="/maintenance">{morePlanned} more planned maintenance</ArrowLink>
+        </p>
       )}
 
       <section className="live-status">

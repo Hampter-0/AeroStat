@@ -5,33 +5,41 @@ import RangePicker from '@/components/status/RangePicker'
 import { getAllMaintenance } from '@/lib/api'
 import { getDisplayTime } from '@/lib/visitor-time'
 import { currentMonth, isInMonth, monthStartIso, pageHref, rangeLabel, readPage, shiftMonth, type CalendarMonth } from '@/lib/months'
-import { formatDateTimeLong } from '@/lib/time'
+import { formatDateTimeLong, formatWindow } from '@/lib/time'
 import type { MaintenanceWindow } from '@/lib/types'
 import { maintenanceTone } from '@/lib/maintenance'
 import StateBadge from '@/components/StateBadge'
 import { formatStatus } from '@/lib/format'
 
 function historyItem(maintenanceWindow: MaintenanceWindow, timezone: string): HistoryItem {
+  let changedAt = maintenanceWindow.scheduled_start
+  if (maintenanceWindow.status === 'completed') {
+    changedAt = maintenanceWindow.scheduled_end
+  }
   let update = {
     label: formatStatus(maintenanceWindow.status),
-    time: formatDateTimeLong(maintenanceWindow.scheduled_start, timezone),
+    time: formatDateTimeLong(changedAt, timezone),
     message: maintenanceWindow.description,
     tone: maintenanceTone(maintenanceWindow.status),
     kind: maintenanceGlyph(maintenanceWindow.status),
   }
   const latest = maintenanceWindow.latest_update
-  if (latest) {
+  let previous = 0
+  if (maintenanceWindow.previous_updates) {
+    previous = maintenanceWindow.previous_updates
+  }
+  // Right after a start or end the entry for it can still be on its way. The
+  // card then follows the schedule, so the icon always matches the badge.
+  if (latest && latest.status !== maintenanceWindow.status) {
+    previous = previous + 1
+  } else if (latest) {
     update = {
       label: formatStatus(latest.status),
-      time: formatDateTimeLong(latest.created_at, timezone),
+      time: 'Posted ' + formatDateTimeLong(latest.created_at, timezone),
       message: latest.message,
       tone: maintenanceTone(latest.status),
       kind: maintenanceGlyph(latest.status),
     }
-  }
-  let previous = 0
-  if (maintenanceWindow.previous_updates) {
-    previous = maintenanceWindow.previous_updates
   }
   return {
     key: 'maintenance-' + maintenanceWindow.id,
@@ -39,6 +47,7 @@ function historyItem(maintenanceWindow: MaintenanceWindow, timezone: string): Hi
     title: maintenanceWindow.title,
     badge: <StateBadge tone={maintenanceTone(maintenanceWindow.status)}>{formatStatus(maintenanceWindow.status)}</StateBadge>,
     at: maintenanceWindow.scheduled_start,
+    when: formatWindow(maintenanceWindow.scheduled_start, maintenanceWindow.scheduled_end, timezone),
     update: update,
     previous: previous,
   }

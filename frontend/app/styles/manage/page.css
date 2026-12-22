@@ -236,7 +236,15 @@
     background: var(--danger-bg);
 }
 
+.manage-form input:not([type="checkbox"]):not([type="radio"]):disabled,
+.manage-form select:disabled,
+.manage-form textarea:disabled {
+    opacity: .6;
+    cursor: not-allowed;
+}
+
 .button-primary:disabled,
+.button-secondary:disabled,
 .button-danger:disabled {
     opacity: .6;
     cursor: default;

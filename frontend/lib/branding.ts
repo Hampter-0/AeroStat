@@ -25,8 +25,6 @@ export interface SiteConfig {
   customFooter: string | null
   customJs: string | null
   panelCss: string | null
-  panelHeader: string | null
-  panelFooter: string | null
   panelJs: string | null
   subscribeEmail: boolean
   privatePage: boolean
@@ -52,8 +50,6 @@ interface PublicSettings {
   custom_footer?: string | null
   custom_js?: string | null
   panel_css?: string | null
-  panel_header?: string | null
-  panel_footer?: string | null
   panel_js?: string | null
   logo_version: number | null
   favicon_version: number | null
@@ -100,8 +96,6 @@ export function envDefaults(): SiteConfig {
     customFooter: null,
     customJs: null,
     panelCss: null,
-    panelHeader: null,
-    panelFooter: null,
     panelJs: null,
     subscribeEmail: false,
     privatePage: false,
@@ -175,12 +169,6 @@ export const getSiteConfig = cache(async function (): Promise<SiteConfig> {
   }
   if (settings.panel_css) {
     config.panelCss = settings.panel_css
-  }
-  if (settings.panel_header) {
-    config.panelHeader = settings.panel_header
-  }
-  if (settings.panel_footer) {
-    config.panelFooter = settings.panel_footer
   }
   if (settings.panel_js) {
     config.panelJs = settings.panel_js
