@@ -261,7 +261,7 @@ export default async function EditServicePage({
       )}
       {activeTab === 'settings' && can(user, 'services.edit') && (
         <section className="manage-panel">
-          <ServiceForm groups={data.groups} service={service} defaultGroupId="" certificateText={certificateText} dockerHosts={dockerHosts} />
+          <ServiceForm groups={data.groups} service={service} defaultGroupId="" certificateText={certificateText} dockerHosts={dockerHosts} pages={data.pages} />
         </section>
       )}
       {activeTab === 'settings' && !can(user, 'services.edit') && (

@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { PageLink } from '@/components/PageBase'
 import type { DayHistory } from '@/lib/types'
 import StatusGlyph, { type GlyphKind } from '@/components/StatusGlyph'
 
@@ -147,9 +148,9 @@ export default function DayCell({
 
   if (hasEvents) {
     return (
-      <a className={fullClassName} style={style} href={href} aria-label={dateText + ': ' + label + '. Open report.'}>
+      <PageLink className={fullClassName} style={style} href={href} prefetch={false} aria-label={dateText + ': ' + label + '. Open report.'}>
         {tooltip}
-      </a>
+      </PageLink>
     )
   }
 

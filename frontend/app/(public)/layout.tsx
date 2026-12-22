@@ -7,11 +7,13 @@ import SiteHeader from '@/components/layout/SiteHeader'
 import PoweredBy from '@/components/layout/PoweredBy'
 import TimezonePicker from '@/components/layout/TimezonePicker'
 import { getSiteConfig } from '@/lib/branding'
+import { pageBase } from '@/lib/page'
 import { zoneAbbreviation } from '@/lib/time'
 import { getDisplayTime } from '@/lib/visitor-time'
 
 export default async function PublicLayout({ children }: { children: ReactNode }) {
   const config = await getSiteConfig()
+  const base = await pageBase()
   const display = await getDisplayTime()
 
   const zoneName = display.timezone.replaceAll('_', ' ')
@@ -30,7 +32,7 @@ export default async function PublicLayout({ children }: { children: ReactNode }
       {!replaced && <SiteHeader siteName={config.siteName} contactUrl={config.contactUrl} companyUrl={config.companyUrl} subscribe={config.subscribeEmail} />}
       {!replaced && config.customHeader && <CustomHeader html={config.customHeader} subscribe={false} />}
       <main>{children}</main>
-      <LiveRefresh url="/api/live" types={['status']} gapMs={2000} fallbackMs={5 * 60 * 1000} />
+      <LiveRefresh url={base + '/api/live'} types={['status']} gapMs={2000} fallbackMs={5 * 60 * 1000} />
       <footer className="public-footer">
         {config.customFooter && <div id="custom-footer" dangerouslySetInnerHTML={{ __html: config.customFooter }} />}
         <TimezonePicker label={label} siteTimezone={display.siteTimezone} choice={display.choice} zones={zones} />

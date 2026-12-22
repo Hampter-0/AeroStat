@@ -200,6 +200,7 @@ const CACHE_FOR: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// Drops the cached settings, so the next read loads them again.
 pub fn forget() {
+    crate::status_pages::forget();
     if let Ok(mut cache) = CACHE.write() {
         *cache = None;
     }
@@ -271,6 +272,21 @@ pub async fn get(db: &PgPool, key: &str) -> anyhow::Result<Option<String>> {
 /// The status page address without a trailing slash, when it is set.
 pub async fn public_url(db: &PgPool) -> Option<String> {
     get(db, PUBLIC_URL).await.ok().flatten()
+}
+
+/// The hostname in an address, in lowercase.
+pub fn host_of(url: &str) -> Option<String> {
+    reqwest::Url::parse(url)
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_lowercase))
+}
+
+/// The kinds in a comma separated list of notices.
+pub fn notice_list(text: &str) -> Vec<String> {
+    text.split(',')
+        .filter(|kind| !kind.is_empty())
+        .map(str::to_string)
+        .collect()
 }
 
 /// The calendar address token, when the calendar is turned on.

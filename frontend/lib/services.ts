@@ -50,6 +50,7 @@ export interface ManageService {
   description: string | null
   public_link: string | null
   show_on_page: boolean
+  page_ids: number[]
 }
 
 export interface ServiceEvent {
@@ -286,9 +287,16 @@ export function checkTypeLabel(value: string): string {
   return label
 }
 
+export interface PageChoice {
+  id: number
+  name: string
+}
+
 export interface ManageServicesResponse {
   groups: ManageGroup[]
   services: ManageService[]
+  /** The extra status pages. */
+  pages: PageChoice[]
 }
 
 export const INTERVAL_UNITS = [

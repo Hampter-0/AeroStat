@@ -100,6 +100,11 @@ export default async function SubscribersPage({ searchParams }: { searchParams: 
     emptyText = 'No subscribers match your search.'
   }
 
+  const columns = [{ label: 'Email' }, { label: 'Gets' }, { label: 'Status' }, { label: 'Signed up' }]
+  if (data.has_pages) {
+    columns.push({ label: 'Status page' })
+  }
+
   return (
     <div className="manage-page">
       <PageHeader
@@ -115,7 +120,7 @@ export default async function SubscribersPage({ searchParams }: { searchParams: 
           <p className="subscribe-missing">
             The button only shows once {missing.join(' and ')} {verb} set up.{' '}
             {!data.mail_ready && <Link href="/manage/settings?tab=email">Set up email</Link>}
-            {!data.mail_ready && !data.url_ready && ' · '}
+            {!data.mail_ready && !data.url_ready && ' - '}
             {!data.url_ready && <Link href="/manage/settings?tab=general">Set the status page address</Link>}
           </p>
         )}
@@ -137,7 +142,7 @@ export default async function SubscribersPage({ searchParams }: { searchParams: 
         {data.subscribers.length > 0 && (
           <Table
             className="subscriber-table"
-            columns={[{ label: 'Email' }, { label: 'Gets' }, { label: 'Status' }, { label: 'Signed up' }, { label: 'Actions', hidden: true }]}
+            columns={[...columns, { label: 'Actions', hidden: true }]}
           >
             {data.subscribers.map(function (subscriber) {
               let gets = 'Everything'
@@ -159,6 +164,7 @@ export default async function SubscribersPage({ searchParams }: { searchParams: 
                   <td className="activity-when">
                     <time dateTime={subscriber.created_at}>{formatDateTimeShort(subscriber.created_at, timezone)}</time>
                   </td>
+                  {data.has_pages && <td className="table-muted">{subscriber.page || 'Main'}</td>}
                   <td className="subscriber-actions">{canDelete && <RemoveSubscriber id={subscriber.id} email={subscriber.email} />}</td>
                 </tr>
               )

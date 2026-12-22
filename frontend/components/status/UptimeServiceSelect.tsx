@@ -1,6 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
+import { usePageBase } from '@/components/PageBase'
 
 export default function UptimeServiceSelect({
   services,
@@ -10,9 +11,10 @@ export default function UptimeServiceSelect({
   selected: string
 }) {
   const router = useRouter()
+  const base = usePageBase()
 
   function change(event: React.ChangeEvent<HTMLSelectElement>) {
-    router.push('/uptime?service=' + encodeURIComponent(event.target.value), { scroll: false })
+    router.push(base + '/uptime?service=' + encodeURIComponent(event.target.value), { scroll: false })
   }
 
   return (

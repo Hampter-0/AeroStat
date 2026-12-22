@@ -80,6 +80,7 @@ fn severity_card(severity: &str) -> &'static str {
     }
 }
 
+#[derive(Clone)]
 pub enum Event {
     ServiceDown {
         service_id: String,
@@ -164,6 +165,7 @@ pub enum Event {
     },
 }
 
+#[derive(Clone)]
 pub struct SlowService {
     pub id: String,
     /// The median of the checks that were above the limit.
@@ -233,6 +235,9 @@ pub struct NotificationSettings {
     pub webhook_secret: Option<String>,
     /// The status page address from the site settings, for links and pictures.
     pub public_url: Option<String>,
+    /// The name of an extra status page, for its own subscribers. None uses
+    /// the site name.
+    pub page_name: Option<String>,
     pub events: Vec<String>,
     /// Own wording per message, see notification_templates.
     pub templates: Value,
@@ -321,6 +326,7 @@ pub async fn load_saved(db: &PgPool) -> anyhow::Result<NotificationSettings> {
         webhook_url: row.webhook_url,
         webhook_secret: row.webhook_secret,
         public_url: site_settings::public_url(db).await,
+        page_name: None,
         events: row.events,
         templates: row.templates,
         disabled_channels: row.disabled_channels,
@@ -433,7 +439,7 @@ pub fn notify(db: &PgPool, event: Event) {
         if let Err(e) = deliver_email(&db, &team, &event, image.clone()).await {
             tracing::warn!("Could not send email notifications: {e}");
         }
-        if let Err(e) = subscribers::deliver(&db, &settings, &event, image).await {
+        if let Err(e) = subscribers::deliver(&db, &settings, &event).await {
             tracing::warn!("Could not email subscribers: {e}");
         }
     });

@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import { PageLink } from '@/components/PageBase'
 import { useActionState } from 'react'
 import { Check, Mail } from '@/components/icons'
 import {
@@ -33,9 +33,9 @@ export function ConfirmCard({ token }: { token: string }) {
         <p>
           {state.email} gets an email when we post about {chosenText(state.groups)}. Every update email has a link to stop them.
         </p>
-        <Link href="/" className="button-primary">
+        <PageLink href="/" className="button-primary">
           Back to the status page
-        </Link>
+        </PageLink>
       </section>
     )
   }
@@ -73,9 +73,9 @@ export function UnsubscribeCard({ token, email }: { token: string; email: string
         </span>
         <h1>Updates are off</h1>
         <p>{email} gets no more updates from us. You can sign up again on the status page at any time.</p>
-        <Link href="/" className="button-primary">
+        <PageLink href="/" className="button-primary">
           Back to the status page
-        </Link>
+        </PageLink>
       </section>
     )
   }
@@ -110,9 +110,9 @@ export function LinkGoneCard({ title, message }: { title: string; message: strin
       </span>
       <h1>{title}</h1>
       <p>{message}</p>
-      <Link href="/" className="button-primary">
+      <PageLink href="/" className="button-primary">
         Back to the status page
-      </Link>
+      </PageLink>
     </section>
   )
 }

@@ -14,8 +14,8 @@ use crate::error::ApiError;
 use crate::login_guard;
 use crate::mailer;
 use crate::notification_templates;
-use crate::site_settings;
 use crate::state::AppState;
+use crate::status_pages::Scope;
 use crate::subscribers::{self, Choice, CONFIRM_DAYS};
 
 /// Sign-ups per IP address per hour.
@@ -30,12 +30,15 @@ pub struct Options {
 }
 
 /// What people can pick in the sign-up form.
-pub async fn options(State(state): State<AppState>) -> Result<Json<Options>, ApiError> {
-    if !subscribers::available(&state.db).await {
+pub async fn options(
+    State(state): State<AppState>,
+    scope: Scope,
+) -> Result<Json<Options>, ApiError> {
+    if !subscribers::available(&state.db, &scope).await {
         return Err(ApiError::NotFound);
     }
     Ok(Json(Options {
-        groups: subscribers::choices(&state.db).await?,
+        groups: subscribers::choices(&state.db, &scope).await?,
     }))
 }
 
@@ -48,10 +51,11 @@ pub struct SubscribeBody {
 
 pub async fn subscribe(
     State(state): State<AppState>,
+    scope: Scope,
     headers: HeaderMap,
     Json(body): Json<SubscribeBody>,
 ) -> Result<StatusCode, ApiError> {
-    if !subscribers::available(&state.db).await {
+    if !subscribers::available(&state.db, &scope).await {
         return Err(ApiError::BadRequest(
             "Updates by email are not available.".into(),
         ));
@@ -60,7 +64,7 @@ pub async fn subscribe(
     if email.len() > 254 || !mailer::is_valid_address(&email) {
         return Err(ApiError::BadRequest("Enter a valid email address.".into()));
     }
-    let choices = subscribers::choices(&state.db).await?;
+    let choices = subscribers::choices(&state.db, &scope).await?;
     let groups = match body.groups {
         None => None,
         Some(picked) => {
@@ -80,16 +84,16 @@ pub async fn subscribe(
 
     let ip = login_guard::client_ip(&headers);
     check_ip_limit(&state, &ip).await?;
-    if !may_email(&state, &email).await {
+    if !may_email(&state, &scope, &email).await {
         return Ok(StatusCode::ACCEPTED);
     }
 
     let confirm = subscribers::new_token();
     let (existing,): (bool,) = sqlx::query_as(
         r#"
-        INSERT INTO subscribers (email, token, pending_hash, pending_group_ids, pending_at)
-        VALUES ($1, $2, $3, $4, now())
-        ON CONFLICT (email) DO UPDATE SET
+        INSERT INTO subscribers (email, token, pending_hash, pending_group_ids, pending_at, page_id)
+        VALUES ($1, $2, $3, $4, now(), $5)
+        ON CONFLICT (email, COALESCE(page_id, 0)) DO UPDATE SET
             pending_hash = EXCLUDED.pending_hash,
             pending_group_ids = EXCLUDED.pending_group_ids,
             pending_at = now()
@@ -100,13 +104,14 @@ pub async fn subscribe(
     .bind(subscribers::new_token())
     .bind(hash_token(&confirm))
     .bind(&groups)
+    .bind(scope.page_id())
     .fetch_one(&state.db)
     .await?;
 
     let db = state.db.clone();
     let labels = subscribers::labels(&groups, &choices);
     tokio::spawn(async move {
-        if let Err(e) = send_confirm(&db, &email, &confirm, labels, existing).await {
+        if let Err(e) = send_confirm(&db, &scope, &email, &confirm, labels, existing).await {
             tracing::warn!("Could not send a subscribe confirmation to {email}: {e}");
         }
     });
@@ -142,8 +147,12 @@ async fn check_ip_limit(state: &AppState, ip: &str) -> Result<(), ApiError> {
 }
 
 /// True the first time in a few minutes for this address.
-async fn may_email(state: &AppState, email: &str) -> bool {
-    let key = format!("subscribe:email:{}", hash_token(email));
+async fn may_email(state: &AppState, scope: &Scope, email: &str) -> bool {
+    let key = format!(
+        "subscribe:email:{}:{}",
+        scope.cache_key(),
+        hash_token(email)
+    );
     let result: anyhow::Result<bool> = async {
         let mut conn = state.redis.get().await?;
         let set: Option<String> = deadpool_redis::redis::cmd("SET")
@@ -182,10 +191,10 @@ fn template_vars(
     vars
 }
 
-async fn status_page(db: &sqlx::PgPool) -> anyhow::Result<String> {
-    site_settings::public_url(db)
+async fn status_page(db: &sqlx::PgPool, scope: &Scope) -> anyhow::Result<String> {
+    scope
+        .address(db)
         .await
-        .map(|url| url.trim_end_matches('/').to_string())
         .ok_or_else(|| anyhow::anyhow!("The status page address is not set"))
 }
 
@@ -193,19 +202,20 @@ async fn status_page(db: &sqlx::PgPool) -> anyhow::Result<String> {
 /// is clicked, and an unused sign-up is removed after a while.
 async fn send_confirm(
     db: &sqlx::PgPool,
+    scope: &Scope,
     to: &str,
     confirm: &str,
     labels: Option<Vec<String>>,
     changing: bool,
 ) -> anyhow::Result<()> {
-    let base = status_page(db).await?;
+    let base = status_page(db, scope).await?;
     let link = format!("{base}/subscribe/confirm?token={confirm}");
-    let site = crate::notifications::site_name(db).await;
+    let site = scope.site_name(db).await;
     let vars = template_vars(to, &labels, changing);
     let mail = notification_templates::account_email(db, "subscribe_confirm", vars, &site).await;
     let label = confirm_label(changing);
     let note = confirm_note();
-    let brand = crate::email_layout::brand(db).await;
+    let brand = crate::email_layout::page_brand(db, scope).await;
     let mut body = brand.content(&mail.html);
     body.push_str(&brand.button(&link, label));
     body.push_str(&crate::email_layout::note(&note));
@@ -239,6 +249,7 @@ pub fn confirm_note() -> String {
 /// the stop link at hand.
 async fn send_welcome(
     db: &sqlx::PgPool,
+    scope: &Scope,
     to: &str,
     token: &str,
     labels: Option<Vec<String>>,
@@ -247,13 +258,13 @@ async fn send_welcome(
     if !notification_templates::account_enabled(db, "subscribe_welcome").await {
         return Ok(());
     }
-    let base = status_page(db).await?;
-    let site = crate::notifications::site_name(db).await;
+    let base = status_page(db, scope).await?;
+    let site = scope.site_name(db).await;
     let vars = template_vars(to, &labels, !first_time);
     let mail = notification_templates::account_email(db, "subscribe_welcome", vars, &site).await;
     let links = subscribers::stop_links(&base, token);
     let (stop_html, stop_text) = subscribers::stop_footer(&site, &links.page);
-    let brand = crate::email_layout::brand(db).await;
+    let brand = crate::email_layout::page_brand(db, scope).await;
     let mut body = brand.content(&mail.html);
     body.push_str(&brand.button(&base, WELCOME_BUTTON));
     body.push_str(&subscribers::stop_paragraph(&stop_html));
@@ -288,6 +299,7 @@ pub struct Confirmed {
 
 pub async fn confirm(
     State(state): State<AppState>,
+    scope: Scope,
     Json(body): Json<ConfirmBody>,
 ) -> Result<Json<Confirmed>, ApiError> {
     let token = body.token.trim();
@@ -299,6 +311,7 @@ pub async fn confirm(
         WITH found AS (
             SELECT id, confirmed_at IS NULL AS first_time FROM subscribers
             WHERE pending_hash = $1 AND pending_at > now() - make_interval(days => $2)
+                AND page_id IS NOT DISTINCT FROM $3
             FOR UPDATE
         )
         UPDATE subscribers SET
@@ -314,16 +327,17 @@ pub async fn confirm(
     )
     .bind(hash_token(token))
     .bind(CONFIRM_DAYS)
+    .bind(scope.page_id())
     .fetch_optional(&state.db)
     .await?;
     let (email, groups, token, first_time) = row.ok_or_else(expired)?;
-    let choices = subscribers::choices(&state.db).await?;
+    let choices = subscribers::choices(&state.db, &scope).await?;
     let labels = subscribers::labels(&groups, &choices);
     let db = state.db.clone();
     let to = email.clone();
     let picked = labels.clone();
     tokio::spawn(async move {
-        if let Err(e) = send_welcome(&db, &to, &token, picked, first_time).await {
+        if let Err(e) = send_welcome(&db, &scope, &to, &token, picked, first_time).await {
             tracing::warn!("Could not send the welcome email to {to}: {e}");
         }
     });

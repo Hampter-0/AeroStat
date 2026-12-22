@@ -14,12 +14,15 @@ export default function AssetUploader({
   hint,
   previewUrl,
   isCustom,
+  pageId,
 }: {
   name: string
   label: string
   hint: string
   previewUrl: string | null
   isCustom: boolean
+  /** The extra status page it is for. Without it, it is for the main page. */
+  pageId?: number
 }) {
   const [uploadState, uploadAction, uploading] = useActionState(uploadAsset, initialState)
   useResultToast(uploadState)
@@ -91,6 +94,7 @@ export default function AssetUploader({
         </small>
         <form ref={uploadFormRef} action={uploadAction} onSubmit={uploadSubmit} className="asset-form">
           <input type="hidden" name="name" value={name} />
+          {pageId && <input type="hidden" name="page_id" value={pageId} />}
           <input
             ref={fileRef}
             type="file"
@@ -111,6 +115,7 @@ export default function AssetUploader({
         {isCustom && (
           <form action={removeAction}>
             <input type="hidden" name="name" value={name} />
+            {pageId && <input type="hidden" name="page_id" value={pageId} />}
             <button type="submit" className="link-button danger" disabled={removing}>
               Remove and use the default
             </button>

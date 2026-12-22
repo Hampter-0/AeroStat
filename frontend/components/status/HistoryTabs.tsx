@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import { PageLink } from '@/components/PageBase'
 
 export default function HistoryTabs({ active }: { active: 'incidents' | 'uptime' }) {
   let incidentsClass = 'history-tab'
@@ -10,12 +10,12 @@ export default function HistoryTabs({ active }: { active: 'incidents' | 'uptime'
   }
   return (
     <nav className="history-tabs" aria-label="History">
-      <Link href="/incidents" className={incidentsClass}>
+      <PageLink href="/incidents" className={incidentsClass}>
         Incidents
-      </Link>
-      <Link href="/uptime" className={uptimeClass}>
+      </PageLink>
+      <PageLink href="/uptime" className={uptimeClass}>
         Uptime
-      </Link>
+      </PageLink>
     </nav>
   )
 }

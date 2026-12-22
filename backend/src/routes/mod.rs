@@ -52,6 +52,7 @@ pub fn build(state: AppState) -> Router {
         .route("/api/uptime/{service_id}/badge", get(uptime::badge_data))
         .route("/api/response-times", get(response_times::get))
         .route("/api/settings", get(settings::get))
+        .route("/api/page-lookup", get(crate::status_pages::lookup))
         .route("/api/page-access", post(crate::page_access::unlock))
         .route("/api/page-access/check", post(crate::page_access::check))
         .route("/api/trusted-proxies", get(settings::trusted_proxies))

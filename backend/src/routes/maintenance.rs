@@ -1,8 +1,11 @@
-use axum::{extract::Path, extract::State, http::StatusCode, Json};
+use axum::{extract::Path, extract::State, Json};
 use serde::Serialize;
 
+use crate::auth::CurrentUser;
+use crate::error::ApiError;
 use crate::models::{attach_latest, latest_updates, Maintenance, StatusUpdate, WithLatest};
 use crate::state::AppState;
+use crate::status_pages::Scope;
 
 /// Status follows the schedule; only "cancelled" is set by hand.
 const SELECT_MAINTENANCE: &str = r#"
@@ -33,53 +36,99 @@ pub struct MaintenanceDetail {
     updates: Vec<StatusUpdate>,
 }
 
-pub async fn list(State(state): State<AppState>) -> Json<Vec<WithLatest<Maintenance>>> {
-    let query = format!("{SELECT_MAINTENANCE} ORDER BY scheduled_start DESC");
-    let rows: Vec<Maintenance> = sqlx::query_as(sqlx::AssertSqlSafe(query))
+pub async fn list(
+    State(state): State<AppState>,
+    scope: Scope,
+) -> Result<Json<Vec<WithLatest<Maintenance>>>, ApiError> {
+    Ok(Json(load_list(&state, &scope).await?))
+}
+
+/// All maintenance, also on other status pages, for the panel.
+pub async fn list_all(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> Result<Json<Vec<WithLatest<Maintenance>>>, ApiError> {
+    user.require("maintenance.view")?;
+    Ok(Json(load_list(&state, &Scope::Everything).await?))
+}
+
+async fn load_list(
+    state: &AppState,
+    scope: &Scope,
+) -> Result<Vec<WithLatest<Maintenance>>, ApiError> {
+    let query = format!(
+        "{SELECT_MAINTENANCE} WHERE {} ORDER BY scheduled_start DESC",
+        scope.event_sql("maintenance")
+    );
+    let mut rows: Vec<Maintenance> = sqlx::query_as(sqlx::AssertSqlSafe(query))
         .fetch_all(&state.db)
-        .await
-        .unwrap_or_default();
+        .await?;
+    for row in &mut rows {
+        if let Some(services) = &row.affected_services {
+            row.affected_services = Some(scope.keep(&state.db, services).await?);
+        }
+    }
 
     let ids: Vec<i64> = rows.iter().map(|row| row.id).collect();
     let latest = latest_updates(&state.db, "maintenance_updates", "maintenance_id", &ids).await;
-    Json(attach_latest(rows, |row| row.id, latest))
+    Ok(attach_latest(rows, |row| row.id, latest))
 }
 
 pub async fn get(
     State(state): State<AppState>,
+    scope: Scope,
     Path(id): Path<i64>,
-) -> Result<Json<MaintenanceDetail>, StatusCode> {
-    let query = format!("{SELECT_MAINTENANCE} WHERE id = $1");
-    let maintenance: Maintenance = sqlx::query_as(sqlx::AssertSqlSafe(query))
+) -> Result<Json<MaintenanceDetail>, ApiError> {
+    Ok(Json(load_one(&state, &scope, id).await?))
+}
+
+/// One maintenance window with all its services, for the panel.
+pub async fn get_any(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<i64>,
+) -> Result<Json<MaintenanceDetail>, ApiError> {
+    user.require("maintenance.view")?;
+    Ok(Json(load_one(&state, &Scope::Everything, id).await?))
+}
+
+async fn load_one(state: &AppState, scope: &Scope, id: i64) -> Result<MaintenanceDetail, ApiError> {
+    let query = format!(
+        "{SELECT_MAINTENANCE} WHERE id = $1 AND {}",
+        scope.event_sql("maintenance")
+    );
+    let mut maintenance: Maintenance = sqlx::query_as(sqlx::AssertSqlSafe(query))
         .bind(id)
         .fetch_optional(&state.db)
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-        .ok_or(StatusCode::NOT_FOUND)?;
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    if let Some(services) = &maintenance.affected_services {
+        maintenance.affected_services = Some(scope.keep(&state.db, services).await?);
+    }
 
-    let updates: Vec<StatusUpdate> = sqlx::query_as(
+    let updates: Vec<StatusUpdate> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         r#"
         SELECT u.id, u.status, u.message, u.created_at,
             COALESCE((
                 SELECT array_agg(s.name ORDER BY g.sort_order NULLS LAST, s.sort_order)
                 FROM services s
                 LEFT JOIN groups g ON g.id = s.group_id
-                WHERE s.id = ANY(u.affected_services)
-            ), '{}') AS services
+                WHERE s.id = ANY(u.affected_services) AND {}
+            ), '{{}}') AS services
         FROM maintenance_updates u
         WHERE u.maintenance_id = $1
         ORDER BY u.created_at DESC
         "#,
-    )
+        scope.service_sql()
+    )))
     .bind(id)
     .fetch_all(&state.db)
-    .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    .await?;
 
-    Ok(Json(MaintenanceDetail {
+    Ok(MaintenanceDetail {
         maintenance,
         updates,
-    }))
+    })
 }
 
 #[derive(sqlx::FromRow)]
@@ -163,7 +212,7 @@ async fn calendar_file(state: &AppState) -> axum::response::Response {
             ), '{}') AS services
         FROM maintenance m
         WHERE m.scheduled_end > now() - interval '90 days'
-            AND ($1 OR COALESCE(cardinality(m.affected_services), 0) = 0 OR EXISTS (
+            AND ($1 OR (COALESCE(cardinality(m.affected_services), 0) = 0 AND NOT m.off_main_page) OR EXISTS (
                 SELECT 1 FROM services s
                 LEFT JOIN groups g ON g.id = s.group_id
                 WHERE s.id = ANY(m.affected_services)

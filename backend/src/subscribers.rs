@@ -6,6 +6,7 @@ use sqlx::PgPool;
 
 use crate::mailer;
 use crate::site_settings;
+use crate::status_pages::Scope;
 
 /// A confirm link works this long.
 pub const CONFIRM_DAYS: i32 = 7;
@@ -111,14 +112,17 @@ pub fn stop_footer(site: &str, page: &str) -> (String, String) {
 
 /// Subscribing is turned on, mail is set up and the status page address is
 /// known, so the links in the emails work.
-pub async fn available(db: &PgPool) -> bool {
-    turned_on(db).await
+pub async fn available(db: &PgPool, scope: &Scope) -> bool {
+    turned_on(db, scope).await
         && mailer::config().is_some()
-        && site_settings::public_url(db).await.is_some()
-        && !crate::page_access::is_private(db).await
+        && scope.address(db).await.is_some()
+        && !crate::page_access::is_private(db, scope).await
 }
 
-pub async fn turned_on(db: &PgPool) -> bool {
+pub async fn turned_on(db: &PgPool, scope: &Scope) -> bool {
+    if let Some(page) = scope.page() {
+        return page.subscribe_email;
+    }
     site_settings::all(db)
         .await
         .ok()
@@ -132,15 +136,16 @@ pub struct Choice {
     pub name: String,
 }
 
-/// SQL for a service `s` that shows on the status page: neither it nor its
+/// SQL for a service `s` that shows on the main status page: neither it nor its
 /// group is hidden.
 pub const ON_PAGE: &str = "(s.show_on_page AND (s.group_id IS NULL OR EXISTS (SELECT 1 FROM groups hidden_check WHERE hidden_check.id = s.group_id AND hidden_check.show_on_page)))";
 
 /// What people can pick: every group with services on the status page, and
 /// Other when some of those have no group.
-pub async fn choices(db: &PgPool) -> anyhow::Result<Vec<Choice>> {
+pub async fn choices(db: &PgPool, scope: &Scope) -> anyhow::Result<Vec<Choice>> {
+    let on_page = scope.service_sql();
     let groups: Vec<(String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT g.id, g.name FROM groups g WHERE EXISTS (SELECT 1 FROM services s WHERE s.group_id = g.id AND {ON_PAGE}) ORDER BY g.sort_order, g.name"
+        "SELECT g.id, g.name FROM groups g WHERE EXISTS (SELECT 1 FROM services s WHERE s.group_id = g.id AND {on_page}) ORDER BY g.sort_order, g.name"
     )))
     .fetch_all(db)
     .await?;
@@ -148,9 +153,9 @@ pub async fn choices(db: &PgPool) -> anyhow::Result<Vec<Choice>> {
         .into_iter()
         .map(|(id, name)| Choice { id, name })
         .collect();
-    let (ungrouped,): (bool,) = sqlx::query_as(
-        "SELECT EXISTS (SELECT 1 FROM services WHERE group_id IS NULL AND show_on_page)",
-    )
+    let (ungrouped,): (bool,) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT EXISTS (SELECT 1 FROM services s WHERE s.group_id IS NULL AND {on_page})"
+    )))
     .fetch_one(db)
     .await?;
     if ungrouped {

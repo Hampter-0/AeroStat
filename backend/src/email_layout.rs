@@ -7,6 +7,7 @@ use minijinja::{context, Environment, Value};
 use sqlx::PgPool;
 
 use crate::site_settings;
+use crate::status_pages::Scope;
 
 pub const HEADER_KEY: &str = "email_header";
 pub const FOOTER_KEY: &str = "email_footer";
@@ -485,6 +486,33 @@ pub struct Brand {
     layout: Layout,
 }
 
+/// The layout for emails to the subscribers of a page: its own name, colour
+/// and logo.
+pub async fn page_brand(db: &PgPool, scope: &Scope) -> Brand {
+    let mut brand = brand(db).await;
+    let Some(page) = scope.page() else {
+        return brand;
+    };
+    brand.site = page.name.clone();
+    if let Some(color) = &page.primary_color {
+        brand.accent = color.clone();
+    } else if let Some(theme) = &page.theme {
+        brand.accent = site_settings::theme_accent(theme).to_string();
+    }
+    let address = scope.address(db).await;
+    let own_logo = crate::routes::settings::asset_versions(db, scope, false)
+        .await
+        .ok()
+        .and_then(|versions| versions.logo);
+    // Only the main logo travels inside the email, a page's own is loaded
+    // from the page.
+    if let (Some(version), Some(address)) = (own_logo, &address) {
+        brand.logo = Some(format!("{address}/branding/email-logo?v={version}"));
+    }
+    brand.url = address.unwrap_or_default();
+    brand
+}
+
 pub async fn brand(db: &PgPool) -> Brand {
     let settings = site_settings::all(db).await.unwrap_or_default();
     let site = settings
@@ -527,7 +555,7 @@ pub async fn brand(db: &PgPool) -> Brand {
     let public_url = site_settings::public_url(db).await;
     let version = logo_version.map(|(version,)| version).unwrap_or(0);
     if crate::mailer::inline_logo_version() != Some(version) {
-        match crate::routes::settings::email_logo_bytes(db).await {
+        match crate::routes::settings::email_logo_bytes(db, &Scope::Main).await {
             Ok((content_type, bytes)) => {
                 crate::mailer::set_inline_logo(version, content_type, bytes)
             }

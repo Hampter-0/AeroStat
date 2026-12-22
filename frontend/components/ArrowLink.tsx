@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import { PageLink } from '@/components/PageBase'
 import type { ReactNode } from 'react'
 import { Arrow } from '@/components/icons'
 
@@ -8,8 +8,8 @@ export default function ArrowLink({ href, className, children }: { href: string;
     linkClass = className
   }
   return (
-    <Link href={href} className={linkClass}>
+    <PageLink href={href} className={linkClass}>
       {children} <Arrow />
-    </Link>
+    </PageLink>
   )
 }

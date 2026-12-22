@@ -94,7 +94,7 @@ fn days_between(value: &str, min: i32, max: i32, what: &str) -> Result<(), ApiEr
     Ok(())
 }
 
-fn validate(key: &str, value: &str) -> Result<String, ApiError> {
+pub(super) fn validate(key: &str, value: &str) -> Result<String, ApiError> {
     let value = value.trim();
     match key {
         SITE_NAME => {
@@ -370,7 +370,7 @@ pub async fn get(
     for key in site_settings::KEYS {
         values.insert(key.to_string(), stored.get(key).cloned());
     }
-    let versions = asset_versions(&state.db).await?;
+    let versions = asset_versions(&state.db, &crate::status_pages::Scope::Main, true).await?;
     let (logo_version, favicon_version) = (versions.logo, versions.favicon);
 
     Ok(Json(ManageSettings {
@@ -388,6 +388,25 @@ pub async fn get(
         logo_version,
         favicon_version,
     }))
+}
+
+/// The panel only works on the main address, so that can't be the domain of
+/// an extra status page.
+async fn check_not_a_page(db: &sqlx::PgPool, url: Option<&str>) -> Result<(), ApiError> {
+    let Some(host) = url.and_then(site_settings::host_of) else {
+        return Ok(());
+    };
+    for scope in crate::status_pages::Scope::all(db).await? {
+        if let Some(page) = scope.page() {
+            if page.domain.as_deref() == Some(host.as_str()) {
+                return Err(ApiError::BadRequest(format!(
+                    "{host} is the domain of the status page {}",
+                    page.name
+                )));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Saves the given keys. An empty value or null removes the setting, so the
@@ -421,6 +440,9 @@ pub async fn update(
             Some(v) => Some(validate(&key, &v)?),
             None => None,
         };
+        if key == PUBLIC_URL {
+            check_not_a_page(&state.db, cleaned.as_deref()).await?;
+        }
         changes.push((key, cleaned));
     }
 
@@ -484,7 +506,27 @@ pub async fn upload_asset(
     if !BRAND_ASSETS.contains(&name.as_str()) {
         return Err(ApiError::NotFound);
     }
+    let details = save_asset(&state.db, &name, &headers, &body).await?;
+    activity::record(
+        &state.db,
+        &user,
+        PERMISSION,
+        "uploaded a new",
+        None,
+        &name,
+        Some(details),
+    )
+    .await;
+    Ok(StatusCode::NO_CONTENT)
+}
 
+/// Checks and stores a logo or favicon. Returns what goes in the activity log.
+pub(super) async fn save_asset(
+    db: &sqlx::PgPool,
+    name: &str,
+    headers: &HeaderMap,
+    body: &Bytes,
+) -> Result<serde_json::Value, ApiError> {
     let content_type = headers
         .get(header::CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
@@ -513,24 +555,12 @@ pub async fn upload_asset(
         ON CONFLICT (name) DO UPDATE SET content_type = EXCLUDED.content_type, data = EXCLUDED.data, updated_at = now()
         "#,
     )
-    .bind(&name)
+    .bind(name)
     .bind(&content_type)
     .bind(body.as_ref())
-    .execute(&state.db)
+    .execute(db)
     .await?;
-
-    let details = Some(serde_json::json!({ "content_type": content_type, "bytes": body.len() }));
-    activity::record(
-        &state.db,
-        &user,
-        PERMISSION,
-        "uploaded a new",
-        None,
-        &name,
-        details,
-    )
-    .await;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(serde_json::json!({ "content_type": content_type, "bytes": body.len() }))
 }
 
 pub async fn delete_asset(

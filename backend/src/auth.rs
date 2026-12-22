@@ -86,6 +86,16 @@ pub static PERMISSION_GROUPS: &[PermissionGroup] = &[
         ],
     },
     PermissionGroup {
+        key: "status_pages",
+        label: "Status pages",
+        permissions: &[
+            perm("status_pages.view", "View status pages", "See the extra status pages and what is on them.", None),
+            perm("status_pages.create", "Add status pages", "Make a new status page.", Some("status_pages.view")),
+            perm("status_pages.edit", "Edit status pages", "Change a page's services, look, address and password.", Some("status_pages.view")),
+            perm("status_pages.delete", "Delete status pages", "Remove a page and its subscribers.", Some("status_pages.view")),
+        ],
+    },
+    PermissionGroup {
         key: "subscribers",
         label: "Subscribers",
         permissions: &[

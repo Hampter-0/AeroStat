@@ -1,12 +1,12 @@
 'use client'
 
-import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { Menu, X } from '@/components/icons'
 import Logo from './Logo'
 import ThemeSwitcher from './ThemeSwitcher'
 import SubscribeButton from '@/components/status/SubscribeButton'
+import { PageLink, usePageBase } from '@/components/PageBase'
 
 const links = [
   { href: '/', label: 'Status' },
@@ -25,7 +25,11 @@ export default function SiteHeader({
   companyUrl: string | null
   subscribe: boolean
 }) {
-  const pathname = usePathname()
+  const base = usePageBase()
+  let pathname = usePathname()
+  if (base !== '' && (pathname === base || pathname.startsWith(base + '/'))) {
+    pathname = pathname.slice(base.length) || '/'
+  }
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   const innerRef = useRef<HTMLDivElement>(null)
@@ -118,10 +122,10 @@ export default function SiteHeader({
   }
 
   let brand = (
-    <Link href="/" className="status-nav-brand">
+    <PageLink href="/" className="status-nav-brand">
       <Logo />
       <span>{siteName}</span>
-    </Link>
+    </PageLink>
   )
   if (companyUrl) {
     brand = (
@@ -145,9 +149,9 @@ export default function SiteHeader({
           <nav className="status-nav-right" aria-label="Status navigation">
             {links.map(function (link) {
               return (
-                <Link href={link.href} className={navClass(link.href)} key={link.href}>
+                <PageLink href={link.href} className={navClass(link.href)} key={link.href}>
                   {link.label}
-                </Link>
+                </PageLink>
               )
             })}
             {contactUrl && <a href={contactUrl} target="_blank">Contact</a>}
@@ -167,9 +171,9 @@ export default function SiteHeader({
               <nav className="dropdown-menu" aria-label="Status navigation">
                 {links.map(function (link) {
                   return (
-                    <Link href={link.href} className={navClass(link.href)} key={link.href} onClick={closeMenu}>
+                    <PageLink href={link.href} className={navClass(link.href)} key={link.href} onClick={closeMenu}>
                       {link.label}
-                    </Link>
+                    </PageLink>
                   )
                 })}
                 {contactUrl && <a href={contactUrl} target="_blank">Contact</a>}

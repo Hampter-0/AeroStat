@@ -1,7 +1,7 @@
-import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { Calendar, Check } from '@/components/icons'
 import StatusGlyph, { type GlyphKind } from '@/components/StatusGlyph'
+import { PageLink } from '@/components/PageBase'
 
 export interface HistoryItem {
   key: string
@@ -73,7 +73,7 @@ export default function HistoryMonth({
               <span>{dayLabel(item.at, timezone)}</span>
               <span>{countLabel(1, one, many)}</span>
             </div>
-            <Link href={item.href} className="history-event">
+            <PageLink href={item.href} className="history-event">
               <span className="history-event-head">
                 <strong>{item.title}</strong>
                 {item.badge}
@@ -105,7 +105,7 @@ export default function HistoryMonth({
                   </span>
                 )}
               </span>
-            </Link>
+            </PageLink>
           </div>
         )
       })}

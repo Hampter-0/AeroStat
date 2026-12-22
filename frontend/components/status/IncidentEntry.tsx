@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import { PageLink } from '@/components/PageBase'
 import { IncidentMarker } from '@/components/status/EventMarker'
 import StateBadge from '@/components/StateBadge'
 import { formatStatus } from '@/lib/format'
@@ -7,7 +7,7 @@ import type { Incident } from '@/lib/types'
 
 export default function IncidentEntry({ incident, meta }: { incident: Incident; meta: string }) {
   return (
-    <Link href={'/incidents/' + incident.id} className="event-preview-link">
+    <PageLink href={'/incidents/' + incident.id} className="event-preview-link">
       <div className="event-preview">
         <IncidentMarker status={incident.status} severity={incident.severity} />
         <span className="event-title-row">
@@ -17,6 +17,6 @@ export default function IncidentEntry({ incident, meta }: { incident: Incident; 
         {incident.description && <span className="event-description">{incident.description}</span>}
         <span className="event-meta">{meta}</span>
       </div>
-    </Link>
+    </PageLink>
   )
 }

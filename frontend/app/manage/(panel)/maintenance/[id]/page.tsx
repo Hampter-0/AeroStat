@@ -6,7 +6,7 @@ import MaintenanceForm from '@/components/manage/maintenance/MaintenanceForm'
 import { allTimezones } from '@/lib/time'
 import PostUpdateForm from '@/components/manage/updates/PostUpdateForm'
 import UpdateEntry from '@/components/manage/updates/UpdateEntry'
-import { getMaintenance } from '@/lib/api'
+import { getPanelMaintenanceItem } from '@/lib/panel-api'
 import { formatDateTime, formatStatus } from '@/lib/format'
 import { MAINTENANCE_HINTS, MAINTENANCE_UPDATE_STATUSES, maintenanceTone } from '@/lib/maintenance'
 import { getSiteConfig } from '@/lib/branding'
@@ -32,7 +32,7 @@ export default async function ManageMaintenanceDetailPage({ params }: { params: 
   }
 
   const { id } = await params
-  const maintenance = await getMaintenance(id)
+  const maintenance = await getPanelMaintenanceItem(id)
   if (!maintenance) {
     notFound()
   }

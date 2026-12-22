@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import { PageLink } from '@/components/PageBase'
 import { ChevronLeft, ChevronRight } from '@/components/icons'
 
 export default function RangePicker({
@@ -17,9 +17,9 @@ export default function RangePicker({
   )
   if (previousHref) {
     previous = (
-      <Link href={previousHref} className="range-button" aria-label="Previous months" scroll={false}>
+      <PageLink href={previousHref} className="range-button" aria-label="Previous months" scroll={false}>
         <ChevronLeft />
-      </Link>
+      </PageLink>
     )
   }
 
@@ -30,9 +30,9 @@ export default function RangePicker({
   )
   if (nextHref) {
     next = (
-      <Link href={nextHref} className="range-button" aria-label="Next months" scroll={false}>
+      <PageLink href={nextHref} className="range-button" aria-label="Next months" scroll={false}>
         <ChevronRight />
-      </Link>
+      </PageLink>
     )
   }
 

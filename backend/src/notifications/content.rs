@@ -331,7 +331,11 @@ pub(super) async fn content(
         fields.push(field("Affected services", names.join(", "), false));
     }
 
-    vars.insert("site".to_string(), site_name(db).await);
+    let site = match &settings.page_name {
+        Some(name) => name.clone(),
+        None => site_name(db).await,
+    };
+    vars.insert("site".to_string(), site);
     vars.insert("link".to_string(), url.clone().unwrap_or_default());
     vars.insert("affected".to_string(), names.join(", "));
     let email =

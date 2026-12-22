@@ -5,7 +5,7 @@ import IncidentForm from '@/components/manage/incidents/IncidentForm'
 import MeetingPanel from '@/components/manage/incidents/MeetingPanel'
 import PostUpdateForm from '@/components/manage/updates/PostUpdateForm'
 import UpdateEntry from '@/components/manage/updates/UpdateEntry'
-import { getIncident } from '@/lib/api'
+import { getPanelIncident } from '@/lib/panel-api'
 import { formatDateTime, formatStatus } from '@/lib/format'
 import { INCIDENT_STATUSES, STATUS_HINTS, incidentTone } from '@/lib/incidents'
 import { getSiteConfig } from '@/lib/branding'
@@ -32,7 +32,7 @@ export default async function ManageIncidentPage({
   }
 
   const { id } = await params
-  const incident = await getIncident(id)
+  const incident = await getPanelIncident(id)
   if (!incident) {
     notFound()
   }

@@ -94,6 +94,11 @@ function serviceBody(formData: FormData) {
   if (text(formData, 'notify_mode') === 'some') {
     notifyChannels = formData.getAll('notify_channels').map(String)
   }
+  // Left out when the form has no pages to pick, so the backend keeps them.
+  let pageIds: number[] | undefined = undefined
+  if (formData.get('pages_form') === '1') {
+    pageIds = formData.getAll('page_ids').map(Number)
+  }
   return {
     name: text(formData, 'name'),
     check_type: checkType,
@@ -130,6 +135,7 @@ function serviceBody(formData: FormData) {
     description: text(formData, 'description'),
     public_link: text(formData, 'public_link'),
     show_on_page: formData.get('show_on_page') === 'on',
+    page_ids: pageIds,
   }
 }
 

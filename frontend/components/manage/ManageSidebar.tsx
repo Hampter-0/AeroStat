@@ -15,6 +15,7 @@ import {
   Gauge,
   HelpCircle,
   Home,
+  Layers,
   LogOut,
   Mail,
   Menu,
@@ -56,6 +57,10 @@ function buildGroups(user: ManageUser): NavGroup[] {
   }
   if (hasPermission(user, 'subscribers.view')) {
     status.push({ href: '/manage/subscribers', label: 'Subscribers', icon: <Mail /> })
+  }
+
+  if (hasPermission(user, 'status_pages.view')) {
+    status.push({ href: '/manage/status-pages', label: 'Status pages', icon: <Layers /> })
   }
 
   const people: NavItem[] = []
