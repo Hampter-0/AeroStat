@@ -4,6 +4,18 @@ What changed in each release. The GitHub release for a version shows its section
 
 Add a section per release, newest first, with the version as the heading (`## 1.2.3`). Use `###` headings inside it, for example New, Fixes and Changes.
 
+## 0.47.0
+
+### New
+
+- **Server figures on the status page.** Show visitors the CPU, memory, disk space or network traffic of a server, next to its uptime bars. Choose per server under **Status page** which ones. Everything is off by default, also for servers you already have. Visitors only get the latest numbers. The host name, system, disk names, sizes, graphs and warnings stay in the panel.
+
+### Changes
+
+- **No fonts from Google.** The fonts now come from your own server, so opening the status page no longer sends the visitor's address to Google. They also show on a network without internet.
+- **Lighter pages.** The code editor in the panel only loads on pages that use it, and the list of timezones is no longer part of every page a visitor opens.
+- **Updated dependencies**, among them Next.js 16.5.
+
 ## 0.46.0
 
 ### New

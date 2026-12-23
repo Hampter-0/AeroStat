@@ -172,16 +172,7 @@ pub async fn change_password(
         .unwrap_or_default();
 
     let mut tx = state.db.begin().await?;
-    sqlx::query("UPDATE users SET password_hash = $1 WHERE id = $2")
-        .bind(&new_hash)
-        .bind(user.id)
-        .execute(&mut *tx)
-        .await?;
-    sqlx::query("DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2")
-        .bind(user.id)
-        .bind(&current_session)
-        .execute(&mut *tx)
-        .await?;
+    auth::set_password(&mut tx, user.id, &new_hash, Some(&current_session)).await?;
     tx.commit().await?;
 
     activity::record(

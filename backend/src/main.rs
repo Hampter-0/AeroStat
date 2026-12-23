@@ -27,6 +27,7 @@ mod state;
 mod status_pages;
 mod subscribers;
 mod system_info;
+mod text;
 mod two_factor;
 mod updater;
 

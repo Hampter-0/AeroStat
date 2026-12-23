@@ -3,7 +3,8 @@
 import { redirect } from 'next/navigation'
 import type { FormState } from '@/app/manage/actions'
 import { flash } from '@/lib/flash'
-import { errorMessage, manageFetch } from '@/lib/manage'
+import { failed } from '@/lib/form-data'
+import { manageFetch } from '@/lib/manage'
 
 export async function acceptInvite(_state: FormState, formData: FormData): Promise<FormState> {
   const token = String(formData.get('token') || '')
@@ -19,7 +20,7 @@ export async function acceptInvite(_state: FormState, formData: FormData): Promi
       body: JSON.stringify({ token: token, username: username, password: password }),
     })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   await flash('Your account is ready. Sign in with your username and password.')
   redirect('/manage/login')

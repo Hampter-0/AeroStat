@@ -27,6 +27,13 @@ const initialState: FormState = { error: null, success: null }
 /** A real browser needs more time than the other checks. */
 const BROWSER_TIMEOUT = '30'
 
+const PUBLIC_FIGURES = [
+  { value: 'cpu', label: 'CPU' },
+  { value: 'memory', label: 'Memory' },
+  { value: 'disk', label: 'Disk space, of the fullest disk' },
+  { value: 'network', label: 'Network traffic' },
+]
+
 function startOnPage(service: ManageService | null): boolean {
   if (service) {
     return service.show_on_page
@@ -205,7 +212,11 @@ export default function ServiceForm({
     publicLink = service.public_link || ''
     pageIds = service.page_ids
   }
-  const pageOpen = description !== '' || publicLink !== '' || !onPage || pageIds.length > 0
+  let publicFigures: string[] = []
+  if (service) {
+    publicFigures = service.public_figures
+  }
+  const pageOpen = description !== '' || publicLink !== '' || !onPage || pageIds.length > 0 || publicFigures.length > 0
   let notifyOpen = false
   if (savedChannels !== null || resendMinutes !== '') {
     notifyOpen = true
@@ -667,6 +678,22 @@ export default function ServiceForm({
                   </label>
                 )
               })}
+            </fieldset>
+          )}
+          {checkType === 'server' && (
+            <fieldset className="radio-stack">
+              <legend>Figures for visitors</legend>
+              {PUBLIC_FIGURES.map(function (figure) {
+                return (
+                  <label className="check-row" key={figure.value}>
+                    <input type="checkbox" name="public_figures" value={figure.value} defaultChecked={publicFigures.includes(figure.value)} />
+                    <span>{figure.label}</span>
+                  </label>
+                )
+              })}
+              <small className="field-hint">
+                Visitors see the latest numbers instead of the response time. The name, system, sizes, graphs and warnings of the server stay in the panel.
+              </small>
             </fieldset>
           )}
           <label>

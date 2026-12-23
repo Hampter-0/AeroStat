@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import type { FormState } from '@/app/manage/actions'
 import type { ContainerList } from '@/lib/docker'
+import { failed } from '@/lib/form-data'
 import { errorMessage, manageFetch } from '@/lib/manage'
 
 export async function listContainers(hostId: number | null): Promise<{ list: ContainerList | null; error: string | null }> {
@@ -25,7 +26,7 @@ export async function createDockerHost(_state: FormState, formData: FormData): P
       body: JSON.stringify({ name: String(formData.get('name') || ''), address: String(formData.get('address') || '') }),
     })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   revalidatePath('/manage/settings')
   return { error: null, success: 'Docker host added' }
@@ -35,7 +36,7 @@ export async function deleteDockerHost(_state: FormState, formData: FormData): P
   try {
     await manageFetch('/docker-hosts/' + encodeURIComponent(String(formData.get('id') || '')), { method: 'DELETE' })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   revalidatePath('/manage/settings')
   return { error: null, success: 'Docker host deleted' }

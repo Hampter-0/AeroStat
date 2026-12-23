@@ -83,6 +83,8 @@ pub struct ServiceRow {
     temperature_limit: Option<i32>,
     /// Only for people who may edit services, an address can hold a password.
     extra_exporters: Option<String>,
+    /// The figures visitors see on the status page.
+    public_figures: Vec<String>,
     /// The limits this server is over right now, in words.
     server_warnings: Vec<String>,
     /// The secret of the push URL, only for people who may edit services.
@@ -187,6 +189,8 @@ pub struct ServiceBody {
     temperature_limit: Option<i32>,
     #[serde(default)]
     extra_exporters: Option<String>,
+    #[serde(default)]
+    public_figures: Vec<String>,
     /// Left out or null sends to every channel.
     #[serde(default)]
     notify_channels: Option<Vec<String>>,
@@ -266,6 +270,7 @@ struct CleanService {
     disk_limit: Option<i32>,
     temperature_limit: Option<i32>,
     extra_exporters: Option<String>,
+    public_figures: Vec<String>,
     notify_channels: Option<Vec<String>>,
     resend_minutes: Option<i32>,
     description: Option<String>,
@@ -544,6 +549,7 @@ fn clean_service(body: ServiceBody) -> Result<CleanService, ApiError> {
         disk_limit: None,
         temperature_limit: None,
         extra_exporters: None,
+        public_figures: Vec::new(),
         notify_channels,
         resend_minutes,
         description,
@@ -716,6 +722,11 @@ fn clean_server_check(body: &ServiceBody, clean: &mut CleanService) -> Result<()
     clean.memory_limit = body.memory_limit;
     clean.disk_limit = body.disk_limit;
     clean.temperature_limit = body.temperature_limit;
+    for figure in crate::routes::status::PUBLIC_FIGURES {
+        if body.public_figures.iter().any(|chosen| chosen == figure) {
+            clean.public_figures.push(figure.to_string());
+        }
+    }
     Ok(())
 }
 
@@ -1049,7 +1060,7 @@ pub async fn list(
                auth_secret IS NOT NULL AS has_auth_secret, ignore_tls, timeout_seconds, max_redirects,
                upside_down, down_after_checks, retry_interval_seconds, paused_at, json_path,
                json_expected, http_proxy, client_cert, client_key IS NOT NULL AS has_client_key,
-               use_tls, probe_query, cpu_limit, memory_limit, disk_limit, temperature_limit, extra_exporters,
+               use_tls, probe_query, cpu_limit, memory_limit, disk_limit, temperature_limit, extra_exporters, public_figures,
                ARRAY(SELECT message FROM server_warnings w WHERE w.service_id = services.id AND w.ended_at IS NULL ORDER BY w.started_at) AS server_warnings,
                push_token, last_push_at, notify_channels, resend_minutes, description, public_link,
                show_on_page,
@@ -1105,10 +1116,10 @@ pub async fn create(
             retry_interval_seconds, json_path, json_expected, http_proxy, client_cert, client_key,
             notify_channels, resend_minutes, description, public_link, show_on_page,
             use_tls, probe_query, cpu_limit, memory_limit, disk_limit, temperature_limit,
-            extra_exporters, push_token, push_started_at, sort_order)
+            extra_exporters, public_figures, push_token, push_started_at, sort_order)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19,
             $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $33, $34, $35, $36, $37,
-            $38, $39, $40, $41, $42, $43, $44,
+            $38, $39, $40, $41, $42, $43, $44, $45,
             CASE WHEN $3 IN ('push', 'alert') THEN $32 END, CASE WHEN $3 = 'push' THEN now() END,
             (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM services WHERE group_id IS NOT DISTINCT FROM $5))
         "#,
@@ -1157,6 +1168,7 @@ pub async fn create(
     .bind(service.disk_limit)
     .bind(service.temperature_limit)
     .bind(&service.extra_exporters)
+    .bind(&service.public_figures)
     .execute(&mut *tx)
     .await?;
     set_pages(&mut tx, &id, page_ids).await?;
@@ -1249,7 +1261,7 @@ pub async fn update(
             description = $35, public_link = $36, show_on_page = $37,
             use_tls = $38, probe_query = $39,
             cpu_limit = $40, memory_limit = $41, disk_limit = $42, temperature_limit = $43,
-            extra_exporters = $44,
+            extra_exporters = $44, public_figures = $45,
             push_started_at = CASE WHEN $2 <> 'push' THEN NULL
                 WHEN check_type <> 'push' OR check_interval_seconds <> $11 THEN now()
                 ELSE push_started_at END,
@@ -1314,6 +1326,7 @@ pub async fn update(
         .bind(service.disk_limit)
         .bind(service.temperature_limit)
         .bind(&service.extra_exporters)
+        .bind(&service.public_figures)
         .execute(&mut *tx)
         .await?
         .rows_affected();

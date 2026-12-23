@@ -3,14 +3,15 @@
 import { redirect } from 'next/navigation'
 import type { FormState } from '@/app/manage/actions'
 import { flash } from '@/lib/flash'
-import { errorMessage, manageFetch } from '@/lib/manage'
+import { failed } from '@/lib/form-data'
+import { manageFetch } from '@/lib/manage'
 
 export async function requestPasswordReset(_state: FormState, formData: FormData): Promise<FormState> {
   const email = String(formData.get('email') || '').trim()
   try {
     await manageFetch('/password-reset', { method: 'POST', body: JSON.stringify({ email: email }) })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   return {
     error: null,
@@ -31,7 +32,7 @@ export async function confirmPasswordReset(_state: FormState, formData: FormData
       body: JSON.stringify({ token: token, password: password }),
     })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   await flash('Your password is changed. Sign in with your new password.')
   redirect('/manage/login')

@@ -1,4 +1,5 @@
 import type { DayHistory, ServiceStatus } from '@/lib/types'
+import { publicFigures, withoutResponseTimes } from '@/lib/server-figures'
 import StatusGlyph, { type GlyphKind } from '@/components/StatusGlyph'
 import CheckedAgo from './CheckedAgo'
 import UptimeBars from './UptimeBars'
@@ -54,6 +55,14 @@ export default function ServiceCard({
     responseText = service.response_time_ms + ' ms'
   }
 
+  let figures: { label: string; value: string }[] = []
+  let shownDays = days
+  if (service.server) {
+    figures = publicFigures(service.server)
+    responseText = ''
+    shownDays = withoutResponseTimes(days)
+  }
+
   let uptimeText = 'No data yet'
   if (uptimePercent !== null) {
     uptimeText = uptimePercent + '% uptime'
@@ -85,8 +94,19 @@ export default function ServiceCard({
         </div>
         <span className={'live-uptime ' + labelClassName}>{uptimeText}</span>
       </div>
+      {figures.length > 0 && (
+        <ul className="live-service-figures">
+          {figures.map(function (figure) {
+            return (
+              <li key={figure.label}>
+                {figure.label} <strong>{figure.value}</strong>
+              </li>
+            )
+          })}
+        </ul>
+      )}
       {service.description && <p className="live-service-description">{service.description}</p>}
-      <UptimeBars days={days} dayNote={dayNote} />
+      <UptimeBars days={shownDays} dayNote={dayNote} />
     </article>
   )
 }

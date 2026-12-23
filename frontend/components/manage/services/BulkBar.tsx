@@ -3,6 +3,7 @@
 import { X } from '@/components/icons'
 import { useConfirm } from '@/components/manage/confirm/Confirm'
 import type { ManageGroup } from '@/lib/services'
+import { plural } from '@/lib/format'
 
 export default function BulkBar({
   count,
@@ -23,10 +24,7 @@ export default function BulkBar({
 }) {
   const confirm = useConfirm()
 
-  let countText = count + ' services selected'
-  if (count === 1) {
-    countText = '1 service selected'
-  }
+  const countText = plural(count, 'service') + ' selected'
 
   function moveTo(event: React.ChangeEvent<HTMLSelectElement>) {
     const value = event.target.value
@@ -50,12 +48,8 @@ export default function BulkBar({
   }
 
   function remove() {
-    let title = 'Delete ' + count + ' services?'
-    if (count === 1) {
-      title = 'Delete 1 service?'
-    }
     confirm({
-      title: title,
+      title: 'Delete ' + plural(count, 'service') + '?',
       message: 'Their check history goes too. Incidents and maintenance that mention them are kept. This cannot be undone.',
       confirmText: 'Delete',
       danger: true,

@@ -1,4 +1,5 @@
 import type { PermissionGroup, PermissionUser, RoleSummary } from './permissions'
+import { plural } from '@/lib/format'
 
 export interface UserRecord {
   id: number
@@ -38,10 +39,7 @@ export function canGiveRole(actor: PermissionUser, role: RoleSummary): boolean {
 }
 
 export function roleDescription(role: RoleSummary): string {
-  if (role.permissions.length === 1) {
-    return '1 permission'
-  }
-  return role.permissions.length + ' permissions'
+  return plural(role.permissions.length, 'permission')
 }
 
 export interface InviteRecord {

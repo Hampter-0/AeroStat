@@ -1,5 +1,6 @@
 import { pageFetch } from '@/lib/page'
 import { getPublicStatus, type OverallStatus, type PublicServiceStatus, type PublicStatus } from '@/lib/public-status'
+import { plural } from '@/lib/format'
 
 const GREEN = '#2ea043'
 const YELLOW = '#d29922'
@@ -151,11 +152,7 @@ function numberBadge(kind: string, period: string, data: BadgeData, label: strin
     } else if (days <= 30) {
       color = YELLOW
     }
-    let text = days + ' days'
-    if (days === 1) {
-      text = '1 day'
-    }
-    return badge(label || 'certificate', text, color, style)
+    return badge(label || 'certificate', plural(days, 'day'), color, style)
   }
   let percent = data.uptime_7d
   if (period === '1d') {

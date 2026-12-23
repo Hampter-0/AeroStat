@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import type { FormState } from '@/app/manage/actions'
+import { checkedValues, failed } from '@/lib/form-data'
 import { errorMessage, manageFetch } from '@/lib/manage'
 import { hiddenFromForm } from '@/lib/notices'
 import type { CodeTheme } from '@/lib/code-themes'
@@ -41,7 +42,7 @@ export async function saveSettings(_state: FormState, formData: FormData): Promi
   try {
     await manageFetch('/settings', { method: 'PATCH', body: JSON.stringify(body) })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   refreshEverything()
   return { error: null, success: 'Saved' }
@@ -78,7 +79,7 @@ export async function uploadAsset(_state: FormState, formData: FormData): Promis
       body: Buffer.from(await file.arrayBuffer()),
     })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   refreshEverything()
   return { error: null, success: 'Uploaded' }
@@ -92,7 +93,7 @@ export async function removeAsset(_state: FormState, formData: FormData): Promis
   try {
     await manageFetch(assetPath(formData, name), { method: 'DELETE' })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   refreshEverything()
   return { error: null, success: 'Removed' }
@@ -110,7 +111,7 @@ export async function checkForUpdates(): Promise<FormState> {
   try {
     result = await manageFetch<CheckResult>('/version/check', { method: 'POST' })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   revalidatePath('/manage', 'layout')
   if (result.check_error) {
@@ -123,10 +124,7 @@ export async function checkForUpdates(): Promise<FormState> {
 }
 
 export async function saveNotifications(_state: FormState, formData: FormData): Promise<FormState> {
-  const events: string[] = []
-  for (const value of formData.getAll('events')) {
-    events.push(String(value))
-  }
+  const events = checkedValues(formData, 'events')
   const body: Record<string, string | string[]> = {
     events: events,
   }
@@ -142,7 +140,7 @@ export async function saveNotifications(_state: FormState, formData: FormData): 
   try {
     await manageFetch('/notifications', { method: 'PUT', body: JSON.stringify(body) })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   revalidatePath('/manage/settings')
   return { error: null, success: 'Saved' }
@@ -153,7 +151,7 @@ export async function sendTestEmail(_state: FormState, formData: FormData): Prom
   try {
     await manageFetch('/email/test', { method: 'POST', body: JSON.stringify({ to: to }) })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   return { error: null, success: 'Sent to ' + to + '. It can take a minute to arrive.' }
 }
@@ -164,7 +162,7 @@ export async function sendTestNotification(): Promise<FormState> {
     const result = await manageFetch<{ sent: string[] }>('/notifications/test', { method: 'POST' })
     sent = result.sent
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   return { error: null, success: 'Sent to ' + sent.join(', ') + '.' }
 }
@@ -210,7 +208,7 @@ export async function saveTemplate(
       body: JSON.stringify({ id: id, title: title, body: body, email_subject: emailSubject, email_body: emailBody, enabled: enabled }),
     })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   revalidatePath('/manage/settings')
   return { error: null, success: 'Saved' }
@@ -225,7 +223,7 @@ export async function testTemplate(id: string, title: string, body: string, emai
     })
     sent = result.sent
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   return { error: null, success: 'Test sent to ' + sent.join(', ') + '.' }
 }
@@ -262,7 +260,7 @@ export async function toggleCodeTheme(id: number, enabled: boolean): Promise<For
   try {
     await manageFetch('/code-themes/' + id + '/enabled', { method: 'PUT', body: JSON.stringify({ enabled: enabled }) })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   refreshEverything()
   return { error: null, success: null }
@@ -272,7 +270,7 @@ export async function deleteCodeTheme(id: number): Promise<FormState> {
   try {
     await manageFetch('/code-themes/' + id, { method: 'DELETE' })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   refreshEverything()
   return { error: null, success: null }
@@ -301,7 +299,7 @@ export async function toggleChannel(channel: string, enabled: boolean): Promise<
   try {
     await manageFetch('/notifications/channels/' + channel, { method: 'PUT', body: JSON.stringify({ enabled: enabled }) })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   revalidatePath('/manage/settings')
   let success = 'Turned off'
@@ -315,7 +313,7 @@ export async function newCalendar(): Promise<FormState> {
   try {
     await manageFetch('/notifications/calendar', { method: 'POST' })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   revalidatePath('/manage/settings')
   return { error: null, success: 'Calendar address ready' }
@@ -325,7 +323,7 @@ export async function setCalendarHidden(hidden: boolean): Promise<FormState> {
   try {
     await manageFetch('/notifications/calendar/options', { method: 'PUT', body: JSON.stringify({ hidden_services: hidden }) })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   revalidatePath('/manage/settings')
   let success = 'Hidden services are left out'
@@ -339,7 +337,7 @@ export async function removeCalendar(): Promise<FormState> {
   try {
     await manageFetch('/notifications/calendar', { method: 'DELETE' })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   revalidatePath('/manage/settings')
   return { error: null, success: 'Turned off. The address stopped working.' }
@@ -355,7 +353,7 @@ export async function savePushChannel(kind: string, _state: FormState, formData:
   try {
     await manageFetch('/notifications/push/' + kind, { method: 'PUT', body: JSON.stringify({ values: values }) })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   revalidatePath('/manage/settings')
   return { error: null, success: 'Saved' }
@@ -365,7 +363,7 @@ export async function removePushChannel(kind: string): Promise<FormState> {
   try {
     await manageFetch('/notifications/push/' + kind, { method: 'DELETE' })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   revalidatePath('/manage/settings')
   return { error: null, success: 'Removed' }
@@ -377,7 +375,7 @@ export async function testPushChannel(kind: string): Promise<FormState> {
     const result = await manageFetch<{ sent: string[] }>('/notifications/push/' + kind + '/test', { method: 'POST' })
     sent = result.sent
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   return { error: null, success: 'Sent to ' + sent.join(', ') + '.' }
 }
@@ -388,7 +386,7 @@ export async function savePrivatePage(_state: FormState, formData: FormData): Pr
   try {
     await manageFetch('/settings/private-page', { method: 'PUT', body: JSON.stringify({ enabled: enabled, password: password }) })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   refreshEverything()
   let message = 'The status page is public'
@@ -402,7 +400,7 @@ export async function startUpdate(): Promise<FormState> {
   try {
     await manageFetch('/system/update', { method: 'POST' })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   revalidatePath('/manage/system')
   return { error: null, success: 'Update started. AeroStat restarts in a minute or two.' }

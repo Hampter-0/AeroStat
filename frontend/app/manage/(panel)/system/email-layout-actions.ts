@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import type { FormState } from '@/app/manage/actions'
+import { failed } from '@/lib/form-data'
 import { errorMessage, manageFetch } from '@/lib/manage'
 
 export async function previewEmailLayout(header: string, footer: string, css: string): Promise<{ html: string; error: string | null }> {
@@ -41,7 +42,7 @@ export async function saveEmailSettings(formData: FormData): Promise<FormState> 
       body: JSON.stringify({ header: field('header'), footer: field('footer'), css: field('css') }),
     })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   revalidatePath('/manage/system')
   return { error: null, success: 'Saved' }

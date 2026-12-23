@@ -1,7 +1,8 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getPanelLabeler, getPanelMaintenance } from '@/lib/panel-api'
-import { formatDateTime, formatStatus } from '@/lib/format'
+import { formatStatus } from '@/lib/format'
+import { formatDateTimeShort } from '@/lib/time'
 import { maintenanceTone } from '@/lib/maintenance'
 import { getSiteConfig } from '@/lib/branding'
 import { can, requireUser } from '@/lib/manage'
@@ -18,7 +19,7 @@ export const metadata = {
 function maintenanceRows(items: MaintenanceWindow[], labelsOf: (affected: string[] | null) => string[], timezone: string) {
   return items.map(function (item) {
     const names = labelsOf(item.affected_services)
-    const meta = names.concat([formatDateTime(item.scheduled_start, timezone)]).join(', ')
+    const meta = names.concat([formatDateTimeShort(item.scheduled_start, timezone)]).join(', ')
     return (
       <Link href={'/manage/maintenance/' + item.id} className="manage-list-row" key={item.id}>
         <MaintenanceIcon status={item.status} />

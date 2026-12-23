@@ -4,7 +4,8 @@ import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import type { FormState } from '@/app/manage/actions'
 import { getSiteConfig } from '@/lib/branding'
-import { errorMessage, manageFetch } from '@/lib/manage'
+import { checkedValues, failed, text } from '@/lib/form-data'
+import { manageFetch } from '@/lib/manage'
 import { inputValueToIso } from '@/lib/time'
 import { flash } from '@/lib/flash'
 
@@ -12,24 +13,12 @@ interface Created {
   id: number
 }
 
-function text(formData: FormData, key: string): string {
-  return String(formData.get(key) || '')
-}
-
-function selectedServices(formData: FormData): string[] {
-  const services: string[] = []
-  for (const value of formData.getAll('affected_services')) {
-    services.push(String(value))
-  }
-  return services
-}
-
 async function windowBody(formData: FormData) {
   const { timezone } = await getSiteConfig()
   return {
     title: text(formData, 'title'),
     description: text(formData, 'description'),
-    affected_services: selectedServices(formData),
+    affected_services: checkedValues(formData, 'affected_services'),
     scheduled_start: inputValueToIso(text(formData, 'scheduled_start'), timezone),
     scheduled_end: inputValueToIso(text(formData, 'scheduled_end'), timezone),
     message: text(formData, 'message'),
@@ -66,7 +55,7 @@ export async function createMaintenance(_state: FormState, formData: FormData): 
       body: JSON.stringify(await windowBody(formData)),
     })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   revalidatePath('/manage/maintenance')
   await flash('Maintenance scheduled')
@@ -81,7 +70,7 @@ export async function updateMaintenance(_state: FormState, formData: FormData): 
   try {
     await manageFetch(path(id, ''), { method: 'PATCH', body: JSON.stringify(await windowBody(formData)) })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   refresh(id)
   return { error: null, success: 'Details saved' }
@@ -95,7 +84,7 @@ export async function cancelMaintenance(_state: FormState, formData: FormData): 
       body: JSON.stringify({ message: text(formData, 'message') }),
     })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   refresh(id)
   return { error: null, success: null }
@@ -106,7 +95,7 @@ export async function reactivateMaintenance(_state: FormState, formData: FormDat
   try {
     await manageFetch(path(id, '/reactivate'), { method: 'POST' })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   refresh(id)
   return { error: null, success: null }
@@ -117,7 +106,7 @@ export async function deleteMaintenance(_state: FormState, formData: FormData): 
   try {
     await manageFetch(path(id, ''), { method: 'DELETE' })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   revalidatePath('/manage/maintenance')
   await flash('Maintenance deleted')
@@ -132,7 +121,7 @@ export async function postMaintenanceUpdate(_state: FormState, formData: FormDat
       body: JSON.stringify({ status: text(formData, 'status'), message: text(formData, 'message') }),
     })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   refresh(id)
   return { error: null, success: 'Update posted' }
@@ -146,7 +135,7 @@ export async function editMaintenanceUpdate(_state: FormState, formData: FormDat
       body: JSON.stringify({ status: text(formData, 'status'), message: text(formData, 'message') }),
     })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   refresh(id)
   return { error: null, success: 'Saved' }
@@ -159,7 +148,7 @@ export async function deleteMaintenanceUpdate(_state: FormState, formData: FormD
       method: 'DELETE',
     })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   refresh(id)
   return { error: null, success: null }

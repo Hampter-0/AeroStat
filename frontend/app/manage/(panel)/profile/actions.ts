@@ -2,11 +2,9 @@
 
 import { revalidatePath } from 'next/cache'
 import type { FormState } from '@/app/manage/actions'
-import { errorMessage, manageFetch } from '@/lib/manage'
-
-function text(formData: FormData, key: string): string {
-  return String(formData.get(key) || '')
-}
+import { checkedValues, failed, text } from '@/lib/form-data'
+import { manageFetch } from '@/lib/manage'
+import { plural } from '@/lib/format'
 
 function refresh() {
   revalidatePath('/manage', 'layout')
@@ -27,17 +25,14 @@ export async function updateProfile(_state: FormState, formData: FormData): Prom
       }),
     })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   refresh()
   return { error: null, success: 'Saved' }
 }
 
 export async function saveEmailNotifications(_state: FormState, formData: FormData): Promise<FormState> {
-  const events: string[] = []
-  for (const value of formData.getAll('events')) {
-    events.push(String(value))
-  }
+  const events = checkedValues(formData, 'events')
   try {
     await manageFetch('/profile/notifications', {
       method: 'PUT',
@@ -46,7 +41,7 @@ export async function saveEmailNotifications(_state: FormState, formData: FormDa
       }),
     })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   revalidatePath('/manage', 'layout')
   return { error: null, success: 'Saved' }
@@ -63,7 +58,7 @@ export async function changePassword(_state: FormState, formData: FormData): Pro
       body: JSON.stringify({ current_password: text(formData, 'current_password'), new_password: newPassword }),
     })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   return { error: null, success: 'Password changed. You were signed out everywhere else.' }
 }
@@ -80,7 +75,7 @@ export async function uploadAvatar(_state: FormState, formData: FormData): Promi
       body: Buffer.from(await file.arrayBuffer()),
     })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   refresh()
   return { error: null, success: 'Photo updated' }
@@ -90,7 +85,7 @@ export async function removeAvatar(): Promise<FormState> {
   try {
     await manageFetch('/profile/avatar', { method: 'DELETE' })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   refresh()
   return { error: null, success: 'Photo removed' }
@@ -101,7 +96,7 @@ export async function endSession(_state: FormState, formData: FormData): Promise
   try {
     await manageFetch('/profile/sessions/' + encodeURIComponent(id), { method: 'DELETE' })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   revalidatePath('/manage/profile/sessions')
   return { error: null, success: null }
@@ -112,12 +107,8 @@ export async function endOtherSessions(): Promise<FormState> {
   try {
     result = await manageFetch<{ count: number }>('/profile/sessions/others', { method: 'DELETE' })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   revalidatePath('/manage/profile/sessions')
-  let message = 'Logged out ' + result.count + ' other devices'
-  if (result.count === 1) {
-    message = 'Logged out 1 other device'
-  }
-  return { error: null, success: message }
+  return { error: null, success: 'Logged out ' + plural(result.count, 'other device') }
 }

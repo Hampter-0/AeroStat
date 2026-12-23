@@ -13,6 +13,7 @@ import { useErrorToast, useResultToast, useToast } from '@/components/manage/toa
 import { KIND_LABELS, type Backup, type BackupsView } from '@/lib/backups'
 import { formatBytes } from '@/lib/system'
 import { formatDateTimeShort } from '@/lib/time'
+import { plural } from '@/lib/format'
 
 const initialState: FormState = { error: null, success: null }
 
@@ -107,10 +108,7 @@ export default function BackupsPanel({ data, timezone, isAdmin }: { data: Backup
     buttonText = 'Making a backup…'
   }
 
-  let countText = data.backups.length + ' backups, ' + formatBytes(data.total_bytes)
-  if (data.backups.length === 1) {
-    countText = '1 backup, ' + formatBytes(data.total_bytes)
-  }
+  const countText = plural(data.backups.length, 'backup') + ', ' + formatBytes(data.total_bytes)
 
   let folder = 'the backup folder'
   if (data.dir) {

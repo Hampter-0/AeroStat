@@ -332,6 +332,23 @@ a.notice:hover {
     overflow-wrap: anywhere;
 }
 
+.live-service-figures {
+    margin: -4px 0 12px;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    color: var(--muted);
+    font-size: 14px;
+    list-style: none;
+}
+
+.live-service-figures strong {
+    color: var(--text);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
 .live-response {
     flex: 0 0 auto;
     color: var(--subtle);

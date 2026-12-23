@@ -22,7 +22,6 @@ export default async function PublicLayout({ children }: { children: ReactNode }
   if (abbreviation === zoneName) {
     label = zoneName
   }
-  const zones = Intl.supportedValuesOf('timeZone')
   const replaced = config.replaceHeader && config.customHeader !== null
 
   return (
@@ -35,7 +34,7 @@ export default async function PublicLayout({ children }: { children: ReactNode }
       <LiveRefresh url={base + '/api/live'} types={['status']} gapMs={2000} fallbackMs={5 * 60 * 1000} />
       <footer className="public-footer">
         {config.customFooter && <div id="custom-footer" dangerouslySetInnerHTML={{ __html: config.customFooter }} />}
-        <TimezonePicker label={label} siteTimezone={display.siteTimezone} choice={display.choice} zones={zones} />
+        <TimezonePicker label={label} siteTimezone={display.siteTimezone} choice={display.choice} />
         {!config.hidePoweredBy && <PoweredBy />}
       </footer>
       {config.analytics && <Analytics config={config.analytics} />}

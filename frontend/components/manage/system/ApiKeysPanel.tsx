@@ -8,6 +8,7 @@ import Table from '@/components/manage/Table'
 import { useErrorToast, useToast } from '@/components/manage/toast/Toasts'
 import { KEY_LIFETIMES, KEY_SCOPES, scopeLabels, type ApiKey } from '@/lib/api-keys'
 import { formatDateTimeShort } from '@/lib/time'
+import { plural } from '@/lib/format'
 
 const initialState: CreateKeyState = { error: null, key: null, scopes: [] }
 
@@ -62,10 +63,7 @@ export default function ApiKeysPanel({ keys, timezone, now }: { keys: ApiKey[]; 
   if (pending) {
     buttonText = 'Creating…'
   }
-  let countText = keys.length + ' keys'
-  if (keys.length === 1) {
-    countText = '1 key'
-  }
+  const countText = plural(keys.length, 'key')
 
   let config = ''
   let curl = ''

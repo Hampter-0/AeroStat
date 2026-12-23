@@ -504,11 +504,7 @@ pub fn duration_text(seconds: i32) -> String {
     } else {
         (seconds, "second")
     };
-    if count == 1 {
-        format!("1 {unit}")
-    } else {
-        format!("{count} {unit}s")
-    }
+    crate::text::plural(count.into(), unit)
 }
 
 /// Turns "data.items[0].status" or "$.data.items.0.status" into a JSON
@@ -634,11 +630,11 @@ fn http_error(error: &reqwest::Error, timeout: Duration) -> String {
 
 /// "It did not answer within 10 seconds.", with the service's own timeout.
 pub fn timeout_text(timeout: Duration) -> String {
-    let seconds = timeout.as_secs();
-    if seconds == 1 {
-        return "It did not answer within 1 second.".into();
-    }
-    format!("It did not answer within {seconds} seconds.")
+    let seconds = timeout.as_secs() as i64;
+    format!(
+        "It did not answer within {}.",
+        crate::text::plural(seconds, "second")
+    )
 }
 
 /// The whole answer of an address, with the service's sign-in. The sign-in

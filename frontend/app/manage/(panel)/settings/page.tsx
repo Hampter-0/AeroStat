@@ -20,6 +20,7 @@ import MonitoringTab from '@/components/manage/settings/tabs/MonitoringTab'
 import CodeTab from '@/components/manage/settings/tabs/CodeTab'
 import TimeTab from '@/components/manage/settings/tabs/TimeTab'
 import type { ManageSettings } from '@/lib/settings'
+import { allTimezones } from '@/lib/time'
 
 export const metadata = {
   title: 'Settings',
@@ -134,10 +135,6 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   if (settings.values.timezone) {
     timezone = settings.values.timezone
   }
-  const timezones = Intl.supportedValuesOf('timeZone')
-  if (!timezones.includes('UTC')) {
-    timezones.unshift('UTC')
-  }
 
   let logoPreview: string | null = null
   if (settings.logo_version) {
@@ -184,7 +181,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
 
       {activeTab === 'code' && <CodeTab themes={codeThemes} />}
 
-      {activeTab === 'time' && <TimeTab timezone={timezone} timezones={timezones} />}
+      {activeTab === 'time' && <TimeTab timezone={timezone} timezones={allTimezones()} />}
     </div>
   )
 }

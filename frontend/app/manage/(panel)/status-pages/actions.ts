@@ -5,12 +5,9 @@ import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import type { FormState } from '@/app/manage/actions'
 import { flash } from '@/lib/flash'
-import { errorMessage, manageFetch } from '@/lib/manage'
+import { failed, trimmedText } from '@/lib/form-data'
+import { manageFetch } from '@/lib/manage'
 import { hiddenFromForm } from '@/lib/notices'
-
-function text(formData: FormData, key: string): string {
-  return String(formData.get(key) || '').trim()
-}
 
 /** The domain this panel is open on. */
 async function currentHost(): Promise<string> {
@@ -20,8 +17,8 @@ async function currentHost(): Promise<string> {
 }
 
 export async function saveStatusPage(_state: FormState, formData: FormData): Promise<FormState> {
-  const id = text(formData, 'id')
-  const domain = text(formData, 'domain')
+  const id = trimmedText(formData, 'id')
+  const domain = trimmedText(formData, 'domain')
   const typedHost = domain.toLowerCase().replace(/^https?:\/\//, '').replace(/\/+$/, '')
   if (typedHost !== '' && typedHost === (await currentHost())) {
     return { error: 'You use this domain for the panel right now. The panel only works on the main status page, so give this page another domain.', success: null }
@@ -39,15 +36,15 @@ export async function saveStatusPage(_state: FormState, formData: FormData): Pro
   }
   let accent = ''
   if (formData.get('own_accent') === 'on') {
-    accent = text(formData, 'primary_color')
+    accent = trimmedText(formData, 'primary_color')
   }
   const body = JSON.stringify({
-    name: text(formData, 'name'),
-    slug: text(formData, 'slug'),
+    name: trimmedText(formData, 'name'),
+    slug: trimmedText(formData, 'slug'),
     domain: domain,
-    description: text(formData, 'description'),
-    contact_url: text(formData, 'contact_url'),
-    theme: text(formData, 'theme'),
+    description: trimmedText(formData, 'description'),
+    contact_url: trimmedText(formData, 'contact_url'),
+    theme: trimmedText(formData, 'theme'),
     primary_color: accent,
     hidden_notices: hiddenNotices,
     subscribe_email: formData.get('subscribe_email') === 'on',
@@ -65,7 +62,7 @@ export async function saveStatusPage(_state: FormState, formData: FormData): Pro
       createdId = String(created.id)
     }
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   revalidatePath('/', 'layout')
   if (createdId) {
@@ -77,9 +74,9 @@ export async function saveStatusPage(_state: FormState, formData: FormData): Pro
 
 export async function deleteStatusPage(_state: FormState, formData: FormData): Promise<FormState> {
   try {
-    await manageFetch('/status-pages/' + encodeURIComponent(text(formData, 'id')), { method: 'DELETE' })
+    await manageFetch('/status-pages/' + encodeURIComponent(trimmedText(formData, 'id')), { method: 'DELETE' })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   revalidatePath('/', 'layout')
   await flash('Status page deleted')

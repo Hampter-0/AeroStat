@@ -3,9 +3,13 @@ use axum::http::StatusCode;
 use axum::Json;
 use chrono::{DateTime, Duration, Utc};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::json;
 use sqlx::PgPool;
 
+use super::timeline::{
+    check_services, check_status, clean_message, clean_optional, clean_title, log, remove_update,
+    snapshot, INCIDENT,
+};
 use crate::activity;
 use crate::auth::CurrentUser;
 use crate::error::ApiError;
@@ -13,7 +17,6 @@ use crate::models::{Incident, StatusUpdate};
 use crate::notifications::{self, Event};
 use crate::state::AppState;
 
-const PERMISSION: &str = "incidents";
 const STATUSES: [&str; 4] = ["investigating", "identified", "monitoring", "resolved"];
 const SEVERITIES: [&str; 3] = ["minor", "major", "critical"];
 
@@ -70,37 +73,6 @@ async fn first_update_at(db: &PgPool, id: i64) -> Result<Option<DateTime<Utc>>, 
     Ok(first)
 }
 
-fn clean_title(title: &str) -> Result<String, ApiError> {
-    let title = title.trim();
-    if title.is_empty() || title.chars().count() > 200 {
-        return Err(ApiError::BadRequest(
-            "Title must be 1-200 characters".into(),
-        ));
-    }
-    Ok(title.to_string())
-}
-
-fn clean_message(message: &str) -> Result<String, ApiError> {
-    let message = message.trim();
-    if message.is_empty() {
-        return Err(ApiError::BadRequest("Message can't be empty".into()));
-    }
-    Ok(message.to_string())
-}
-
-fn clean_description(description: Option<String>) -> Option<String> {
-    description
-        .map(|text| text.trim().to_string())
-        .filter(|text| !text.is_empty())
-}
-
-fn check_status(status: &str) -> Result<(), ApiError> {
-    if STATUSES.contains(&status) {
-        return Ok(());
-    }
-    Err(ApiError::BadRequest(format!("Unknown status: {status}")))
-}
-
 fn check_severity(severity: &str) -> Result<(), ApiError> {
     if SEVERITIES.contains(&severity) {
         return Ok(());
@@ -108,48 +80,6 @@ fn check_severity(severity: &str) -> Result<(), ApiError> {
     Err(ApiError::BadRequest(format!(
         "Unknown severity: {severity}"
     )))
-}
-
-async fn check_services(db: &PgPool, ids: &[String]) -> Result<(), ApiError> {
-    if ids.is_empty() {
-        return Err(ApiError::BadRequest(
-            "Pick at least one affected service".into(),
-        ));
-    }
-    let (known,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM services WHERE id = ANY($1)")
-        .bind(ids)
-        .fetch_one(db)
-        .await?;
-    if known as usize != ids.len() {
-        return Err(ApiError::BadRequest(
-            "One or more services don't exist".into(),
-        ));
-    }
-    Ok(())
-}
-
-async fn log(
-    state: &AppState,
-    user: &CurrentUser,
-    action: &str,
-    id: Option<i64>,
-    title: &str,
-    details: Option<Value>,
-) {
-    activity::record(
-        &state.db,
-        user,
-        PERMISSION,
-        action,
-        id.map(|id| id.to_string()),
-        title,
-        details,
-    )
-    .await;
-}
-
-async fn snapshot(state: &AppState, table: &str, id: i64) -> Option<Value> {
-    activity::snapshot(&state.db, table, &id.to_string()).await
 }
 
 async fn find_incident(db: &PgPool, id: i64) -> Result<Incident, ApiError> {
@@ -195,7 +125,7 @@ pub async fn create(
     if body.resolved_at.is_some() {
         status = "resolved".to_string();
     }
-    check_status(&status)?;
+    check_status(&STATUSES, &status)?;
     check_severity(&body.severity)?;
     check_services(&state.db, &body.affected_services).await?;
 
@@ -227,7 +157,7 @@ pub async fn create(
         "#,
     )
     .bind(&title)
-    .bind(clean_description(body.description))
+    .bind(clean_optional(body.description))
     .bind(&status)
     .bind(&body.severity)
     .bind(&body.affected_services)
@@ -250,7 +180,7 @@ pub async fn create(
     if backfill {
         action = "added a past incident";
     }
-    log(&state, &user, action, Some(id), &title, details).await;
+    log(&state, &user, &INCIDENT, action, Some(id), &title, details).await;
     if backfill {
         return Ok((
             StatusCode::CREATED,
@@ -348,7 +278,7 @@ pub async fn update(
         "#,
     )
     .bind(&title)
-    .bind(clean_description(body.description))
+    .bind(clean_optional(body.description))
     .bind(&body.severity)
     .bind(&body.affected_services)
     .bind(started_at)
@@ -366,7 +296,16 @@ pub async fn update(
     sync_status(&state.db, id).await?;
 
     let details = activity::changes(before, snapshot(&state, "incidents", id).await);
-    log(&state, &user, "edited incident", Some(id), &title, details).await;
+    log(
+        &state,
+        &user,
+        &INCIDENT,
+        "edited incident",
+        Some(id),
+        &title,
+        details,
+    )
+    .await;
     Ok(Json(find_incident(&state.db, id).await?))
 }
 
@@ -385,6 +324,7 @@ pub async fn delete(
     log(
         &state,
         &user,
+        &INCIDENT,
         "deleted incident",
         None,
         &incident.title,
@@ -402,7 +342,7 @@ pub async fn add_update(
 ) -> Result<(StatusCode, Json<StatusUpdate>), ApiError> {
     user.require("incidents.update")?;
     let incident = find_incident(&state.db, id).await?;
-    check_status(&body.status)?;
+    check_status(&STATUSES, &body.status)?;
     let message = clean_message(&body.message)?;
 
     // An update can be dated back, for something you post afterwards. One that
@@ -438,7 +378,16 @@ pub async fn add_update(
         "posted an update on incident"
     };
     let details = Some(json!({ "update": created }));
-    log(&state, &user, action, Some(id), &incident.title, details).await;
+    log(
+        &state,
+        &user,
+        &INCIDENT,
+        action,
+        Some(id),
+        &incident.title,
+        details,
+    )
+    .await;
     if backdated {
         return Ok((StatusCode::CREATED, Json(created)));
     }
@@ -463,7 +412,7 @@ pub async fn edit_update(
     Json(body): Json<UpdateBody>,
 ) -> Result<Json<StatusUpdate>, ApiError> {
     user.require("incidents.edit")?;
-    check_status(&body.status)?;
+    check_status(&STATUSES, &body.status)?;
     let message = clean_message(&body.message)?;
     let incident = find_incident(&state.db, id).await?;
     if let Some(time) = body.created_at {
@@ -502,6 +451,7 @@ pub async fn edit_update(
     log(
         &state,
         &user,
+        &INCIDENT,
         "edited an update on incident",
         Some(id),
         &incident.title,
@@ -529,26 +479,18 @@ pub async fn delete_update(
         ));
     }
 
-    let before = snapshot(&state, "incident_updates", update_id).await;
-    let deleted = sqlx::query("DELETE FROM incident_updates WHERE id = $1 AND incident_id = $2")
-        .bind(update_id)
-        .bind(id)
-        .execute(&state.db)
-        .await?
-        .rows_affected();
-    if deleted == 0 {
-        return Err(ApiError::NotFound);
-    }
+    let details = remove_update(&state, &INCIDENT, id, update_id).await?;
 
     sync_status(&state.db, id).await?;
     let incident = find_incident(&state.db, id).await?;
     log(
         &state,
         &user,
+        &INCIDENT,
         "deleted an update on incident",
         Some(id),
         &incident.title,
-        activity::deleted(before),
+        details,
     )
     .await;
     Ok(StatusCode::NO_CONTENT)
@@ -584,10 +526,7 @@ pub async fn set_meeting(
 ) -> Result<StatusCode, ApiError> {
     user.require("incidents.edit")?;
     let incident = find_incident(&state.db, id).await?;
-    let url = body
-        .url
-        .map(|url| url.trim().to_string())
-        .filter(|url| !url.is_empty());
+    let url = clean_optional(body.url);
     if let Some(url) = &url {
         let parsed = reqwest::Url::parse(url).map_err(|_| {
             ApiError::BadRequest("Enter a full link, like https://meet.jit.si/our-call".into())
@@ -608,6 +547,15 @@ pub async fn set_meeting(
     } else {
         "removed the call link of incident"
     };
-    log(&state, &user, action, Some(id), &incident.title, None).await;
+    log(
+        &state,
+        &user,
+        &INCIDENT,
+        action,
+        Some(id),
+        &incident.title,
+        None,
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
