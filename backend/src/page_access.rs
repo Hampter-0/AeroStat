@@ -71,6 +71,7 @@ pub fn check_password(password: &str, needed: bool) -> Result<(), ApiError> {
 fn sign(key: &str) -> String {
     let mut mac =
         Hmac::<sha2::Sha256>::new_from_slice(key.as_bytes()).expect("HMAC takes any key length");
+    // The old name stays: another text here closes every private page again.
     mac.update(b"aerostat-status-page");
     mac.finalize()
         .into_bytes()

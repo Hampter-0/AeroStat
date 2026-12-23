@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 
-const SAFE_COOKIE = 'aerostat_safe'
+const SAFE_COOKIE = 'aerostatus_safe'
 const COOKIE_OPTIONS = { path: '/manage', httpOnly: true, sameSite: 'lax' as const }
 
 export async function GET(request: Request) {

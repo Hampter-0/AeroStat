@@ -165,7 +165,7 @@ pub(super) async fn read(
     for (url, answer) in extra.iter().zip(others) {
         match answer {
             Ok(text) if collected.add(&text) => {}
-            Ok(_) => problems.push(format!("{} has no figures AeroStat knows.", host_of(url))),
+            Ok(_) => problems.push(format!("{} has no figures AeroStatus knows.", host_of(url))),
             Err(failure) => problems.push(format!("{}: {}", host_of(url), failure.reason)),
         }
     }

@@ -18,15 +18,17 @@ FROM debian:trixie-slim
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates postgresql-client \
     && rm -rf /var/lib/apt/lists/* \
-    && useradd --system --uid 10001 --no-create-home aerostat \
+    && useradd --system --uid 10001 --no-create-home aerostatus \
     && mkdir -p /data/backups /data/updates \
-    && chown aerostat /data/backups /data/updates
+    && chown aerostatus /data/backups /data/updates
 
-COPY --from=build /app/target/release/statuspage-backend /usr/local/bin/aerostat
+COPY --from=build /app/target/release/statuspage-backend /usr/local/bin/aerostatus
+# The command from before 0.48 keeps working.
+RUN ln -s aerostatus /usr/local/bin/aerostat
 
-USER aerostat
+USER aerostatus
 ENV HOST=0.0.0.0 \
     PORT=3004 \
     RUST_LOG=info
 EXPOSE 3004
-ENTRYPOINT ["aerostat"]
+ENTRYPOINT ["aerostatus"]

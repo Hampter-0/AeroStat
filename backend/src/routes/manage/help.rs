@@ -21,7 +21,7 @@ pub struct InstallStatus {
     authenticator_app: bool,
     public_url: Option<String>,
     backup_tool: Option<String>,
-    /// The address AeroStat sees for the person looking at the page.
+    /// The address AeroStatus sees for the person looking at the page.
     client_ip: String,
     /// True when that address is a private one, which usually means the proxy
     /// in front doesn't pass the visitor's address on.

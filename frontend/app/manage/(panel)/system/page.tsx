@@ -161,7 +161,7 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
   }
   let memoryNote = ''
   if (overview.process_memory_bytes !== null) {
-    memoryNote = formatBytes(overview.process_memory_bytes) + ' used by the AeroStat backend'
+    memoryNote = formatBytes(overview.process_memory_bytes) + ' used by the AeroStatus backend'
   }
 
   let cpuValue = 'Unknown'
@@ -193,12 +193,12 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
   const postgresMajor = parseInt(overview.postgres_version || '', 10)
   let postgresOk = true
   let postgresTileValue = 'Unknown'
-  let postgresNote = 'AeroStat supports PostgreSQL 16 and newer'
+  let postgresNote = 'AeroStatus supports PostgreSQL 16 and newer'
   if (!Number.isNaN(postgresMajor)) {
     postgresTileValue = String(postgresMajor)
     if (postgresMajor < 16) {
       postgresOk = false
-      postgresNote = 'AeroStat supports PostgreSQL 16 and newer. Update your database to keep getting new features and fixes'
+      postgresNote = 'AeroStatus supports PostgreSQL 16 and newer. Update your database to keep getting new features and fixes'
     }
   }
   let passwordValue = 'Changed'
@@ -233,7 +233,7 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
 
   return (
     <div className="manage-page">
-      <PageHeader title="System" description="The server AeroStat runs on, its version and its health." />
+      <PageHeader title="System" description="The server AeroStatus runs on, its version and its health." />
 
       <nav className="settings-tabs" aria-label="System sections">
         {tabs.map(function (option) {
@@ -264,7 +264,7 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
                 value={formatDuration(now - new Date(overview.started_at).getTime())}
                 note={'Since ' + formatDateTimeShort(overview.started_at, timezone)}
               />
-              <InfoTile icon={<Check size={18} />} label="AeroStat" value={'v' + overview.version} />
+              <InfoTile icon={<Check size={18} />} label="AeroStatus" value={'v' + overview.version} />
             </div>
           </section>
 

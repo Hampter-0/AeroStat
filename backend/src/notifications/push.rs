@@ -507,6 +507,7 @@ fn pagerduty_event(
     let mut body = json!({
         "routing_key": routing_key,
         "event_action": action,
+        // Keeps the old name, so an alert opened before the rename still closes.
         "dedup_key": format!("aerostat-{}", alert.key),
         "payload": {
             "summary": cut(&message.title, 1024),

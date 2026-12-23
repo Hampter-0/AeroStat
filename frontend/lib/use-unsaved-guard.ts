@@ -156,14 +156,14 @@ export function watchForms(): () => void {
   document.addEventListener('focusin', remember, true)
   document.addEventListener('submit', onSubmit, true)
   document.addEventListener('reset', onReset, true)
-  window.addEventListener('aerostat:toast', onToast)
+  window.addEventListener('aerostatus:toast', onToast)
   return function () {
     document.removeEventListener('pointerdown', remember, true)
     document.removeEventListener('keydown', remember, true)
     document.removeEventListener('focusin', remember, true)
     document.removeEventListener('submit', onSubmit, true)
     document.removeEventListener('reset', onReset, true)
-    window.removeEventListener('aerostat:toast', onToast)
+    window.removeEventListener('aerostatus:toast', onToast)
   }
 }
 

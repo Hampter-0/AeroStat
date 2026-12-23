@@ -70,7 +70,7 @@ export default function ProtocolFields({ checkType, service }: { checkType: stri
       )}
       {checkType === 'radius' && (
         <div className="form-row">
-          <SecretField label="Shared secret" placeholder="The secret" saved={hasSecret} hint="The server must know AeroStat’s address as a client with this secret." />
+          <SecretField label="Shared secret" placeholder="The secret" saved={hasSecret} hint="The server must know AeroStatus’s address as a client with this secret." />
           <label>
             <span>Username (optional)</span>
             <input name="auth_username" defaultValue={username} maxLength={200} autoComplete="off" />

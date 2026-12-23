@@ -288,7 +288,7 @@ export default function ManageSidebar({
 
         {version && (
           <div className="manage-version">
-            <span>AeroStat v{version.current}</span>
+            <span>AeroStatus v{version.current}</span>
             {hasPermission(user, 'system.view') && version.update_available && (
               <Link href="/manage/system?tab=updates" className="version-update" title={'v' + version.latest + ' is available'} onClick={closeMenu}>
                 Update available

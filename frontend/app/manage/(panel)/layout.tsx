@@ -17,7 +17,7 @@ export const metadata = {
 
 export default async function PanelLayout({ children }: { children: ReactNode }) {
   const [user, config, version, store] = await Promise.all([requireUser(true), getSiteConfig(), getVersionInfo(), cookies()])
-  const safe = store.get('aerostat_safe')?.value === '1'
+  const safe = store.get('aerostatus_safe')?.value === '1'
 
   let code = null
   if (!safe) {

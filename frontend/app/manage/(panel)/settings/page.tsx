@@ -100,7 +100,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     manageFetch<ManageSettings>('/settings'),
     when(general, async function () {
       const store = await headers()
-      return clientIp(store.get('x-forwarded-for'), store.get('x-aerostat-peer'))
+      return clientIp(store.get('x-forwarded-for'), store.get('x-aerostatus-peer'))
     }),
     when(general, function () {
       return manageFetch<{ enabled: boolean; has_password: boolean }>('/settings/private-page')

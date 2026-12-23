@@ -3,6 +3,7 @@
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { SESSION_COOKIE, errorMessage, manageFetch } from '@/lib/manage'
+import { oldName } from '@/lib/old-names'
 import { setSessionCookie } from '@/lib/session-cookie'
 import type { TwoFactorChallenge } from '@/lib/two-factor'
 
@@ -53,5 +54,6 @@ export async function logout() {
   }
   const store = await cookies()
   store.delete(SESSION_COOKIE)
+  store.delete(oldName(SESSION_COOKIE))
   redirect('/manage/login')
 }

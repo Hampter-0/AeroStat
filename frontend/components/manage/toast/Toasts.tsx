@@ -9,7 +9,7 @@ import StatusGlyph, { type GlyphKind } from '@/components/StatusGlyph'
 const SHOW_MS = 4500
 const ERROR_SHOW_MS = 8000
 const LEAVE_MS = 220
-const FLASH_COOKIE = 'aerostat_toast'
+const FLASH_COOKIE = 'aerostatus_toast'
 
 export type ToastTone = 'success' | 'error'
 
@@ -121,7 +121,7 @@ export default function ToastProvider({ children }: { children: ReactNode }) {
 
   const show = useCallback(
     function (message: string, tone?: ToastTone) {
-      window.dispatchEvent(new CustomEvent('aerostat:toast', { detail: tone || 'success' }))
+      window.dispatchEvent(new CustomEvent('aerostatus:toast', { detail: tone || 'success' }))
       if (tone === 'error') {
         add(message, 'error', ERROR_SHOW_MS)
         return

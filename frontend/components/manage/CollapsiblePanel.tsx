@@ -17,7 +17,7 @@ export default function CollapsiblePanel({
   items: ReactNode[]
   empty: string
 }) {
-  const [closed, setClosed] = useStoredList('aerostat-closed-panels')
+  const [closed, setClosed] = useStoredList('aerostatus-closed-panels')
   const [showAll, setShowAll] = useState(false)
   const open = !closed.includes(id)
 

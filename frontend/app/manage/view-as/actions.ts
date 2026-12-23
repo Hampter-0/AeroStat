@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation'
 import type { FormState } from '@/app/manage/actions'
 import { failed } from '@/lib/form-data'
 import { ADMIN_COOKIE, SESSION_COOKIE, getSessionToken, manageFetch } from '@/lib/manage'
+import { oldName } from '@/lib/old-names'
 
 export async function startViewAs(_state: FormState, formData: FormData): Promise<FormState> {
   const id = Number(formData.get('id'))
@@ -22,6 +23,7 @@ export async function startViewAs(_state: FormState, formData: FormData): Promis
     store.set(ADMIN_COOKIE, own, { httpOnly: true, sameSite: 'lax', secure: secure, path: '/', maxAge: 60 * 60 * 2 })
   }
   store.set(SESSION_COOKIE, result.token, { httpOnly: true, sameSite: 'lax', secure: secure, path: '/', expires: new Date(result.expires_at) })
+  store.delete(oldName(SESSION_COOKIE))
   redirect('/manage')
 }
 

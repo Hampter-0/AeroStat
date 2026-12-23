@@ -106,7 +106,7 @@ export default function StatusPageForm({
             <label>
               <span>Domain</span>
               <input name="domain" defaultValue={start.domain || ''} maxLength={260} placeholder="Optional, like status.shop.com" />
-              <small className="field-hint">Point the domain to the same server and proxy it to AeroStat, like your main domain.</small>
+              <small className="field-hint">Point the domain to the same server and proxy it to AeroStatus, like your main domain.</small>
             </label>
           </div>
           <label>

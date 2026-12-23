@@ -6,14 +6,14 @@ use tokio::sync::RwLock;
 
 const INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 
-const FEED_URL: &str = "https://github.com/Hampter-0/AeroStat/releases.atom";
+const FEED_URL: &str = "https://github.com/Hampter-0/AeroStatus/releases.atom";
 
 const IMAGE_TAG_URL: &str = "https://hub.docker.com/v2/repositories/hampternom";
-const IMAGES: [&str; 2] = ["aerostat-backend", "aerostat-frontend"];
+const IMAGES: [&str; 2] = ["aerostatus-backend", "aerostatus-frontend"];
 const USER_AGENT: &str = concat!(
-    "AeroStat/",
+    "AeroStatus/",
     env!("CARGO_PKG_VERSION"),
-    " (+https://github.com/Hampter-0/AeroStat)"
+    " (+https://github.com/Hampter-0/AeroStatus)"
 );
 
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -81,7 +81,7 @@ async fn mail_new_version(cache: &UpdateCache, db: &sqlx::PgPool) {
         db,
         crate::notifications::AdminNotice {
             kind: "admin_update_available",
-            title: format!("AeroStat v{} is available", latest.version),
+            title: format!("AeroStatus v{} is available", latest.version),
             description: format!(
                 "You run v{CURRENT_VERSION}. Pull the new images with docker compose pull and docker compose up -d. Release notes: {}",
                 latest.url
@@ -254,16 +254,16 @@ mod tests {
   <entry>
     <id>tag:github.com,2008:Repository/1/v0.32.4</id>
     <updated>2026-12-01T12:43:53Z</updated>
-    <link rel="alternate" type="text/html" href="https://github.com/Hampter-0/AeroStat/releases/tag/v0.32.4"/>
+    <link rel="alternate" type="text/html" href="https://github.com/Hampter-0/AeroStatus/releases/tag/v0.32.4"/>
     <title>v0.32.4</title>
   </entry>
   <entry>
     <updated>2026-11-30T09:00:00Z</updated>
-    <link rel="alternate" type="text/html" href="https://github.com/Hampter-0/AeroStat/releases/tag/v1.0.0-rc1"/>
+    <link rel="alternate" type="text/html" href="https://github.com/Hampter-0/AeroStatus/releases/tag/v1.0.0-rc1"/>
   </entry>
   <entry>
     <updated>2026-11-29T09:00:00Z</updated>
-    <link rel="alternate" type="text/html" href="https://github.com/Hampter-0/AeroStat/releases/tag/v0.32.3"/>
+    <link rel="alternate" type="text/html" href="https://github.com/Hampter-0/AeroStatus/releases/tag/v0.32.3"/>
   </entry>
 </feed>"#;
 
@@ -274,7 +274,7 @@ mod tests {
         assert_eq!(versions, ["0.32.4", "0.32.3"]);
         assert_eq!(
             releases[0].url,
-            "https://github.com/Hampter-0/AeroStat/releases/tag/v0.32.4"
+            "https://github.com/Hampter-0/AeroStatus/releases/tag/v0.32.4"
         );
         assert_eq!(
             releases[0].published_at.unwrap().to_rfc3339(),

@@ -1,10 +1,10 @@
-const PAGE_COOKIE = 'aerostat_page'
+const PAGE_COOKIE = 'aerostatus_page'
 
 /** The slug of an extra status page. Only the proxy sets these headers, it removes the ones a visitor sends. */
-export const PAGE_HEADER = 'x-aerostat-page'
+export const PAGE_HEADER = 'x-aerostatus-page'
 
 /** The path in front of every link of that page, like /s/shop. Empty on its own domain. */
-export const BASE_HEADER = 'x-aerostat-base'
+export const BASE_HEADER = 'x-aerostatus-base'
 
 /** The cookie that opens a private page. Every page has its own. */
 export function pageCookie(slug: string | null | undefined): string {

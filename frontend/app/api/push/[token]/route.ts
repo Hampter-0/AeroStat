@@ -19,7 +19,7 @@ async function forward(request: Request, token: string) {
       cache: 'no-store',
     })
   } catch {
-    return NextResponse.json({ ok: false, message: 'AeroStat is not reachable right now.' }, { status: 503, headers: HEADERS })
+    return NextResponse.json({ ok: false, message: 'AeroStatus is not reachable right now.' }, { status: 503, headers: HEADERS })
   }
   if (res.status === 404) {
     return NextResponse.json({ ok: false, message: 'Unknown push URL.' }, { status: 404, headers: HEADERS })

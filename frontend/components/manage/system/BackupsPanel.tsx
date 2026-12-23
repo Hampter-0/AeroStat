@@ -201,7 +201,7 @@ export default function BackupsPanel({ data, timezone, isAdmin }: { data: Backup
         <p className="field-hint backup-hint">
           Keep a copy somewhere else too, with your <code>.env</code>: a backup on the same server is lost with the server. To
           move to another server, upload a backup there. Admins can restore a backup here; the server can also do it with{' '}
-          <code>aerostat cli</code> → <code>restore</code>.
+          <code>aerostatus cli</code> → <code>restore</code>.
         </p>
       </section>
 
@@ -210,15 +210,16 @@ export default function BackupsPanel({ data, timezone, isAdmin }: { data: Backup
         {data.in_docker && (
           <div className="backup-location">
             <p>
-              Inside the backend container in <code>{folder}</code>, which is the Docker volume <code>aerostat_backups</code> on
-              the server. Find that folder on the server:
+              Inside the backend container in <code>{folder}</code>, which is the Docker volume <code>backups</code> on the
+              server. Find that folder on the server:
             </p>
-            <pre>{"docker volume inspect aerostat_backups --format '{{ .Mountpoint }}'"}</pre>
+            <pre>{"docker volume inspect $(docker volume ls -q --filter name=aerostat --filter label=com.docker.compose.volume=backups) --format '{{ .Mountpoint }}'"}</pre>
             <p>
-              It is usually <code>/var/lib/docker/volumes/aerostat_backups/_data</code>, readable as root. Copy them all to the
+              It is usually <code>/var/lib/docker/volumes/aerostatus_backups/_data</code>, or <code>aerostat_backups</code> when you installed before
+              0.48.0. It is readable as root. Copy them all to the
               folder you are in, next to <code>docker-compose.yml</code>:
             </p>
-            <pre>docker compose cp backend:/data/backups ./aerostat-backups</pre>
+            <pre>docker compose cp backend:/data/backups ./aerostatus-backups</pre>
             <p className="field-hint">
               Mapped the backups to a folder of your own in docker-compose.override.yml? Then they are in that folder.
             </p>

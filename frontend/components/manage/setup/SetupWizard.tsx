@@ -220,13 +220,13 @@ export default function SetupWizard({
     return (
       <>
         <Progress step={step} />
-        <LoginHeading title="Set up AeroStat" subtitle="First, show that this server is yours." />
+        <LoginHeading title="Set up AeroStatus" subtitle="First, show that this server is yours." />
         <div className="manage-login-card">
           <form key="code" onSubmit={submitCode} className="manage-form">
             <label>
               <span>Setup code</span>
               <input name="code" placeholder="ABCD-EFGH-JKLM" autoComplete="off" spellCheck={false} autoFocus required className="setup-code" />
-              <small className="field-hint">AeroStat printed it in a Welcome box in its logs when it started. Run this on the server, next to docker-compose.yml:</small>
+              <small className="field-hint">AeroStatus printed it in a Welcome box in its logs when it started. Run this on the server, next to docker-compose.yml:</small>
             </label>
             <pre className="setup-command">docker compose logs backend</pre>
             <button type="submit" className="button-primary" disabled={pending}>
@@ -476,7 +476,7 @@ export default function SetupWizard({
 
   return (
     <>
-      <LoginHeading title="AeroStat is ready" subtitle="Everything you skipped is in the panel under Settings." />
+      <LoginHeading title="AeroStatus is ready" subtitle="Everything you skipped is in the panel under Settings." />
       <div className="manage-login-card setup-done">
         <Link href="/manage" className="button-primary">
           Open the panel

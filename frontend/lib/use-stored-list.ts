@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useSyncExternalStore } from 'react'
+import { oldName } from './old-names'
 
 const listeners = new Set<() => void>()
 
@@ -22,7 +23,7 @@ export function useStoredList(key: string): [string[], (next: string[]) => void]
     function () {
       let value = ''
       try {
-        value = window.localStorage.getItem(key) || ''
+        value = window.localStorage.getItem(key) ?? window.localStorage.getItem(oldName(key)) ?? ''
       } catch {
         value = ''
       }

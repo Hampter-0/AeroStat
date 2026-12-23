@@ -169,7 +169,7 @@ pub async fn run(pool: &PgPool, redis: &RedisPool) -> anyhow::Result<()> {
 
     println!(
         "  {} — type a number or command, or {} for the list.",
-        "AeroStat CLI".bold(),
+        "AeroStatus CLI".bold(),
         "help".truecolor(ACCENT.0, ACCENT.1, ACCENT.2)
     );
     print_menu();
@@ -177,7 +177,7 @@ pub async fn run(pool: &PgPool, redis: &RedisPool) -> anyhow::Result<()> {
     loop {
         let line = match read_line(&format!(
             "{} ",
-            "aerostat>".truecolor(ACCENT.0, ACCENT.1, ACCENT.2).bold()
+            "aerostatus>".truecolor(ACCENT.0, ACCENT.1, ACCENT.2).bold()
         ))? {
             Some(line) => line,
             None => break,
@@ -430,7 +430,7 @@ async fn restore_backup() -> anyhow::Result<()> {
 
     if backups::is_newer(&backup.version, CURRENT_VERSION) {
         anyhow::bail!(
-            "This backup is from v{}, newer than this AeroStat (v{CURRENT_VERSION}). Update AeroStat first, then restore it",
+            "This backup is from v{}, newer than this AeroStatus (v{CURRENT_VERSION}). Update AeroStatus first, then restore it",
             backup.version
         );
     }
@@ -479,7 +479,7 @@ async fn restore_backup() -> anyhow::Result<()> {
     println!("  Restoring…");
     backups::restore(&backup.id).await?;
     success(&format!(
-        "Restored {}. Restart AeroStat so it picks this up and runs any newer migrations: docker compose restart backend",
+        "Restored {}. Restart AeroStatus so it picks this up and runs any newer migrations: docker compose restart backend",
         backup.id
     ));
     Ok(())

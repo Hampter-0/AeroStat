@@ -3,10 +3,11 @@ import { cookies, headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { hasPermission } from './permissions'
 import { clientIp } from '@/lib/client-ip'
+import { readCookie } from '@/lib/old-names'
 import type { ServiceStatus } from '@/lib/types'
 
-export const SESSION_COOKIE = 'aerostat_session'
-export const ADMIN_COOKIE = 'aerostat_admin_session'
+export const SESSION_COOKIE = 'aerostatus_session'
+export const ADMIN_COOKIE = 'aerostatus_admin_session'
 
 export interface ManageUser {
   id: number
@@ -34,18 +35,14 @@ export class ManageApiError extends Error {
 
 export async function getSessionToken(): Promise<string | null> {
   const store = await cookies()
-  const cookie = store.get(SESSION_COOKIE)
-  if (!cookie) {
-    return null
-  }
-  return cookie.value
+  return readCookie(store, SESSION_COOKIE) || null
 }
 
 export async function visitorHeaders(): Promise<Record<string, string>> {
   const result: Record<string, string> = {}
   try {
     const store = await headers()
-    const ip = await clientIp(store.get('x-forwarded-for'), store.get('x-aerostat-peer'))
+    const ip = await clientIp(store.get('x-forwarded-for'), store.get('x-aerostatus-peer'))
     if (ip) {
       result['x-forwarded-for'] = ip
     }

@@ -58,7 +58,7 @@ pub const THEME_COLORS: &str = "theme_colors";
 /// The theme the status page and panel use, one of THEMES. The colours in
 /// THEME_COLORS go on top of it.
 pub const THEME: &str = "theme";
-/// "true" hides "Powered by AeroStat" in the footer of the status page.
+/// "true" hides "Powered by AeroStatus" in the footer of the status page.
 pub const HIDE_POWERED_BY: &str = "hide_powered_by";
 /// The header HTML of the code themes takes the place of the top bar.
 pub const REPLACE_HEADER: &str = "replace_header";
@@ -252,7 +252,7 @@ pub async fn all(db: &PgPool) -> anyhow::Result<HashMap<String, String>> {
 }
 
 /// The name shown when no site name is set.
-pub const DEFAULT_SITE_NAME: &str = "AeroStat";
+pub const DEFAULT_SITE_NAME: &str = "AeroStatus";
 
 /// The site name for emails and notifications.
 pub async fn site_name(db: &PgPool) -> String {

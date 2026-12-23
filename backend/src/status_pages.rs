@@ -18,7 +18,7 @@ use crate::site_settings;
 use crate::state::AppState;
 
 /// The slug of the page, set by the frontend server. Missing for the main page.
-pub const PAGE_HEADER: &str = "x-aerostat-page";
+pub const PAGE_HEADER: &str = "x-aerostatus-page";
 
 #[derive(Clone, sqlx::FromRow)]
 pub struct StatusPage {

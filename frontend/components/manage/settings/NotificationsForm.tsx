@@ -338,7 +338,7 @@ export default function NotificationsForm({ settings, siteName }: { settings: No
           <SecretField
             name="webhook_url"
             label="Webhook URL"
-            placeholder="https://example.com/hooks/aerostat"
+            placeholder="https://example.com/hooks/aerostatus"
             hint="The address that gets the POST requests."
             saved={settings.webhook_configured === true}
             savedText={'Messages go to ' + settings.webhook_hint + '. Paste a new URL to replace it.'}
@@ -349,7 +349,7 @@ export default function NotificationsForm({ settings, siteName }: { settings: No
             name="webhook_secret"
             label="Webhook secret (optional)"
             placeholder="A long random text"
-            hint="Signs each request: the X-AeroStat-Signature header holds sha256= and the HMAC-SHA256 of the body."
+            hint="Signs each request: the X-AeroStatus-Signature header holds sha256= and the HMAC-SHA256 of the body."
             saved={settings.webhook_secret_set === true}
             savedText="A secret is saved. Type a new one to replace it."
             removeLabel="Remove the secret"

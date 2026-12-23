@@ -43,7 +43,7 @@ jobs:
         with:
           context: ${{ matrix.image }}
           platforms: ${{ matrix.platform }}
-          outputs: type=image,name=${{ env.DOCKERHUB_NAMESPACE }}/aerostat-${{ matrix.image }},push-by-digest=true,name-canonical=true,push=true
+          outputs: type=image,name=${{ env.DOCKERHUB_NAMESPACE }}/aerostatus-${{ matrix.image }},push-by-digest=true,name-canonical=true,push=true
           cache-from: type=gha,scope=${{ matrix.image }}-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}-${{ matrix.arch }}
 
@@ -83,7 +83,11 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v6
         with:
-          images: ${{ env.DOCKERHUB_NAMESPACE }}/aerostat-${{ matrix.image }}
+          # The second name is the one from before 0.48. Installs that still
+          # use it keep getting updates.
+          images: |
+            ${{ env.DOCKERHUB_NAMESPACE }}/aerostatus-${{ matrix.image }}
+            ${{ env.DOCKERHUB_NAMESPACE }}/aerostat-${{ matrix.image }}
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
@@ -95,10 +99,10 @@ jobs:
         run: |
           docker buildx imagetools create \
             $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
-            $(printf '${{ env.DOCKERHUB_NAMESPACE }}/aerostat-${{ matrix.image }}@sha256:%s ' *)
+            $(printf '${{ env.DOCKERHUB_NAMESPACE }}/aerostatus-${{ matrix.image }}@sha256:%s ' *)
 
       - name: Show the result
-        run: docker buildx imagetools inspect ${{ env.DOCKERHUB_NAMESPACE }}/aerostat-${{ matrix.image }}:${{ steps.meta.outputs.version }}
+        run: docker buildx imagetools inspect ${{ env.DOCKERHUB_NAMESPACE }}/aerostatus-${{ matrix.image }}:${{ steps.meta.outputs.version }}
 
   # The panel's update notice links to this release.
   release:
@@ -162,7 +166,7 @@ jobs:
             printf '## Update\n\n'
             printf 'Back up first if you want to, then pull the new images and restart:\n\n'
             printf '```bash\ndocker compose pull && docker compose up -d\n```\n\n'
-            printf 'Images: `%s/aerostat-backend:%s` and `%s/aerostat-frontend:%s`. Database migrations run on their own when the backend starts.\n\n' "$NAMESPACE" "$version" "$NAMESPACE" "$version"
+            printf 'Images: `%s/aerostatus-backend:%s` and `%s/aerostatus-frontend:%s`. Database migrations run on their own when the backend starts.\n\n' "$NAMESPACE" "$version" "$NAMESPACE" "$version"
             if [ -n "$previous" ]; then
               printf '**Full changelog**: https://github.com/%s/compare/%s...%s\n' "$REPO" "$previous" "$TAG"
             fi

@@ -82,13 +82,13 @@ pub async fn get(State(state): State<AppState>, headers: HeaderMap) -> Result<Re
     let mut out = String::new();
     metric(
         &mut out,
-        "aerostat_info",
+        "aerostatus_info",
         "gauge",
-        "The running AeroStat version.",
+        "The running AeroStatus version.",
     );
     let _ = writeln!(
         out,
-        "aerostat_info{{version=\"{}\"}} 1",
+        "aerostatus_info{{version=\"{}\"}} 1",
         env!("CARGO_PKG_VERSION")
     );
 
@@ -107,42 +107,42 @@ pub async fn get(State(state): State<AppState>, headers: HeaderMap) -> Result<Re
 
     let series: [(&str, &str, &str); 8] = [
         (
-            "aerostat_service_up",
+            "aerostatus_service_up",
             "gauge",
             "1 when the last check passed, 0 when it failed.",
         ),
         (
-            "aerostat_service_paused",
+            "aerostatus_service_paused",
             "gauge",
             "1 while the service is paused.",
         ),
         (
-            "aerostat_service_slow",
+            "aerostatus_service_slow",
             "gauge",
             "1 while the checks take longer than the service's slow limit.",
         ),
         (
-            "aerostat_service_response_time_milliseconds",
+            "aerostatus_service_response_time_milliseconds",
             "gauge",
             "How long the last check took.",
         ),
         (
-            "aerostat_service_last_check_timestamp_seconds",
+            "aerostatus_service_last_check_timestamp_seconds",
             "gauge",
             "When the last check ran, as a Unix time.",
         ),
         (
-            "aerostat_service_uptime_ratio_1d",
+            "aerostatus_service_uptime_ratio_1d",
             "gauge",
             "Share of passed checks over the last day, from 0 to 1.",
         ),
         (
-            "aerostat_service_uptime_ratio_7d",
+            "aerostatus_service_uptime_ratio_7d",
             "gauge",
             "Share of passed checks over the last 7 days, from 0 to 1.",
         ),
         (
-            "aerostat_service_certificate_expiry_timestamp_seconds",
+            "aerostatus_service_certificate_expiry_timestamp_seconds",
             "gauge",
             "When the TLS certificate expires, as a Unix time.",
         ),
@@ -171,18 +171,20 @@ pub async fn get(State(state): State<AppState>, headers: HeaderMap) -> Result<Re
 
     metric(
         &mut out,
-        "aerostat_incidents_open",
+        "aerostatus_incidents_open",
         "gauge",
         "Incidents that are not resolved.",
     );
-    let _ = writeln!(out, "aerostat_incidents_open {open_incidents}");
+    let _ = writeln!(out, "aerostatus_incidents_open {open_incidents}");
     metric(
         &mut out,
-        "aerostat_maintenance_in_progress",
+        "aerostatus_maintenance_in_progress",
         "gauge",
         "Maintenance windows going on now.",
     );
-    let _ = writeln!(out, "aerostat_maintenance_in_progress {maintenance}");
+    let _ = writeln!(out, "aerostatus_maintenance_in_progress {maintenance}");
+    let old = old_names(&out);
+    out.push_str(&old);
 
     Ok((
         [
@@ -197,9 +199,33 @@ pub async fn get(State(state): State<AppState>, headers: HeaderMap) -> Result<Re
         .into_response())
 }
 
+/// The same metrics under their names from before 0.48, so dashboards and
+/// alerts made then keep working.
+fn old_names(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for line in text.lines() {
+        let (start, rest) = ["# HELP ", "# TYPE ", ""]
+            .into_iter()
+            .find_map(|start| line.strip_prefix(start).map(|rest| (start, rest)))
+            .unwrap_or(("", line));
+        let rest = rest.strip_prefix("aerostatus_").unwrap_or(rest);
+        let _ = writeln!(out, "{start}aerostat_{rest}");
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repeats_metrics_under_the_old_names() {
+        let text = "# HELP aerostatus_x Text.\n# TYPE aerostatus_x gauge\naerostatus_x{name=\"aerostatus_y\"} 1\n";
+        assert_eq!(
+            old_names(text),
+            "# HELP aerostat_x Text.\n# TYPE aerostat_x gauge\naerostat_x{name=\"aerostatus_y\"} 1\n"
+        );
+    }
 
     #[test]
     fn escapes_labels() {

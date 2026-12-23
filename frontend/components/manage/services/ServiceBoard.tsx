@@ -227,7 +227,7 @@ export default function ServiceBoard({
   const [lastPicked, setLastPicked] = useState<string | null>(null)
   const [active, setActive] = useState<Active | null>(null)
   const [dropInto, setDropInto] = useState<string | null>(null)
-  const [collapsed, setCollapsed] = useStoredList('aerostat-collapsed-groups')
+  const [collapsed, setCollapsed] = useStoredList('aerostatus-collapsed-groups')
   const [busy, startBusy] = useTransition()
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),

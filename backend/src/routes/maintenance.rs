@@ -231,13 +231,14 @@ async fn calendar_file(state: &AppState) -> axum::response::Response {
         .as_deref()
         .and_then(|url| reqwest::Url::parse(url).ok())
         .and_then(|url| url.host_str().map(str::to_string))
+        // Part of each event's id. Another name would add every event twice.
         .unwrap_or_else(|| "aerostat.local".into());
 
     let mut out = String::new();
     for line in [
         "BEGIN:VCALENDAR",
         "VERSION:2.0",
-        "PRODID:-//AeroStat//Maintenance//EN",
+        "PRODID:-//AeroStatus//Maintenance//EN",
         "CALSCALE:GREGORIAN",
         "METHOD:PUBLISH",
         "REFRESH-INTERVAL;VALUE=DURATION:PT1H",

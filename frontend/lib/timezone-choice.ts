@@ -1,4 +1,4 @@
-export const TIMEZONE_COOKIE = 'aerostat_tz'
+export const TIMEZONE_COOKIE = 'aerostatus_tz'
 
 export interface TimezoneChoice {
   mode: 'site' | 'local' | 'custom'

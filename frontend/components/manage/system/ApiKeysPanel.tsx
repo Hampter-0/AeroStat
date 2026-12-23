@@ -22,7 +22,7 @@ function scrapeConfig(origin: string, key: string): string {
   } else if (origin.startsWith('https://')) {
     host = origin.slice('https://'.length)
   }
-  return ['scrape_configs:', '  - job_name: aerostat', '    scheme: ' + scheme, '    metrics_path: /metrics', '    authorization:', '      credentials: ' + key, '    static_configs:', '      - targets: [' + "'" + host + "'" + ']'].join('\n')
+  return ['scrape_configs:', '  - job_name: aerostatus', '    scheme: ' + scheme, '    metrics_path: /metrics', '    authorization:', '      credentials: ' + key, '    static_configs:', '      - targets: [' + "'" + host + "'" + ']'].join('\n')
 }
 
 /** System → API keys: create keys with scopes, list and revoke them. */

@@ -4,6 +4,24 @@ What changed in each release. The GitHub release for a version shows its section
 
 Add a section per release, newest first, with the version as the heading (`## 1.2.3`). Use `###` headings inside it, for example New, Fixes and Changes.
 
+## 0.48.0
+
+**AeroStat is now called AeroStatus**, like its address aerostatus.nl. You don't have to do anything. Update like always, and your data, sign-ins, API keys and settings stay.
+
+### Changes
+
+- **New name everywhere**: the panel, the status page, emails, the docs and the command line, which is now `aerostatus cli`.
+- **New images**: `hampternom/aerostatus-backend` and `hampternom/aerostatus-frontend`. The old images get every update too, so an older `docker-compose.yml` keeps working.
+- **New names for settings, metrics, API keys and the webhook signature.** They start with `AEROSTATUS_`, `aerostatus_` and `X-AeroStatus-Signature`. The old names keep working for now.
+- **The default site name** is AeroStatus. A status page that was still called AeroStat gets the new name too. A name you chose yourself stays.
+
+### Good to know
+
+- Don't add `COMPOSE_PROJECT_NAME`, `DB_USER` or `DB_NAME` from the new `.env.example` to an existing install. Docker finds your data by those names.
+- Checks and webhooks now introduce themselves as `AeroStatus/0.48.0`. Update your firewall if it lets them through by name.
+
+All old and new names are in [From AeroStat to AeroStatus](https://aerostatus.nl/docs/guide/updating#from-aerostat-to-aerostatus).
+
 ## 0.47.0
 
 ### New

@@ -28,9 +28,9 @@ const CERTIFICATE_HOURS: i64 = 6;
 /// Sent with every check. Firewalls such as Cloudflare often refuse requests
 /// without a user agent, which would show a healthy site as down.
 pub const USER_AGENT: &str = concat!(
-    "AeroStat/",
+    "AeroStatus/",
     env!("CARGO_PKG_VERSION"),
-    " (+https://github.com/Hampter-0/AeroStat)"
+    " (+https://github.com/Hampter-0/AeroStatus)"
 );
 
 /// One loop for all services: it claims the services whose `next_check_at`

@@ -36,9 +36,9 @@ pub use push::*;
 pub use testing::*;
 
 const USER_AGENT: &str = concat!(
-    "AeroStat/",
+    "AeroStatus/",
     env!("CARGO_PKG_VERSION"),
-    " (+https://github.com/Hampter-0/AeroStat)"
+    " (+https://github.com/Hampter-0/AeroStatus)"
 );
 
 pub const EVENT_KINDS: [&str; 12] = [

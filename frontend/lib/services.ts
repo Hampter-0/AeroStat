@@ -177,7 +177,7 @@ export const CHECK_TYPES: CheckType[] = [
     short: 'Server',
     target: 'Exporter address',
     placeholder: '10.0.0.5:9100',
-    hint: 'Reads node_exporter on Linux (port 9100) or windows_exporter on Windows (port 9182). Up when it answers. Only let AeroStat reach that port, see the docs.',
+    hint: 'Reads node_exporter on Linux (port 9100) or windows_exporter on Windows (port 9182). Up when it answers. Only let AeroStatus reach that port, see the docs.',
   },
   {
     value: 'ping',

@@ -7,16 +7,16 @@ export const metadata = {
   title: 'Help',
 }
 
-const GITHUB = 'https://github.com/Hampter-0/AeroStat'
+const GITHUB = 'https://github.com/Hampter-0/AeroStatus'
 const DOCS = 'https://aerostatus.nl/docs/'
 
 const LINKS = [
-  { href: DOCS, label: 'Docs', note: 'Install, configure and use AeroStat' },
+  { href: DOCS, label: 'Docs', note: 'Install, configure and use AeroStatus' },
   { href: 'https://discord.gg/45gRX62b77', label: 'Discord', note: 'Ask questions and share ideas with other users' },
   { href: GITHUB, label: 'GitHub', note: 'Code and releases' },
   { href: GITHUB + '/issues', label: 'Report a problem', note: 'Open an issue on GitHub' },
-  { href: 'https://hub.docker.com/r/hampternom/aerostat-backend', label: 'Docker Hub: backend', note: 'hampternom/aerostat-backend' },
-  { href: 'https://hub.docker.com/r/hampternom/aerostat-frontend', label: 'Docker Hub: frontend', note: 'hampternom/aerostat-frontend' },
+  { href: 'https://hub.docker.com/r/hampternom/aerostatus-backend', label: 'Docker Hub: backend', note: 'hampternom/aerostatus-backend' },
+  { href: 'https://hub.docker.com/r/hampternom/aerostatus-frontend', label: 'Docker Hub: frontend', note: 'hampternom/aerostatus-frontend' },
 ]
 
 const NGINX = `server {
@@ -37,7 +37,7 @@ const CADDY = `status.example.com {
     reverse_proxy 127.0.0.1:3000
 }`
 
-const BUILT_IN_CADDY = `AEROSTAT_DOMAIN=status.example.com
+const BUILT_IN_CADDY = `AEROSTATUS_DOMAIN=status.example.com
 COMPOSE_PROFILES=postgres,caddy`
 
 const TUNNEL = `CLOUDFLARE_TUNNEL_TOKEN=your-token
@@ -169,7 +169,7 @@ export default async function HelpPage() {
             <StatusTile ok={status.authenticator_app} label="Authenticator app" value={appValue} note={appNote} />
             <StatusTile ok={status.public_url !== null} label="Status page address" value={addressValue} note={addressNote} />
             <StatusTile ok={status.backup_tool !== null} label="Backups" value={backupValue} note={backupNote} />
-            <StatusTile ok={!status.client_ip_private} label="Your IP as AeroStat sees it" value={status.client_ip} note={ipNote} />
+            <StatusTile ok={!status.client_ip_private} label="Your IP as AeroStatus sees it" value={status.client_ip} note={ipNote} />
           </div>
         </section>
       )}
@@ -223,7 +223,7 @@ export default async function HelpPage() {
             Wait the minutes it says. The block never stops you from a device you signed in from before. An admin can lift it
             right away from the server:
           </p>
-          <Code>docker compose exec -it backend aerostat cli</Code>
+          <Code>docker compose exec -it backend aerostatus cli</Code>
           <p>
             and pick <code>unblock</code>.
           </p>
@@ -239,7 +239,7 @@ export default async function HelpPage() {
         </Guide>
         <Guide title="Two-factor with an authenticator app (SECRET_KEY)">
           <p>
-            AeroStat makes this key on the first start and keeps it in the secrets volume, with the database password. Keep a
+            AeroStatus makes this key on the first start and keeps it in the secrets volume, with the database password. Keep a
             copy with your backups. If it changes, everyone has to set up their app again. Show it:
           </p>
           <Code>docker compose run --rm --entrypoint cat init /secrets/aerostat.env</Code>
@@ -253,12 +253,12 @@ export default async function HelpPage() {
           </p>
         </Guide>
         <Guide title="Reverse proxy (nginx, Caddy)">
-          <p>Set AEROSTAT_BIND=127.0.0.1 in .env so only the proxy can reach port 3000. nginx:</p>
+          <p>Set AEROSTATUS_BIND=127.0.0.1 in .env so only the proxy can reach port 3000. nginx:</p>
           <Code>{NGINX}</Code>
           <p>Caddy does everything by default:</p>
           <Code>{CADDY}</Code>
           <p>
-            No proxy yet? AeroStat can run Caddy for you. Set these in .env, open ports 80 and 443 and run docker compose up
+            No proxy yet? AeroStatus can run Caddy for you. Set these in .env, open ports 80 and 443 and run docker compose up
             -d:
           </p>
           <Code>{BUILT_IN_CADDY}</Code>
@@ -285,15 +285,18 @@ export default async function HelpPage() {
         <Guide title="Updating">
           <p>Next to docker-compose.yml. A backup is made automatically before the new version changes the database.</p>
           <Code>docker compose pull && docker compose up -d</Code>
-          <p>When a release adds a setting, get the newest compose file too (your .env and override stay):</p>
-          <Code>curl -O https://raw.githubusercontent.com/Hampter-0/AeroStat/main/deploy/docker-compose.yml</Code>
+          <p>
+            When a release adds a setting, get the newest compose file too (your .env and override stay). Settings that start with
+            AEROSTATUS_ need the file from 0.48.0 or newer. Older files call them AEROSTAT_.
+          </p>
+          <Code>curl -O https://raw.githubusercontent.com/Hampter-0/AeroStatus/main/deploy/docker-compose.yml</Code>
         </Guide>
         <Guide title="Backups and restoring">
           <p>
             Backups are made every day and before each update, under <strong>System → Backups</strong>. Restore from the
             server:
           </p>
-          <Code>docker compose exec -it backend aerostat cli</Code>
+          <Code>docker compose exec -it backend aerostatus cli</Code>
           <p>
             Pick <code>restore</code>, then <code>docker compose restart backend</code>.
           </p>
@@ -304,7 +307,7 @@ export default async function HelpPage() {
         <h2>When something goes wrong</h2>
         <Guide title="Everyone is locked out, or the only admin lost access">
           <p>From the server, the CLI can fix it without signing in:</p>
-          <Code>docker compose exec -it backend aerostat cli</Code>
+          <Code>docker compose exec -it backend aerostatus cli</Code>
           <p>
             <code>reset-password</code>, <code>reset-2fa</code>, <code>remove-passkeys</code>,{' '}
             <code>enable-password-login</code>, <code>set-email</code> or <code>create-admin</code>.

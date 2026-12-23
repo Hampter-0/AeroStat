@@ -123,7 +123,7 @@ export default function DockerHosts({ data, canEdit }: { data: DockerHostsRespon
           </div>
           <small className="field-hint">
             http://, https:// or tcp:// with a port, or unix:// for a socket. Docker never needs to accept changes from
-            AeroStat, it only reads.
+            AeroStatus, it only reads.
           </small>
           <div className="form-actions">
             <button type="submit" className="button-primary" disabled={pending}>

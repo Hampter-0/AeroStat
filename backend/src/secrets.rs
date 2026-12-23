@@ -1,9 +1,10 @@
-//! Secrets made once by `aerostat init-secrets` in a shared volume, so a new
+//! Secrets made once by `aerostatus init-secrets` in a shared volume, so a new
 //! install needs no openssl. A value set in the environment always wins.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+/// Keeps the old name. It holds the keys of every install from before 0.48.
 const ENV_FILE: &str = "aerostat.env";
 const DB_PASSWORD_FILE: &str = "db_password";
 const DEFAULT_DIR: &str = "/secrets";
@@ -81,7 +82,7 @@ fn read_env_file(path: &Path) -> BTreeMap<String, String> {
 }
 
 /// Writes the secrets that are still missing. Run by the init container
-/// before Postgres and AeroStat start.
+/// before Postgres and AeroStatus start.
 pub fn init(dir: &Path) -> anyhow::Result<()> {
     std::fs::create_dir_all(dir)?;
 
@@ -118,7 +119,7 @@ pub fn init(dir: &Path) -> anyhow::Result<()> {
         ),
     );
 
-    let mut text = String::from("# Made by aerostat init-secrets. Values in .env win.\n");
+    let mut text = String::from("# Made by aerostatus init-secrets. Values in .env win.\n");
     for (key, value) in &values {
         text.push_str(&format!("{key}={value}\n"));
     }
