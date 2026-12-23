@@ -34,7 +34,7 @@ Runs with Docker Compose next to Postgres and Redis. You set it up in the browse
 
 - Public status page with daily uptime bars, incidents and maintenance
 - Incidents with their real start and end time: fill in Ended at to add one that is already over, date an update back, or move the end afterwards. Updates dated back send no notifications. A critical incident turns its days red and counts as downtime
-- HTTP(S) checks with status codes and keywords, TCP ports, DNS records, ping, Docker containers, databases (Postgres, MySQL, SQL Server, MongoDB, Redis), MQTT and Kafka, gRPC, SNMP, RADIUS, pages in a real browser, game servers (Minecraft, Source, Steam) and mail servers (SMTP, IMAP, POP3), plus a warning before an HTTPS certificate runs out
+- HTTP(S) checks with status codes and keywords, TCP ports, DNS records, ping, Docker containers, servers (CPU, memory, disk space, drive health and GPUs, with limits and graphs), databases (Postgres, MySQL, SQL Server, MongoDB, Redis), MQTT and Kafka, gRPC, SNMP, RADIUS, pages in a real browser, game servers (Minecraft, Source, Steam) and mail servers (SMTP, IMAP, POP3), plus a warning before an HTTPS certificate runs out
 - Admin panel at `/manage`: services and groups, incidents, maintenance, branding, users and roles with fine-grained permissions, activity log, live backend logs
 - Sign in with a password or a passkey, see and sign out your sessions
 - Light and dark mode, visitor-chosen timezone

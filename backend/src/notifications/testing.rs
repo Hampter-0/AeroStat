@@ -199,6 +199,7 @@ pub async fn send_template_test(
         "service_up"
         | "group_up"
         | "response_normal"
+        | "server_normal"
         | "incident_resolved"
         | "maintenance_completed" => GREEN,
         _ => YELLOW,

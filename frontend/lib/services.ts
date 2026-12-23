@@ -45,6 +45,14 @@ export interface ManageService {
   has_client_key: boolean
   use_tls: boolean
   probe_query: string | null
+  cpu_limit: number | null
+  memory_limit: number | null
+  disk_limit: number | null
+  temperature_limit: number | null
+  /** One address per line. */
+  extra_exporters: string | null
+  /** The limits this server is over right now, in words. */
+  server_warnings: string[]
   push_token: string | null
   last_push_at: string | null
   notify_channels: string[] | null
@@ -56,7 +64,7 @@ export interface ManageService {
 }
 
 export interface ServiceEvent {
-  kind: 'up' | 'down' | 'slow' | 'incident' | 'maintenance'
+  kind: 'up' | 'down' | 'slow' | 'limit' | 'incident' | 'maintenance'
   at: string
   ended_at: string | null
   title: string | null
@@ -159,6 +167,15 @@ export const CHECK_TYPES: CheckType[] = [
     target: 'Domain name',
     placeholder: 'example.com',
     hint: 'Up when the name has records of the chosen type.',
+  },
+  {
+    value: 'server',
+    label: 'Server (CPU, memory, disk)',
+    group: 'Network',
+    short: 'Server',
+    target: 'Exporter address',
+    placeholder: '10.0.0.5:9100',
+    hint: 'Reads node_exporter on Linux (port 9100) or windows_exporter on Windows (port 9182). Up when it answers. Only let AeroStat reach that port, see the docs.',
   },
   {
     value: 'ping',

@@ -21,6 +21,7 @@ const COPY_COLUMNS: &str = "check_type, url, group_id, expected_status, keyword,
     slow_above_ms, http_method, http_headers, http_body, auth_type, auth_username, auth_secret, \
     ignore_tls, timeout_seconds, max_redirects, upside_down, down_after_checks, \
     retry_interval_seconds, json_path, json_expected, http_proxy, client_cert, client_key, use_tls, probe_query, \
+    cpu_limit, memory_limit, disk_limit, temperature_limit, extra_exporters, \
     notify_channels, resend_minutes, description, public_link, show_on_page";
 
 #[derive(Serialize)]
@@ -112,6 +113,13 @@ pub async fn clear_history(
         .bind(&id)
         .execute(&mut *tx)
         .await?;
+    for table in ["server_state", "server_metrics", "server_warnings"] {
+        let query = format!("DELETE FROM {table} WHERE service_id = $1");
+        sqlx::query(sqlx::AssertSqlSafe(query))
+            .bind(&id)
+            .execute(&mut *tx)
+            .await?;
+    }
     sqlx::query(
         "UPDATE services SET slow_since = NULL, slow_ms = NULL, slow_limit_ms = NULL, next_check_at = now() WHERE id = $1",
     )
@@ -405,6 +413,10 @@ pub async fn overview(
             UNION ALL
             SELECT 'slow', started_at, ended_at, NULL, NULL
             FROM slow_periods
+            WHERE service_id = $1 AND started_at > now() - interval '90 days'
+            UNION ALL
+            SELECT 'limit', started_at, ended_at, message, NULL
+            FROM server_warnings
             WHERE service_id = $1 AND started_at > now() - interval '90 days'
             UNION ALL
             SELECT 'incident', created_at, resolved_at, title, id

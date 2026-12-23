@@ -11,4 +11,7 @@ pub struct CheckResult {
     /// What a failed check got back, for the check log: headers and the start
     /// of the answer, or the technical error.
     pub details: Option<String>,
+    /// The figures of a server check.
+    #[serde(skip)]
+    pub server: Option<Box<crate::services::exporters::Reading>>,
 }

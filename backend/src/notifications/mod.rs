@@ -41,11 +41,12 @@ const USER_AGENT: &str = concat!(
     " (+https://github.com/Hampter-0/AeroStat)"
 );
 
-pub const EVENT_KINDS: [&str; 11] = [
+pub const EVENT_KINDS: [&str; 12] = [
     "service_down",
     "service_up",
     "service_certificate",
     "service_slow",
+    "service_limits",
     "incident_created",
     "incident_updated",
     "incident_resolved",
@@ -123,6 +124,15 @@ pub enum Event {
     ResponseNormal {
         services: Vec<String>,
     },
+    /// A server reached one or more of its limits. One line per figure.
+    ServerLimit {
+        service_id: String,
+        lines: Vec<String>,
+    },
+    ServerNormal {
+        service_id: String,
+        lines: Vec<String>,
+    },
     IncidentCreated {
         id: i64,
         title: String,
@@ -179,6 +189,7 @@ impl Event {
         match self {
             Event::ServiceDown { .. } | Event::GroupDown { .. } => "service_down",
             Event::ResponseSlow { .. } | Event::ResponseNormal { .. } => "service_slow",
+            Event::ServerLimit { .. } | Event::ServerNormal { .. } => "service_limits",
             Event::ServiceUp { .. } | Event::GroupUp { .. } => "service_up",
             Event::CertificateExpiring { .. } => "service_certificate",
             Event::IncidentCreated { .. } => "incident_created",
@@ -201,6 +212,8 @@ impl Event {
             Event::CertificateExpiring { .. } => "certificate",
             Event::ResponseSlow { .. } => "response_slow",
             Event::ResponseNormal { .. } => "response_normal",
+            Event::ServerLimit { .. } => "server_limit",
+            Event::ServerNormal { .. } => "server_normal",
             Event::IncidentCreated { .. } => "incident_created",
             Event::IncidentUpdated { status, .. } if status == "resolved" => "incident_resolved",
             Event::IncidentUpdated { .. } => "incident_updated",
@@ -351,7 +364,9 @@ async fn allowed_channels(db: &PgPool, event: &Event) -> Option<Vec<String>> {
     let ids: Vec<String> = match event {
         Event::ServiceDown { service_id, .. }
         | Event::ServiceUp { service_id, .. }
-        | Event::CertificateExpiring { service_id, .. } => vec![service_id.clone()],
+        | Event::CertificateExpiring { service_id, .. }
+        | Event::ServerLimit { service_id, .. }
+        | Event::ServerNormal { service_id, .. } => vec![service_id.clone()],
         Event::ResponseSlow { services } => services.iter().map(|s| s.id.clone()).collect(),
         Event::ResponseNormal { services }
         | Event::IncidentCreated { services, .. }

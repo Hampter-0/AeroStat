@@ -82,6 +82,10 @@ export default function ServiceListRow({
   if (service.paused_at) {
     statusLabel = 'Paused'
     statusIcon = <StatusGlyph kind="pause" size={20} />
+  } else if (status === 'online' && service.server_warnings.length > 0) {
+    statusClass = 'live-check slow'
+    statusLabel = 'Online, ' + service.server_warnings.join(', ')
+    statusIcon = <StatusGlyph kind="alert" size={20} />
   } else if (status === 'online') {
     statusClass = 'live-check'
     statusLabel = 'Online'
@@ -159,6 +163,7 @@ export default function ServiceListRow({
           {service.paused_at && ', paused'}
           {!service.show_on_page && ', hidden from status page'}
         </span>
+        {!service.paused_at && service.server_warnings.length > 0 && <span className="service-row-warning">{service.server_warnings.join(', ')}</span>}
       </Link>
       <StatsCell stats={stats} />
       {overlayCount > 1 && <span className="drag-count">{overlayCount} services</span>}

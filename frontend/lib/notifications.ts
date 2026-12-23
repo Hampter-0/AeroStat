@@ -76,6 +76,11 @@ export const EVENT_GROUPS: { title: string; events: { id: string; label: string;
         label: 'Degraded performance',
         hint: 'Slower than their limit, and when they are back to normal',
       },
+      {
+        id: 'service_limits',
+        label: 'Server limits',
+        hint: 'CPU, memory, disk or temperature over a limit, or a failing drive',
+      },
     ],
   },
   {

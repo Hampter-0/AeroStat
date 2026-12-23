@@ -8,6 +8,7 @@ import ClearHistoryForm from '@/components/manage/services/ClearHistoryForm'
 import CloneButton from '@/components/manage/services/CloneButton'
 import ServiceEvents from '@/components/manage/services/ServiceEvents'
 import ServiceResponseChart from '@/components/manage/services/ServiceResponseChart'
+import ServerOverview from '@/components/manage/services/ServerOverview'
 import ServiceChecks from '@/components/manage/services/ServiceChecks'
 import ServiceForm from '@/components/manage/services/ServiceForm'
 import PauseCard from '@/components/manage/services/PauseCard'
@@ -16,7 +17,8 @@ import PushCard from '@/components/manage/services/PushCard'
 import type { DockerHostsResponse } from '@/lib/docker'
 import { getSiteConfig } from '@/lib/branding'
 import { can, manageFetch, requireUser } from '@/lib/manage'
-import { checkTypeInfo, checkTypeLabel, intervalLabel, type ManageServicesResponse, type ServiceOverview } from '@/lib/services'
+import { checkTypeInfo, checkTypeLabel, intervalLabel, type ManageService, type ManageServicesResponse, type ServiceOverview } from '@/lib/services'
+import type { ServerFigures } from '@/lib/server-figures'
 import type { ResponseTimes } from '@/lib/types'
 import { currentTimeMs, formatDateTimeShort, formatDayLong } from '@/lib/time'
 import { deleteService } from '../actions'
@@ -31,6 +33,34 @@ const TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'settings', label: 'Settings' },
 ]
+
+function describeLimits(service: ManageService): string {
+  const parts: string[] = []
+  if (service.cpu_limit !== null) {
+    parts.push('CPU ' + service.cpu_limit + '%')
+  }
+  if (service.memory_limit !== null) {
+    parts.push('memory ' + service.memory_limit + '%')
+  }
+  if (service.disk_limit !== null) {
+    parts.push('disk ' + service.disk_limit + '%')
+  }
+  if (service.temperature_limit !== null) {
+    parts.push('temperature ' + service.temperature_limit + ' °C')
+  }
+  return parts.join(', ')
+}
+
+async function loadServer(path: string, checkType: string): Promise<ServerFigures | null> {
+  if (checkType !== 'server') {
+    return null
+  }
+  try {
+    return await manageFetch<ServerFigures>(path + '/server?range=day')
+  } catch {
+    return null
+  }
+}
 
 function percentText(value: number | null): string {
   if (value === null) {
@@ -145,6 +175,8 @@ export default async function EditServicePage({
     }
   }
 
+  const limitsText = describeLimits(service)
+
   const requestHeaders = await headers()
   let host = requestHeaders.get('x-forwarded-host')
   if (!host) {
@@ -161,6 +193,7 @@ export default async function EditServicePage({
 
   let overview: ServiceOverview | null = null
   let responseTimes: ResponseTimes | null = null
+  let server: ServerFigures | null = null
   if (activeTab === 'overview') {
     const path = '/services/' + encodeURIComponent(service.id)
     const loaded = await Promise.all([
@@ -170,9 +203,11 @@ export default async function EditServicePage({
       manageFetch<ResponseTimes>(path + '/response-times?range=day').catch(function () {
         return null
       }),
+      loadServer(path, service.check_type),
     ])
     overview = loaded[0]
     responseTimes = loaded[1]
+    server = loaded[2]
   }
 
   let yearNote = 'last 365 days'
@@ -235,6 +270,7 @@ export default async function EditServicePage({
           </div>
         </section>
       )}
+      {activeTab === 'overview' && server && <ServerOverview service={service} initial={server} timezone={timezone} />}
       {activeTab === 'overview' && responseTimes && (
         <div className="manage-chart">
           <ServiceResponseChart serviceId={service.id} initial={responseTimes} timezone={timezone} />
@@ -302,6 +338,12 @@ export default async function EditServicePage({
                   {service.dns_record_type}
                   {service.dns_expected && ' = ' + service.dns_expected}
                 </dd>
+              </div>
+            )}
+            {limitsText && (
+              <div className="config-row">
+                <dt>Warns at</dt>
+                <dd>{limitsText}</dd>
               </div>
             )}
             {certificateText && (

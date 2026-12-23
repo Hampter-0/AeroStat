@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache'
 import type { FormState } from '@/app/manage/actions'
 import { errorMessage, manageFetch } from '@/lib/manage'
 import { INTERVAL_UNITS, type CheckTest } from '@/lib/services'
+import type { ServerFigures } from '@/lib/server-figures'
 import type { ResponseTimes } from '@/lib/types'
 import { flash } from '@/lib/flash'
 
@@ -132,6 +133,11 @@ function serviceBody(formData: FormData) {
     client_key: text(formData, 'client_key'),
     use_tls: formData.get('use_tls') === 'on',
     probe_query: text(formData, 'probe_query'),
+    cpu_limit: optionalNumber(formData, 'cpu_limit'),
+    memory_limit: optionalNumber(formData, 'memory_limit'),
+    disk_limit: optionalNumber(formData, 'disk_limit'),
+    temperature_limit: optionalNumber(formData, 'temperature_limit'),
+    extra_exporters: text(formData, 'extra_exporters'),
     notify_channels: notifyChannels,
     resend_minutes: optionalNumber(formData, 'resend_minutes'),
     description: text(formData, 'description'),
@@ -336,6 +342,14 @@ export async function bulkServices(
 export async function serviceResponseTimes(id: string, range: string): Promise<ResponseTimes | null> {
   try {
     return await manageFetch<ResponseTimes>('/services/' + encodeURIComponent(id) + '/response-times?range=' + encodeURIComponent(range))
+  } catch {
+    return null
+  }
+}
+
+export async function serverFigures(id: string, range: string): Promise<ServerFigures | null> {
+  try {
+    return await manageFetch<ServerFigures>('/services/' + encodeURIComponent(id) + '/server?range=' + encodeURIComponent(range))
   } catch {
     return null
   }

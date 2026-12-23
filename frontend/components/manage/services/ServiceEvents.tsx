@@ -17,6 +17,9 @@ function describe(event: ServiceEvent): { kind: GlyphKind; tone: string; title: 
   if (event.kind === 'slow') {
     return { kind: 'gauge', tone: 'amber', title: 'Slower than its limit' }
   }
+  if (event.kind === 'limit') {
+    return { kind: 'alert', tone: 'amber', title: event.title || 'Over a limit' }
+  }
   if (event.kind === 'incident') {
     return { kind: 'alert', tone: 'amber', title: 'Incident: ' + (event.title || '') }
   }
@@ -47,7 +50,7 @@ export default function ServiceEvents({
   return (
     <section className="manage-panel">
       <h2>Events</h2>
-      <p className="field-hint">Status changes and slow periods of the last 90 days, incidents and maintenance of the last year.</p>
+      <p className="field-hint">Status changes, slow periods and server limits of the last 90 days, incidents and maintenance of the last year.</p>
       {events.length === 0 && <p className="manage-empty">Nothing happened yet.</p>}
       {events.length > 0 && (
         <div className="manage-list service-events">

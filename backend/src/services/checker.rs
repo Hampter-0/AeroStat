@@ -28,7 +28,7 @@ const DETAIL_HEADERS: [&str; 6] = [
     "cf-ray",
 ];
 
-pub const CHECK_TYPES: [&str; 26] = [
+pub const CHECK_TYPES: [&str; 27] = [
     "http",
     "tcp",
     "dns",
@@ -55,6 +55,7 @@ pub const CHECK_TYPES: [&str; 26] = [
     "grpc",
     "sqlserver",
     "mongodb",
+    "server",
 ];
 pub const DNS_RECORD_TYPES: [&str; 5] = ["A", "AAAA", "CNAME", "MX", "TXT"];
 pub const HTTP_METHODS: [&str; 7] = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
@@ -66,7 +67,7 @@ pub const CHECK_COLUMNS: &str = "id, check_type, url, expected_status, keyword, 
     dns_record_type, dns_expected, cert_warn_days, cert_checked_at, http_method, http_headers, \
     http_body, auth_type, auth_username, auth_secret, ignore_tls, timeout_seconds, max_redirects, \
     upside_down, down_after_checks, retry_interval_seconds, check_interval_seconds, json_path, \
-    json_expected, http_proxy, client_cert, client_key, use_tls, probe_query, \
+    json_expected, http_proxy, client_cert, client_key, use_tls, probe_query, extra_exporters, \
     GREATEST(last_push_at, push_started_at) AS push_base, \
     (SELECT address FROM docker_hosts WHERE docker_hosts.id = services.docker_host_id) AS docker_address";
 
@@ -115,6 +116,8 @@ pub struct CheckableService {
     pub use_tls: bool,
     /// What to ask for: an SNMP OID, an MQTT topic or a gRPC service name.
     pub probe_query: Option<String>,
+    /// More exporter addresses of a server, one per line.
+    pub extra_exporters: Option<String>,
     /// The last heartbeat, or when waiting for one started.
     pub push_base: Option<DateTime<Utc>>,
     /// The address of the chosen Docker host; None means the default one.
@@ -140,12 +143,19 @@ pub async fn check_service(
     };
     let start = Instant::now();
     let timeout = service.timeout();
+    let mut server = None;
     let outcome = match service.check_type.as_str() {
         "tcp" => check_tcp(&service.url, timeout).await,
         "dns" => check_dns(service).await,
         "http" => check_http(client, service).await,
         "websocket" => check_websocket(service).await,
         "alert" => return None,
+        "server" => super::exporters::read(client, service, timeout)
+            .await
+            .map(|reading| {
+                server = Some(Box::new(reading));
+                None
+            }),
         "push" => match push_deadline(service) {
             Some(deadline) if deadline > Utc::now() => return None,
             _ => Err(failed(format!(
@@ -203,16 +213,17 @@ pub async fn check_service(
         status_code,
         error,
         details,
+        server,
     })
 }
 
-struct Failure {
+pub(super) struct Failure {
     status_code: Option<i32>,
-    reason: String,
+    pub(super) reason: String,
     details: Option<String>,
 }
 
-fn failed(reason: impl Into<String>) -> Failure {
+pub(super) fn failed(reason: impl Into<String>) -> Failure {
     Failure {
         status_code: None,
         reason: reason.into(),
@@ -612,7 +623,7 @@ fn http_error(error: &reqwest::Error, timeout: Duration) -> String {
     if lower.contains("certificate") {
         return format!("The certificate is not valid: {text}.");
     }
-    if lower.contains("dns") || lower.contains("resolve") || lower.contains("no such host") {
+    if lower.contains("dns") || lower.contains("resolve") || lower.contains("could not be found") {
         return "The address could not be found.".into();
     }
     if lower.contains("refused") {
@@ -628,6 +639,68 @@ pub fn timeout_text(timeout: Duration) -> String {
         return "It did not answer within 1 second.".into();
     }
     format!("It did not answer within {seconds} seconds.")
+}
+
+/// The whole answer of an address, with the service's sign-in. The sign-in
+/// only goes to the host of the service itself.
+pub(super) async fn fetch(
+    client: &reqwest::Client,
+    service: &CheckableService,
+    url: &str,
+    max_bytes: usize,
+) -> Result<String, Failure> {
+    crate::services::address_guard::check_url(url).map_err(failed)?;
+    let timeout = service.timeout();
+    let own_client;
+    let client = if service.ignore_tls {
+        own_client = own_client_for(service, false)?;
+        &own_client
+    } else {
+        client
+    };
+    let mut request = client.get(url).timeout(timeout);
+    if same_host(url, &service.url) {
+        request = build_request(client, service, reqwest::Method::GET, url)?;
+    }
+    let mut response = request.send().await.map_err(|e| Failure {
+        status_code: None,
+        reason: http_error(&e, timeout),
+        details: Some(error_chain(&e)),
+    })?;
+    let status = response.status();
+    if !status.is_success() {
+        let headers = response.headers().clone();
+        let body = read_body(response, timeout).await.unwrap_or_default();
+        return Err(Failure {
+            status_code: Some(status.as_u16() as i32),
+            reason: format!("It answered with status {}.", status.as_u16()),
+            details: Some(answer_details(status, &headers, &body)),
+        });
+    }
+    let mut bytes: Vec<u8> = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|e| Failure {
+        status_code: None,
+        reason: "The answer could not be read.".into(),
+        details: Some(error_chain(&e)),
+    })? {
+        if bytes.len() + chunk.len() > max_bytes {
+            return Err(failed(format!(
+                "The answer is larger than {} MB.",
+                max_bytes / 1024 / 1024
+            )));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+fn same_host(one: &str, other: &str) -> bool {
+    let host = |url: &str| {
+        reqwest::Url::parse(url)
+            .ok()
+            .and_then(|url| url.host_str().map(str::to_string))
+    };
+    host(one).is_some() && host(one) == host(other)
 }
 
 async fn read_body(mut response: reqwest::Response, timeout: Duration) -> anyhow::Result<String> {

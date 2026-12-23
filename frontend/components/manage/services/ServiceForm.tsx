@@ -6,6 +6,7 @@ import { createService, updateService } from '@/app/manage/(panel)/services/acti
 import { useResultToast } from '@/components/manage/toast/Toasts'
 import DockerTarget from '@/components/manage/services/DockerTarget'
 import ProtocolFields, { hasProtocolFields } from '@/components/manage/services/ProtocolFields'
+import ServerFields from '@/components/manage/services/ServerFields'
 import PasswordInput from '@/components/manage/PasswordInput'
 import type { DockerHostsResponse } from '@/lib/docker'
 import { CHANNEL_OPTIONS } from '@/lib/notifications'
@@ -25,6 +26,13 @@ import { useFormSubmit, useKeepValuesSubmit } from '@/lib/use-form-submit'
 const initialState: FormState = { error: null, success: null }
 /** A real browser needs more time than the other checks. */
 const BROWSER_TIMEOUT = '30'
+
+function startOnPage(service: ManageService | null): boolean {
+  if (service) {
+    return service.show_on_page
+  }
+  return true
+}
 
 export default function ServiceForm({
   groups,
@@ -153,6 +161,7 @@ export default function ServiceForm({
   }
 
   const [checkType, setCheckType] = useState(startType)
+  const [onPage, setOnPage] = useState(startOnPage(service))
   const [authType, setAuthType] = useState(startAuth)
 
   function changeAuth(event: React.ChangeEvent<HTMLSelectElement>) {
@@ -186,7 +195,6 @@ export default function ServiceForm({
   const [notifyMode, setNotifyMode] = useState(startNotifyMode)
   let description = ''
   let publicLink = ''
-  let showOnPage = true
   let pageIds: number[] = []
   let showLabel = 'Show on status page'
   if (pages.length > 0) {
@@ -195,10 +203,9 @@ export default function ServiceForm({
   if (service) {
     description = service.description || ''
     publicLink = service.public_link || ''
-    showOnPage = service.show_on_page
     pageIds = service.page_ids
   }
-  const pageOpen = description !== '' || publicLink !== '' || !showOnPage || pageIds.length > 0
+  const pageOpen = description !== '' || publicLink !== '' || !onPage || pageIds.length > 0
   let notifyOpen = false
   if (savedChannels !== null || resendMinutes !== '') {
     notifyOpen = true
@@ -218,8 +225,19 @@ export default function ServiceForm({
     secretPlaceholder = 'Saved, leave empty to keep it'
   }
 
+  /** A new server starts hidden, since visitors rarely need to see one. */
   function changeType(event: React.ChangeEvent<HTMLSelectElement>) {
-    setCheckType(event.target.value)
+    const next = event.target.value
+    if (!service && next === 'server') {
+      setOnPage(false)
+    } else if (!service && checkType === 'server') {
+      setOnPage(true)
+    }
+    setCheckType(next)
+  }
+
+  function changeOnPage(event: React.ChangeEvent<HTMLInputElement>) {
+    setOnPage(event.target.checked)
   }
 
   const intervalParts = splitInterval(interval)
@@ -442,6 +460,7 @@ export default function ServiceForm({
         </>
       )}
       {checkType === 'browser' && keywordFields}
+      {checkType === 'server' && <ServerFields service={sameType} />}
       {hasProtocolFields(checkType) && <ProtocolFields key={'protocol-' + checkType} checkType={checkType} service={sameType} />}
       {checkType === 'dns' && (
         <div className="form-row">
@@ -606,7 +625,7 @@ export default function ServiceForm({
                 <small className="field-hint">After a failed check, check again this soon until it counts as down. So you hear sooner, without checking often all the time.</small>
               </label>
             )}
-            {!isPush && (
+            {!isPush && checkType !== 'server' && (
               <label className="check-row hint-row">
                 <input type="checkbox" name="upside_down" defaultChecked={upsideDown} />
                 <span>
@@ -630,7 +649,7 @@ export default function ServiceForm({
         <summary>Status page</summary>
         <div className="form-more-body">
           <label className="check-row hint-row">
-            <input type="checkbox" name="show_on_page" defaultChecked={showOnPage} />
+            <input type="checkbox" name="show_on_page" checked={onPage} onChange={changeOnPage} />
             <span>
               <strong>{showLabel}</strong>
               <small>When off, it is still checked and you still get notifications, but visitors and subscribers don’t see it.</small>

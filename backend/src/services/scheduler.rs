@@ -180,6 +180,7 @@ async fn run_check(pool: PgPool, client: reqwest::Client, service: CheckableServ
     }
     notifications::after_check(&pool, &service.id).await;
     super::slow_checker::after_check(&pool, &service.id).await;
+    super::server_stats::after_check(&pool, &result).await;
 
     if certificate_due(&service) {
         check_certificate(&pool, &service).await;

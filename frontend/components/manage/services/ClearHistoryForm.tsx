@@ -13,7 +13,7 @@ export default function ClearHistoryForm({ serviceId, serviceName }: { serviceId
   useResultToast(state)
   const confirm = useConfirmedSubmit(action, {
     title: 'Clear the check history of ' + serviceName + '?',
-    message: 'Its checks, uptime days and slow periods are removed, so the status page starts fresh for this service. Incidents and maintenance stay. This cannot be undone.',
+    message: 'Its checks, uptime days, slow periods and server figures are removed, so the status page starts fresh for this service. Incidents and maintenance stay. This cannot be undone.',
     confirmText: 'Clear history',
     danger: true,
   })
@@ -21,7 +21,7 @@ export default function ClearHistoryForm({ serviceId, serviceName }: { serviceId
   return (
     <form action={action} onSubmit={confirm} className="danger-zone">
       <input type="hidden" name="id" value={serviceId} />
-      <p>Removes every check, uptime day and slow period of this service. The service itself and its settings stay.</p>
+      <p>Removes every check, uptime day, slow period and server figure of this service. The service itself and its settings stay.</p>
       <button type="submit" className="button-danger" disabled={pending}>
         Clear history
       </button>
