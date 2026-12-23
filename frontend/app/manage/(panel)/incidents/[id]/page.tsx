@@ -6,7 +6,8 @@ import MeetingPanel from '@/components/manage/incidents/MeetingPanel'
 import PostUpdateForm from '@/components/manage/updates/PostUpdateForm'
 import UpdateEntry from '@/components/manage/updates/UpdateEntry'
 import { getPanelIncident } from '@/lib/panel-api'
-import { formatDateTime, formatStatus } from '@/lib/format'
+import { formatStatus } from '@/lib/format'
+import { formatDateTimeShort } from '@/lib/time'
 import { INCIDENT_STATUSES, STATUS_HINTS, incidentTone } from '@/lib/incidents'
 import { getSiteConfig } from '@/lib/branding'
 import { can, requireUser, getPanelStatus, manageFetch } from '@/lib/manage'
@@ -70,7 +71,7 @@ export default async function ManageIncidentPage({
       <PageHeader
         badge={<StateBadge tone={incidentTone(incident.status, incident.severity)}>{formatStatus(incident.status)}</StateBadge>}
         title={incident.title}
-        description={<>Started {formatDateTime(incident.created_at, timezone)}</>}
+        description={<>Started {formatDateTimeShort(incident.created_at, timezone)}</>}
         action={
           <a href={'/incidents/' + incident.id} target="_blank" className="button-secondary">
             <ExternalLink /> View public page

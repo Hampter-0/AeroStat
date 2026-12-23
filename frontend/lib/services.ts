@@ -51,6 +51,8 @@ export interface ManageService {
   temperature_limit: number | null
   /** One address per line. */
   extra_exporters: string | null
+  /** What visitors see of a server: cpu, memory, disk, network. */
+  public_figures: string[]
   /** The limits this server is over right now, in words. */
   server_warnings: string[]
   push_token: string | null

@@ -1,4 +1,5 @@
 import { formatBytes } from '@/lib/system'
+import type { DayHistory, ServerSummary } from '@/lib/types'
 
 export interface Space {
   name: string
@@ -61,4 +62,29 @@ export function speedLabel(value: number): string {
   return formatBytes(value).replace(/\.\d+/, function (digits) {
     return digits.slice(0, 2)
   }) + '/s'
+}
+
+/** The figures of a server that visitors see, in a fixed order. */
+export function publicFigures(server: ServerSummary): { label: string; value: string }[] {
+  const figures: { label: string; value: string }[] = []
+  if (typeof server.cpu_percent === 'number') {
+    figures.push({ label: 'CPU', value: percentLabel(server.cpu_percent) })
+  }
+  if (typeof server.memory_percent === 'number') {
+    figures.push({ label: 'Memory', value: percentLabel(server.memory_percent) })
+  }
+  if (typeof server.disk_percent === 'number') {
+    figures.push({ label: 'Disk', value: percentLabel(server.disk_percent) })
+  }
+  if (typeof server.received === 'number' && typeof server.sent === 'number') {
+    figures.push({ label: 'Network', value: speedLabel(server.received + server.sent) })
+  }
+  return figures
+}
+
+/** The response time of a server is only that of its exporter, so it is left out next to real figures. */
+export function withoutResponseTimes(days: DayHistory[]): DayHistory[] {
+  return days.map(function (day) {
+    return { ...day, avg_response_time_ms: null }
+  })
 }

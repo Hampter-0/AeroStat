@@ -3,11 +3,11 @@ import { ExternalLink } from '@/components/icons'
 import DeleteForm from '@/components/manage/DeleteForm'
 import CancelMaintenanceForm from '@/components/manage/maintenance/CancelMaintenanceForm'
 import MaintenanceForm from '@/components/manage/maintenance/MaintenanceForm'
-import { allTimezones } from '@/lib/time'
+import { allTimezones, formatDateTimeShort } from '@/lib/time'
 import PostUpdateForm from '@/components/manage/updates/PostUpdateForm'
 import UpdateEntry from '@/components/manage/updates/UpdateEntry'
 import { getPanelMaintenanceItem } from '@/lib/panel-api'
-import { formatDateTime, formatStatus } from '@/lib/format'
+import { formatStatus } from '@/lib/format'
 import { MAINTENANCE_HINTS, MAINTENANCE_UPDATE_STATUSES, maintenanceTone } from '@/lib/maintenance'
 import { getSiteConfig } from '@/lib/branding'
 import { can, requireUser, getPanelStatus } from '@/lib/manage'
@@ -58,7 +58,7 @@ export default async function ManageMaintenanceDetailPage({ params }: { params: 
       <PageHeader
         badge={<StateBadge tone={maintenanceTone(maintenance.status)}>{formatStatus(maintenance.status)}</StateBadge>}
         title={maintenance.title}
-        description={<>{formatDateTime(maintenance.scheduled_start, timezone)} – {formatDateTime(maintenance.scheduled_end, timezone)}</>}
+        description={<>{formatDateTimeShort(maintenance.scheduled_start, timezone)} – {formatDateTimeShort(maintenance.scheduled_end, timezone)}</>}
         action={
           <a href={'/maintenance/' + maintenance.id} target="_blank" className="button-secondary">
             <ExternalLink /> View public page

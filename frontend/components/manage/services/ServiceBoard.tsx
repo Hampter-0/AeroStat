@@ -30,6 +30,7 @@ import BulkBar from './BulkBar'
 import BoardHeading from './BoardHeading'
 import GroupHeader from './GroupHeader'
 import ServiceListRow, { type RowSortable, type ServiceStats } from './ServiceListRow'
+import { plural } from '@/lib/format'
 
 const OTHER = ''
 const GROUP_PREFIX = 'group:'
@@ -176,10 +177,7 @@ function OtherSection({ className, render }: { className: string; render: (dropR
 }
 
 function doneText(action: string, done: number): string {
-  let noun = done + ' services'
-  if (done === 1) {
-    noun = '1 service'
-  }
+  const noun = plural(done, 'service')
   const verbs: Record<string, string> = {
     delete: 'deleted',
     pause: 'paused',

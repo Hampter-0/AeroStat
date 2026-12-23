@@ -3,15 +3,12 @@
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import type { FormState } from '@/app/manage/actions'
+import { checkedValues, failed, numberOr, optionalNumber, text } from '@/lib/form-data'
 import { errorMessage, manageFetch } from '@/lib/manage'
 import { INTERVAL_UNITS, type CheckTest } from '@/lib/services'
 import type { ServerFigures } from '@/lib/server-figures'
 import type { ResponseTimes } from '@/lib/types'
 import { flash } from '@/lib/flash'
-
-function text(formData: FormData, key: string): string {
-  return String(formData.get(key) || '')
-}
 
 function parseStatuses(value: string): number[] | null {
   const statuses: number[] = []
@@ -26,22 +23,6 @@ function parseStatuses(value: string): number[] | null {
     statuses.push(code)
   }
   return statuses
-}
-
-function optionalNumber(formData: FormData, key: string): number | null {
-  const value = text(formData, key).trim()
-  if (value === '') {
-    return null
-  }
-  return Math.round(Number(value))
-}
-
-function numberOr(formData: FormData, key: string, fallback: number): number {
-  const value = optionalNumber(formData, key)
-  if (value === null) {
-    return fallback
-  }
-  return value
 }
 
 function intervalSeconds(formData: FormData): number {
@@ -138,6 +119,7 @@ function serviceBody(formData: FormData) {
     disk_limit: optionalNumber(formData, 'disk_limit'),
     temperature_limit: optionalNumber(formData, 'temperature_limit'),
     extra_exporters: text(formData, 'extra_exporters'),
+    public_figures: checkedValues(formData, 'public_figures'),
     notify_channels: notifyChannels,
     resend_minutes: optionalNumber(formData, 'resend_minutes'),
     description: text(formData, 'description'),
@@ -159,7 +141,7 @@ export async function createService(_state: FormState, formData: FormData): Prom
   try {
     await manageFetch('/services', { method: 'POST', body: JSON.stringify(body) })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   refreshAll()
   await flash('Service added')
@@ -175,7 +157,7 @@ export async function updateService(_state: FormState, formData: FormData): Prom
   try {
     await manageFetch('/services/' + encodeURIComponent(id), { method: 'PATCH', body: JSON.stringify(body) })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   refreshAll()
   revalidatePath('/manage/services/' + id)
@@ -187,7 +169,7 @@ export async function deleteService(_state: FormState, formData: FormData): Prom
   try {
     await manageFetch('/services/' + encodeURIComponent(id), { method: 'DELETE' })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   refreshAll()
   await flash('Service deleted')
@@ -203,7 +185,7 @@ export async function pauseService(_state: FormState, formData: FormData): Promi
       body: JSON.stringify({ paused: paused }),
     })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   refreshAll()
   revalidatePath('/manage/services/' + id)
@@ -227,7 +209,7 @@ export async function checkAllNow(): Promise<FormState> {
   try {
     await manageFetch('/services/check-now', { method: 'POST' })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   return { error: null, success: 'All services will be checked within a few seconds' }
 }
@@ -236,7 +218,7 @@ export async function createGroup(_state: FormState, formData: FormData): Promis
   try {
     await manageFetch('/groups', { method: 'POST', body: JSON.stringify({ name: text(formData, 'name') }) })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   refreshAll()
   return { error: null, success: 'Group added' }
@@ -260,7 +242,7 @@ export async function renameGroup(_state: FormState, formData: FormData): Promis
       }),
     })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   refreshAll()
   return { error: null, success: 'Saved' }
@@ -270,7 +252,7 @@ export async function deleteGroup(_state: FormState, formData: FormData): Promis
   try {
     await manageFetch('/groups/' + encodeURIComponent(text(formData, 'id')), { method: 'DELETE' })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   refreshAll()
   return { error: null, success: null }
@@ -291,7 +273,7 @@ export async function clearHistory(_state: FormState, formData: FormData): Promi
   try {
     await manageFetch('/services/' + encodeURIComponent(id) + '/history', { method: 'DELETE' })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   refreshAll()
   revalidatePath('/manage/services/' + id)

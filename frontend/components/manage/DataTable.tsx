@@ -5,6 +5,7 @@ import { Search } from '@/components/icons'
 import ClientPager from '@/components/manage/ClientPager'
 import Table, { type Column } from '@/components/manage/Table'
 import { DEFAULT_PER_PAGE } from '@/lib/activity'
+import { plural } from '@/lib/format'
 
 export default function DataTable<T>({
   items,
@@ -59,10 +60,7 @@ export default function DataTable<T>({
   const first = (currentPage - 1) * perPage
   const pageItems = shown.slice(first, first + perPage)
 
-  let countText = items.length + ' ' + nounPlural
-  if (items.length === 1) {
-    countText = '1 ' + noun
-  }
+  let countText = plural(items.length, noun, nounPlural)
   if (needle !== '') {
     countText = shown.length + ' of ' + items.length + ' ' + nounPlural
   }

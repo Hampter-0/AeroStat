@@ -27,6 +27,7 @@ mod status_pages;
 mod subscribers;
 mod system;
 mod templates;
+mod timeline;
 mod two_factor;
 mod users;
 mod version;

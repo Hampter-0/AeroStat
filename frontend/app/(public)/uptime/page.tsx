@@ -5,6 +5,7 @@ import UptimeCalendar from '@/components/status/UptimeCalendar'
 import UptimeServiceSelect from '@/components/status/UptimeServiceSelect'
 import { getStatus, getUptimeHistory } from '@/lib/api'
 import { readPage, shortMonthLabel } from '@/lib/months'
+import { withoutResponseTimes } from '@/lib/server-figures'
 import { zoneAbbreviation } from '@/lib/time'
 import type { ServiceStatus, UptimeHistory } from '@/lib/types'
 import { getDisplayTime } from '@/lib/visitor-time'
@@ -65,6 +66,14 @@ export default async function UptimePage({ searchParams }: { searchParams: Promi
   let history: UptimeHistory | null = null
   if (selected) {
     history = await getUptimeHistory(selected, page)
+  }
+  const shown = services.find(function (service) {
+    return service.id === selected
+  })
+  if (history && shown && shown.server) {
+    for (const month of history.months) {
+      month.days = withoutResponseTimes(month.days)
+    }
   }
 
   let rangeText = ''

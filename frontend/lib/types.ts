@@ -13,7 +13,20 @@ export interface ServiceStatus {
   description: string | null
   link: string | null
   group_open: boolean | null
+  /** Only for a server that shows figures to visitors. */
+  server?: ServerSummary
   hidden?: boolean
+}
+
+/** A figure that was not chosen is missing, one that is not known right now is null. */
+export interface ServerSummary {
+  cpu_percent?: number | null
+  memory_percent?: number | null
+  /** The fullest disk. */
+  disk_percent?: number | null
+  /** Bytes per second. */
+  received?: number | null
+  sent?: number | null
 }
 
 export interface MaintenanceWindow {

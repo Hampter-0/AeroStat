@@ -5,9 +5,9 @@ import DateTimeField from '@/components/manage/DateTimeField'
 import type { FormState } from '@/app/manage/actions'
 import { useConfirm } from '@/components/manage/confirm/Confirm'
 import { useResultToast } from '@/components/manage/toast/Toasts'
-import { formatDateTime, formatStatus } from '@/lib/format'
+import { formatStatus } from '@/lib/format'
 import { updateTone } from '@/lib/incidents'
-import { toInputValue, zoneAbbreviation } from '@/lib/time'
+import { formatDateTimeShort, toInputValue, zoneAbbreviation } from '@/lib/time'
 import type { StatusUpdate } from '@/lib/types'
 import { useFormSubmit } from '@/lib/use-form-submit'
 import StateBadge from '@/components/StateBadge'
@@ -84,7 +84,7 @@ export default function UpdateEntry({
     <li className={'manage-update status-' + update.status}>
       <div className="manage-update-head">
         <StateBadge tone={updateTone(update.status)}>{formatStatus(update.status)}</StateBadge>
-        <time>{formatDateTime(update.created_at, timezone)}</time>
+        <time>{formatDateTimeShort(update.created_at, timezone)}</time>
         {canEdit && (
           <button type="button" className="link-button" onClick={toggleEditing}>
             {editLabel}

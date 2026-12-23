@@ -1,3 +1,5 @@
+import { plural } from './format'
+
 function parts(date: Date, timezone: string): Record<string, string> {
   const values: Record<string, string> = {}
   const formatter = new Intl.DateTimeFormat('en-GB', {
@@ -145,23 +147,13 @@ export function formatAgo(ms: number): string {
   }
   const minutes = Math.floor(seconds / 60)
   if (minutes < 60) {
-    if (minutes === 1) {
-      return '1 minute ago'
-    }
-    return minutes + ' minutes ago'
+    return plural(minutes, 'minute') + ' ago'
   }
   const hours = Math.floor(minutes / 60)
   if (hours < 24) {
-    if (hours === 1) {
-      return '1 hour ago'
-    }
-    return hours + ' hours ago'
+    return plural(hours, 'hour') + ' ago'
   }
-  const days = Math.floor(hours / 24)
-  if (days === 1) {
-    return '1 day ago'
-  }
-  return days + ' days ago'
+  return plural(Math.floor(hours / 24), 'day') + ' ago'
 }
 
 export function currentTimeMs(): number {

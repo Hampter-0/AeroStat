@@ -7,6 +7,7 @@ import SettingsForm from '@/components/manage/settings/SettingsForm'
 import { applyTheme, readChoice } from '@/lib/theme-client'
 import { useUnsavedGuard } from '@/lib/use-unsaved-guard'
 import { COLOR_TOKENS, DEFAULT_THEME, THEMES, allOverrides, findTheme, previewCss, type Theme, type ThemeMode } from '@/lib/theme-colors'
+import { plural } from '@/lib/format'
 
 const HEX = /^#[0-9a-fA-F]{6}$/
 
@@ -216,10 +217,8 @@ export default function ThemeForm({ savedTheme, savedColors, savedAccent }: { sa
 
   let toggleText = 'Customize colours'
   const changes = countChanges(clean)
-  if (changes === 1) {
-    toggleText = 'Customize colours (1 change)'
-  } else if (changes > 1) {
-    toggleText = 'Customize colours (' + changes + ' changes)'
+  if (changes > 0) {
+    toggleText = 'Customize colours (' + plural(changes, 'change') + ')'
   }
 
   return (

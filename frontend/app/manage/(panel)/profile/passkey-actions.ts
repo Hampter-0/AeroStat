@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import type { FormState } from '@/app/manage/actions'
+import { failed } from '@/lib/form-data'
 import { errorMessage, manageFetch } from '@/lib/manage'
 import type { PasskeyStep } from '@/lib/passkeys'
 
@@ -35,7 +36,7 @@ export async function removePasskey(_state: FormState, formData: FormData): Prom
   try {
     await manageFetch('/profile/passkeys/' + encodeURIComponent(id), { method: 'DELETE' })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   revalidatePath('/manage/profile')
   return { error: null, success: 'Passkey removed' }
@@ -49,7 +50,7 @@ export async function setPasswordLogin(_state: FormState, formData: FormData): P
       body: JSON.stringify({ enabled: enabled, password: String(formData.get('password') || '') }),
     })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   revalidatePath('/manage/profile')
   if (enabled) {

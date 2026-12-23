@@ -279,18 +279,10 @@ pub async fn confirm(
             "This link has expired or was already used. Ask for a new one.".into(),
         ));
     }
-    sqlx::query("UPDATE users SET password_hash = $1 WHERE id = $2")
-        .bind(&hash)
-        .bind(user_id)
-        .execute(&mut *tx)
-        .await?;
+    auth::set_password(&mut tx, user_id, &hash, None).await?;
     sqlx::query("DELETE FROM password_resets WHERE user_id = $1 AND id <> $2")
         .bind(user_id)
         .bind(reset_id)
-        .execute(&mut *tx)
-        .await?;
-    sqlx::query("DELETE FROM sessions WHERE user_id = $1")
-        .bind(user_id)
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;

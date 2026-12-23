@@ -1,13 +1,32 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useEffect } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { TIMEZONE_COOKIE, timezoneCookieValue, type TimezoneChoice } from '@/lib/timezone-choice'
 
 const ONE_YEAR = 60 * 60 * 24 * 365
 
 function browserTimezone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone
+}
+
+const NO_ZONES: string[] = []
+let allZones: string[] | null = null
+
+function neverChanges() {
+  return function () {}
+}
+
+/** Listed by the browser, so the 400 names are not part of every page. */
+function browserZones(): string[] {
+  if (allZones === null) {
+    allZones = Intl.supportedValuesOf('timeZone')
+  }
+  return allZones
+}
+
+function serverZones(): string[] {
+  return NO_ZONES
 }
 
 function saveChoice(choice: TimezoneChoice | null) {
@@ -23,14 +42,16 @@ export default function TimezonePicker({
   label,
   siteTimezone,
   choice,
-  zones,
 }: {
   label: string
   siteTimezone: string
   choice: TimezoneChoice
-  zones: string[]
 }) {
   const router = useRouter()
+  let zones = useSyncExternalStore(neverChanges, browserZones, serverZones)
+  if (choice.mode === 'custom' && !zones.includes(choice.zone)) {
+    zones = [choice.zone].concat(zones)
+  }
 
   useEffect(
     function () {

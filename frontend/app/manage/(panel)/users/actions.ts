@@ -3,20 +3,9 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import type { FormState } from '@/app/manage/actions'
+import { checkedValues, failed, text } from '@/lib/form-data'
 import { errorMessage, manageFetch } from '@/lib/manage'
 import { flash } from '@/lib/flash'
-
-function text(formData: FormData, key: string): string {
-  return String(formData.get(key) || '')
-}
-
-function permissions(formData: FormData): string[] {
-  const list: string[] = []
-  for (const value of formData.getAll('permissions')) {
-    list.push(String(value))
-  }
-  return list
-}
 
 function roleIds(formData: FormData): number[] {
   const ids: number[] = []
@@ -39,12 +28,12 @@ export async function createUser(_state: FormState, formData: FormData): Promise
         email: text(formData, 'email').trim(),
         role_ids: roleIds(formData),
         super_user: formData.get('super_user') === 'on',
-        permissions: permissions(formData),
+        permissions: checkedValues(formData, 'permissions'),
         two_factor_required: formData.get('two_factor_required') === 'on',
       }),
     })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   revalidatePath('/manage/users')
   await flash('User created')
@@ -65,7 +54,7 @@ export async function updateUser(_state: FormState, formData: FormData): Promise
     email: text(formData, 'email').trim(),
     role_ids: roleIds(formData),
     super_user: formData.get('super_user') === 'on',
-    permissions: permissions(formData),
+    permissions: checkedValues(formData, 'permissions'),
     two_factor_required: formData.get('two_factor_required') === 'on',
     suspended: formData.get('suspended') === 'on',
   }
@@ -76,7 +65,7 @@ export async function updateUser(_state: FormState, formData: FormData): Promise
   try {
     await manageFetch('/users/' + encodeURIComponent(id), { method: 'PATCH', body: JSON.stringify(body) })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   revalidatePath('/manage', 'layout')
   return { error: null, success: 'Saved' }
@@ -87,7 +76,7 @@ export async function deleteUser(_state: FormState, formData: FormData): Promise
   try {
     await manageFetch('/users/' + encodeURIComponent(id), { method: 'DELETE' })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   revalidatePath('/manage/users')
   await flash('User deleted')
@@ -111,12 +100,12 @@ export async function inviteUser(_state: InviteState, formData: FormData): Promi
         email: email,
         role_ids: roleIds(formData),
         super_user: formData.get('super_user') === 'on',
-        permissions: permissions(formData),
+        permissions: checkedValues(formData, 'permissions'),
         two_factor_required: formData.get('two_factor_required') === 'on',
       }),
     })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   revalidatePath('/manage/users')
   let success = 'Invite created'

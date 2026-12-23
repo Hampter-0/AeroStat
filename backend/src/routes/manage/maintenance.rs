@@ -3,9 +3,13 @@ use axum::http::StatusCode;
 use axum::Json;
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::json;
 use sqlx::PgPool;
 
+use super::timeline::{
+    check_services, check_status, clean_message, clean_optional, clean_title, log, remove_update,
+    snapshot, MAINTENANCE,
+};
 use crate::activity;
 use crate::auth::CurrentUser;
 use crate::error::ApiError;
@@ -13,7 +17,6 @@ use crate::models::StatusUpdate;
 use crate::notifications::{self, Event};
 use crate::state::AppState;
 
-const PERMISSION: &str = "maintenance";
 const UPDATE_STATUSES: [&str; 4] = ["scheduled", "in_progress", "completed", "cancelled"];
 const DEFAULT_SCHEDULED_MESSAGE: &str = "Maintenance has been scheduled.";
 const DEFAULT_CANCELLED_MESSAGE: &str = "This maintenance has been cancelled.";
@@ -81,58 +84,10 @@ pub struct Created {
     id: i64,
 }
 
-fn clean_title(title: &str) -> Result<String, ApiError> {
-    let title = title.trim();
-    if title.is_empty() || title.chars().count() > 200 {
-        return Err(ApiError::BadRequest(
-            "Title must be 1-200 characters".into(),
-        ));
-    }
-    Ok(title.to_string())
-}
-
-fn clean_optional(text: Option<String>) -> Option<String> {
-    text.map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty())
-}
-
-fn clean_message(message: &str) -> Result<String, ApiError> {
-    let message = message.trim();
-    if message.is_empty() {
-        return Err(ApiError::BadRequest("Message can't be empty".into()));
-    }
-    Ok(message.to_string())
-}
-
 fn check_window(start: DateTime<Utc>, end: DateTime<Utc>) -> Result<(), ApiError> {
     if end <= start {
         return Err(ApiError::BadRequest(
             "The end time must be after the start time".into(),
-        ));
-    }
-    Ok(())
-}
-
-fn check_status(status: &str) -> Result<(), ApiError> {
-    if UPDATE_STATUSES.contains(&status) {
-        return Ok(());
-    }
-    Err(ApiError::BadRequest(format!("Unknown status: {status}")))
-}
-
-async fn check_services(db: &PgPool, ids: &[String]) -> Result<(), ApiError> {
-    if ids.is_empty() {
-        return Err(ApiError::BadRequest(
-            "Pick at least one affected service".into(),
-        ));
-    }
-    let (known,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM services WHERE id = ANY($1)")
-        .bind(ids)
-        .fetch_one(db)
-        .await?;
-    if known as usize != ids.len() {
-        return Err(ApiError::BadRequest(
-            "One or more services don't exist".into(),
         ));
     }
     Ok(())
@@ -164,30 +119,6 @@ async fn current_status(db: &PgPool, id: i64) -> Result<String, ApiError> {
     .fetch_optional(db)
     .await?;
     status.ok_or(ApiError::NotFound)
-}
-
-async fn log(
-    state: &AppState,
-    user: &CurrentUser,
-    action: &str,
-    id: Option<i64>,
-    title: &str,
-    details: Option<Value>,
-) {
-    activity::record(
-        &state.db,
-        user,
-        PERMISSION,
-        action,
-        id.map(|id| id.to_string()),
-        title,
-        details,
-    )
-    .await;
-}
-
-async fn snapshot(state: &AppState, table: &str, id: i64) -> Option<Value> {
-    activity::snapshot(&state.db, table, &id.to_string()).await
 }
 
 pub async fn create(
@@ -234,6 +165,7 @@ pub async fn create(
     log(
         &state,
         &user,
+        &MAINTENANCE,
         "scheduled maintenance",
         Some(id),
         &title,
@@ -311,6 +243,7 @@ pub async fn update(
     log(
         &state,
         &user,
+        &MAINTENANCE,
         "edited maintenance",
         Some(id),
         &title,
@@ -363,6 +296,7 @@ pub async fn cancel(
     log(
         &state,
         &user,
+        &MAINTENANCE,
         "cancelled maintenance",
         Some(id),
         &title,
@@ -430,6 +364,7 @@ pub async fn reactivate(
     log(
         &state,
         &user,
+        &MAINTENANCE,
         "reactivated maintenance",
         Some(id),
         &title,
@@ -454,6 +389,7 @@ pub async fn delete(
     log(
         &state,
         &user,
+        &MAINTENANCE,
         "deleted maintenance",
         None,
         &title,
@@ -541,7 +477,7 @@ pub async fn add_update(
 ) -> Result<(StatusCode, Json<StatusUpdate>), ApiError> {
     user.require("maintenance.update")?;
     let title = find_title(&state.db, id).await?;
-    check_status(&body.status)?;
+    check_status(&UPDATE_STATUSES, &body.status)?;
     let message = clean_message(&body.message)?;
 
     let current = current_status(&state.db, id).await?;
@@ -572,6 +508,7 @@ pub async fn add_update(
     log(
         &state,
         &user,
+        &MAINTENANCE,
         "posted an update on maintenance",
         Some(id),
         &title,
@@ -588,7 +525,7 @@ pub async fn edit_update(
     Json(body): Json<UpdateBody>,
 ) -> Result<Json<StatusUpdate>, ApiError> {
     user.require("maintenance.edit")?;
-    check_status(&body.status)?;
+    check_status(&UPDATE_STATUSES, &body.status)?;
     let message = clean_message(&body.message)?;
     let before = snapshot(&state, "maintenance_updates", update_id).await;
 
@@ -641,6 +578,7 @@ pub async fn edit_update(
     log(
         &state,
         &user,
+        &MAINTENANCE,
         "edited an update on maintenance",
         Some(id),
         &title,
@@ -656,25 +594,16 @@ pub async fn delete_update(
     Path((id, update_id)): Path<(i64, i64)>,
 ) -> Result<StatusCode, ApiError> {
     user.require("maintenance.edit")?;
-    let before = snapshot(&state, "maintenance_updates", update_id).await;
-    let deleted =
-        sqlx::query("DELETE FROM maintenance_updates WHERE id = $1 AND maintenance_id = $2")
-            .bind(update_id)
-            .bind(id)
-            .execute(&state.db)
-            .await?
-            .rows_affected();
-    if deleted == 0 {
-        return Err(ApiError::NotFound);
-    }
+    let details = remove_update(&state, &MAINTENANCE, id, update_id).await?;
     let title = find_title(&state.db, id).await?;
     log(
         &state,
         &user,
+        &MAINTENANCE,
         "deleted an update on maintenance",
         Some(id),
         &title,
-        activity::deleted(before),
+        details,
     )
     .await;
     Ok(StatusCode::NO_CONTENT)

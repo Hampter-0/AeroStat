@@ -4,24 +4,13 @@ import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import type { FormState } from '@/app/manage/actions'
 import { getSiteConfig } from '@/lib/branding'
-import { errorMessage, manageFetch } from '@/lib/manage'
+import { checkedValues, failed, text } from '@/lib/form-data'
+import { manageFetch } from '@/lib/manage'
 import { inputValueToIso } from '@/lib/time'
 import { flash } from '@/lib/flash'
 
 interface CreatedIncident {
   id: number
-}
-
-function text(formData: FormData, key: string): string {
-  return String(formData.get(key) || '')
-}
-
-function selectedServices(formData: FormData): string[] {
-  const services: string[] = []
-  for (const value of formData.getAll('affected_services')) {
-    services.push(String(value))
-  }
-  return services
 }
 
 async function timeField(formData: FormData, key: string): Promise<string | null> {
@@ -54,7 +43,7 @@ export async function createIncident(_state: FormState, formData: FormData): Pro
         title: text(formData, 'title'),
         description: text(formData, 'description'),
         severity: text(formData, 'severity'),
-        affected_services: selectedServices(formData),
+        affected_services: checkedValues(formData, 'affected_services'),
         status: text(formData, 'status'),
         message: text(formData, 'message'),
         started_at: await timeField(formData, 'started_at'),
@@ -62,7 +51,7 @@ export async function createIncident(_state: FormState, formData: FormData): Pro
       }),
     })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   revalidatePath('/manage/incidents')
   await flash('Incident posted')
@@ -78,13 +67,13 @@ export async function updateIncident(_state: FormState, formData: FormData): Pro
         title: text(formData, 'title'),
         description: text(formData, 'description'),
         severity: text(formData, 'severity'),
-        affected_services: selectedServices(formData),
+        affected_services: checkedValues(formData, 'affected_services'),
         started_at: await changedTime(formData, 'started_at'),
         resolved_at: await changedTime(formData, 'resolved_at'),
       }),
     })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   refresh(id)
   return { error: null, success: 'Details saved' }
@@ -95,7 +84,7 @@ export async function deleteIncident(_state: FormState, formData: FormData): Pro
   try {
     await manageFetch('/incidents/' + encodeURIComponent(id), { method: 'DELETE' })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   revalidatePath('/manage/incidents')
   await flash('Incident deleted')
@@ -114,7 +103,7 @@ export async function postUpdate(_state: FormState, formData: FormData): Promise
       }),
     })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   refresh(id)
   return { error: null, success: 'Update posted' }
@@ -133,7 +122,7 @@ export async function editUpdate(_state: FormState, formData: FormData): Promise
       }),
     })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   refresh(id)
   return { error: null, success: 'Saved' }
@@ -147,7 +136,7 @@ export async function deleteUpdate(_state: FormState, formData: FormData): Promi
       method: 'DELETE',
     })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   refresh(id)
   return { error: null, success: null }
@@ -183,7 +172,7 @@ export async function setMeeting(_state: FormState, formData: FormData): Promise
       body: JSON.stringify({ url: url }),
     })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   refresh(id)
   return { error: null, success: success }

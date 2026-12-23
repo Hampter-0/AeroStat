@@ -10,6 +10,7 @@ import { DEFAULT_PER_PAGE } from '@/lib/activity'
 import type { RoleSummary } from '@/lib/permissions'
 import { formatDateTimeShort } from '@/lib/time'
 import type { UserRecord } from '@/lib/users'
+import { plural } from '@/lib/format'
 
 const SHOWN_ROLES = 2
 
@@ -96,10 +97,7 @@ export default function UsersTable({
 
   let countText = shown.length + ' of ' + users.length + ' users'
   if (needle === '') {
-    countText = users.length + ' users'
-    if (users.length === 1) {
-      countText = '1 user'
-    }
+    countText = plural(users.length, 'user')
   }
   if (shown.length > 0) {
     countText = 'Showing ' + (first + 1) + ' to ' + (first + pageUsers.length) + ' of ' + shown.length + ' users'

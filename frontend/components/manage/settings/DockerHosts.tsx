@@ -6,6 +6,7 @@ import { createDockerHost, deleteDockerHost, listContainers } from '@/app/manage
 import { useConfirmedSubmit } from '@/components/manage/confirm/Confirm'
 import { useResultToast } from '@/components/manage/toast/Toasts'
 import type { DockerHostsResponse } from '@/lib/docker'
+import { plural } from '@/lib/format'
 
 const initialState: FormState = { error: null, success: null }
 
@@ -18,11 +19,7 @@ function HostRow({ id, name, detail, canDelete }: { id: number | null; name: str
     listContainers(id).then(function (answer) {
       setTesting(false)
       if (answer.list) {
-        let text = answer.list.containers.length + ' containers found'
-        if (answer.list.containers.length === 1) {
-          text = '1 container found'
-        }
-        setResult({ ok: true, text: text })
+        setResult({ ok: true, text: plural(answer.list.containers.length, 'container') + ' found' })
       } else {
         setResult({ ok: false, text: answer.error || 'Docker could not be reached' })
       }
@@ -98,10 +95,8 @@ export default function DockerHosts({ data, canEdit }: { data: DockerHostsRespon
         <HostRow id={null} name="This server" detail={data.default_address} canDelete={false} />
         {data.hosts.map(function (host) {
           let usedText = 'Not used yet'
-          if (host.services === 1) {
-            usedText = 'Used by 1 service'
-          } else if (host.services > 1) {
-            usedText = 'Used by ' + host.services + ' services'
+          if (host.services > 0) {
+            usedText = 'Used by ' + plural(host.services, 'service')
           }
           return (
             <HostRow

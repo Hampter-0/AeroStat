@@ -15,6 +15,7 @@ import {
 import { setPreferredMethod } from '@/app/manage/(panel)/profile/two-factor-preferred-action'
 import { useErrorToast, useToast } from '@/components/manage/toast/Toasts'
 import type { TwoFactorStatus } from '@/lib/two-factor'
+import { plural } from '@/lib/format'
 
 type Step =
   | 'idle'
@@ -331,10 +332,7 @@ export default function TwoFactorCard({ status }: { status: TwoFactorStatus }) {
     summary = 'You need a code after your password to sign in.'
   }
 
-  let codesText = status.recovery_codes_left + ' recovery codes left'
-  if (status.recovery_codes_left === 1) {
-    codesText = '1 recovery code left'
-  }
+  const codesText = plural(status.recovery_codes_left, 'recovery code') + ' left'
 
   function openAppOn() {
     go('app-password')

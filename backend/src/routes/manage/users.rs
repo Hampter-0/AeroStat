@@ -541,17 +541,7 @@ pub async fn update(
     }
 
     if let Some(hash) = &password_hash {
-        sqlx::query("UPDATE users SET password_hash = $1 WHERE id = $2")
-            .bind(hash)
-            .bind(id)
-            .execute(&mut *tx)
-            .await?;
-        if id != user.id {
-            sqlx::query("DELETE FROM sessions WHERE user_id = $1")
-                .bind(id)
-                .execute(&mut *tx)
-                .await?;
-        }
+        auth::set_password(&mut tx, id, hash, None).await?;
         details["password_changed"] = json!(true);
     }
 

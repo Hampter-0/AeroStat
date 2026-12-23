@@ -3,7 +3,8 @@
 import { cookies, headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import type { FormState } from '@/app/manage/actions'
-import { ADMIN_COOKIE, SESSION_COOKIE, errorMessage, getSessionToken, manageFetch } from '@/lib/manage'
+import { failed } from '@/lib/form-data'
+import { ADMIN_COOKIE, SESSION_COOKIE, getSessionToken, manageFetch } from '@/lib/manage'
 
 export async function startViewAs(_state: FormState, formData: FormData): Promise<FormState> {
   const id = Number(formData.get('id'))
@@ -11,7 +12,7 @@ export async function startViewAs(_state: FormState, formData: FormData): Promis
   try {
     result = await manageFetch<{ token: string; expires_at: string }>('/users/' + id + '/view-as', { method: 'POST' })
   } catch (error) {
-    return { error: errorMessage(error), success: null }
+    return failed(error)
   }
   const own = await getSessionToken()
   const headerStore = await headers()

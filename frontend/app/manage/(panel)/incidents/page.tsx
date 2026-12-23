@@ -1,7 +1,8 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getPanelIncidents, getPanelLabeler } from '@/lib/panel-api'
-import { formatDateTime, formatStatus } from '@/lib/format'
+import { formatStatus } from '@/lib/format'
+import { formatDateTimeShort } from '@/lib/time'
 import { incidentTone } from '@/lib/incidents'
 import { getSiteConfig } from '@/lib/branding'
 import { can, requireUser } from '@/lib/manage'
@@ -18,7 +19,7 @@ export const metadata = {
 function incidentRows(incidents: Incident[], labelsOf: (affected: string[] | null) => string[], timezone: string) {
   return incidents.map(function (incident) {
     const names = labelsOf(incident.affected_services)
-    const meta = names.concat([formatDateTime(incident.created_at, timezone)]).join(', ')
+    const meta = names.concat([formatDateTimeShort(incident.created_at, timezone)]).join(', ')
     return (
       <Link href={'/manage/incidents/' + incident.id} className="manage-list-row" key={incident.id}>
         <IncidentIcon status={incident.status} severity={incident.severity} />

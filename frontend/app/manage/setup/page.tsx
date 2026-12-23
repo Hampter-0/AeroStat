@@ -3,6 +3,7 @@ import LoginShell from '@/components/manage/LoginShell'
 import SetupWizard, { type SetupStep } from '@/components/manage/setup/SetupWizard'
 import { getSiteConfig } from '@/lib/branding'
 import { getCurrentUser, manageFetch } from '@/lib/manage'
+import { allTimezones } from '@/lib/time'
 
 export const metadata = {
   title: 'Set up AeroStat',
@@ -44,14 +45,10 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
     ownerEmail = user.email
   }
 
-  const timezones = Intl.supportedValuesOf('timeZone')
-  if (!timezones.includes('UTC')) {
-    timezones.unshift('UTC')
-  }
 
   return (
     <LoginShell wide>
-      <SetupWizard start={start} siteName={config.siteName} ownerEmail={ownerEmail} timezones={timezones} />
+      <SetupWizard start={start} siteName={config.siteName} ownerEmail={ownerEmail} timezones={allTimezones()} />
     </LoginShell>
   )
 }

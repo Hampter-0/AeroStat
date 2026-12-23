@@ -550,10 +550,11 @@ async fn clear_logs(pool: &PgPool) -> anyhow::Result<()> {
     };
     let what = if days == 0 {
         "every entry".to_string()
-    } else if days == 1 {
-        "entries older than 1 day".to_string()
     } else {
-        format!("entries older than {days} days")
+        format!(
+            "entries older than {}",
+            crate::text::plural(days.into(), "day")
+        )
     };
     let names: Vec<&str> = logs.iter().map(|(_, label)| *label).collect();
     println!("  This deletes {what} from {}.", names.join(", "));

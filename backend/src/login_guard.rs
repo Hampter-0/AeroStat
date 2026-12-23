@@ -8,6 +8,7 @@ use deadpool_redis::Pool;
 use sqlx::PgPool;
 
 use crate::error::ApiError;
+use crate::text::plural;
 
 /// Set with LOGIN_MAX_FAILURES_PER_IP, LOGIN_MAX_FAILURES_PER_ACCOUNT and
 /// LOGIN_LOCKOUT_MINUTES. The account limit caps guessing from many addresses.
@@ -74,8 +75,10 @@ pub fn client_ip(headers: &HeaderMap) -> String {
 
 fn blocked_error(seconds: i64, what: &str) -> ApiError {
     let minutes = ((seconds + 59) / 60).max(1);
-    let unit = if minutes == 1 { "minute" } else { "minutes" };
-    ApiError::TooManyRequests(format!("Too many {what}. Try again in {minutes} {unit}."))
+    ApiError::TooManyRequests(format!(
+        "Too many {what}. Try again in {}.",
+        plural(minutes, "minute")
+    ))
 }
 
 /// Counters kept in memory while Redis can't be reached, so the limits keep

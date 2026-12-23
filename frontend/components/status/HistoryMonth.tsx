@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Calendar, Check } from '@/components/icons'
 import StatusGlyph, { type GlyphKind } from '@/components/StatusGlyph'
 import { PageLink } from '@/components/PageBase'
+import { plural } from '@/lib/format'
 
 export interface HistoryItem {
   key: string
@@ -23,20 +24,6 @@ export interface HistoryItem {
 
 function dayLabel(iso: string, timezone: string): string {
   return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric', timeZone: timezone })
-}
-
-function countLabel(count: number, one: string, many: string): string {
-  if (count === 1) {
-    return '1 ' + one
-  }
-  return count + ' ' + many
-}
-
-function previousLabel(count: number): string {
-  if (count === 1) {
-    return '1 previous update'
-  }
-  return count + ' previous updates'
 }
 
 export default function HistoryMonth({
@@ -71,7 +58,7 @@ export default function HistoryMonth({
           <div className="history-day" key={item.key}>
             <div className="history-day-band">
               <span>{dayLabel(item.at, timezone)}</span>
-              <span>{countLabel(1, one, many)}</span>
+              <span>{plural(1, one, many)}</span>
             </div>
             <PageLink href={item.href} className="history-event">
               <span className="history-event-head">
@@ -101,7 +88,7 @@ export default function HistoryMonth({
                     <span className="history-marker">
                       <StatusGlyph kind="pending" size={20} />
                     </span>
-                    {previousLabel(item.previous)}
+                    {plural(item.previous, 'previous update')}
                   </span>
                 )}
               </span>

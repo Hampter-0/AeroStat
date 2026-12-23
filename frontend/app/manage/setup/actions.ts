@@ -1,21 +1,14 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { errorMessage, manageFetch } from '@/lib/manage'
+import { failed, trimmedText } from '@/lib/form-data'
+import { manageFetch } from '@/lib/manage'
 import { setSessionCookie } from '@/lib/session-cookie'
 import type { NotificationSettings } from '@/lib/notifications'
 
 export interface StepResult {
   error: string | null
   success: string | null
-}
-
-function field(formData: FormData, name: string): string {
-  return String(formData.get(name) || '').trim()
-}
-
-function failed(error: unknown): StepResult {
-  return { error: errorMessage(error), success: null }
 }
 
 export async function checkSetupCode(code: string): Promise<StepResult> {
@@ -37,9 +30,9 @@ export async function createOwner(formData: FormData): Promise<StepResult> {
     reply = await manageFetch<{ token: string; expires_at: string }>('/setup', {
       method: 'POST',
       body: JSON.stringify({
-        code: field(formData, 'code'),
-        username: field(formData, 'username'),
-        email: field(formData, 'email'),
+        code: trimmedText(formData, 'code'),
+        username: trimmedText(formData, 'username'),
+        email: trimmedText(formData, 'email'),
         password: password,
       }),
     })
@@ -53,7 +46,7 @@ export async function createOwner(formData: FormData): Promise<StepResult> {
 export async function saveSite(formData: FormData): Promise<StepResult> {
   const body: Record<string, string | null> = {}
   for (const key of ['site_name', 'public_url', 'timezone', 'theme']) {
-    const value = field(formData, key)
+    const value = trimmedText(formData, key)
     if (value === '') {
       body[key] = null
     } else {
@@ -78,18 +71,18 @@ export async function saveSite(formData: FormData): Promise<StepResult> {
 }
 
 export async function saveEmail(formData: FormData): Promise<StepResult> {
-  const to = field(formData, 'to')
+  const to = trimmedText(formData, 'to')
   try {
     await manageFetch('/email/settings', {
       method: 'PUT',
       body: JSON.stringify({
         disabled: false,
-        host: field(formData, 'host'),
-        port: field(formData, 'port'),
-        encryption: field(formData, 'encryption'),
-        username: field(formData, 'username'),
+        host: trimmedText(formData, 'host'),
+        port: trimmedText(formData, 'port'),
+        encryption: trimmedText(formData, 'encryption'),
+        username: trimmedText(formData, 'username'),
         password: String(formData.get('password') || ''),
-        from_address: field(formData, 'from_address'),
+        from_address: trimmedText(formData, 'from_address'),
         from_name: '',
       }),
     })
@@ -106,8 +99,8 @@ export async function saveEmail(formData: FormData): Promise<StepResult> {
 }
 
 export async function saveWebhooks(formData: FormData): Promise<StepResult> {
-  const discord = field(formData, 'discord_webhook_url')
-  const slack = field(formData, 'slack_webhook_url')
+  const discord = trimmedText(formData, 'discord_webhook_url')
+  const slack = trimmedText(formData, 'slack_webhook_url')
   if (discord === '' && slack === '') {
     return { error: 'Paste a Discord or Slack webhook URL, or skip this step', success: null }
   }
@@ -135,9 +128,9 @@ export async function addFirstService(formData: FormData): Promise<StepResult> {
     await manageFetch('/services', {
       method: 'POST',
       body: JSON.stringify({
-        name: field(formData, 'name'),
+        name: trimmedText(formData, 'name'),
         check_type: 'http',
-        url: field(formData, 'url'),
+        url: trimmedText(formData, 'url'),
         expected_status: [200],
         check_interval_seconds: 60,
       }),
