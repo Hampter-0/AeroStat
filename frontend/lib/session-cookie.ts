@@ -1,5 +1,6 @@
 import { cookies, headers } from 'next/headers'
 import { SESSION_COOKIE } from '@/lib/manage'
+import { oldName } from '@/lib/old-names'
 
 export async function setSessionCookie(token: string, expiresAt: string) {
   const headerStore = await headers()
@@ -11,4 +12,5 @@ export async function setSessionCookie(token: string, expiresAt: string) {
     path: '/',
     expires: new Date(expiresAt),
   })
+  store.delete(oldName(SESSION_COOKIE))
 }

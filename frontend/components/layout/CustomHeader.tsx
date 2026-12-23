@@ -11,12 +11,12 @@ export default function CustomHeader({ html, subscribe }: { html: string; subscr
 
   let filled = html.replace(PLACEHOLDER, '')
   if (subscribe) {
-    filled = html.replace(PLACEHOLDER, '<span class="custom-header-subscribe" data-aerostat-subscribe></span>')
+    filled = html.replace(PLACEHOLDER, '<span class="custom-header-subscribe" data-aerostatus-subscribe></span>')
   }
 
   const targets: Element[] = []
   if (root && subscribe) {
-    for (const target of root.querySelectorAll('[data-aerostat-subscribe]')) {
+    for (const target of root.querySelectorAll('[data-aerostatus-subscribe]')) {
       targets.push(target)
     }
   }

@@ -324,7 +324,7 @@ export default async function ManageOverviewPage() {
       {can(user, 'system.view') && version && version.update_available && showUpdate && (
         <section className="update-notice">
           <div>
-            <strong>AeroStat v{version.latest} is available</strong>
+            <strong>AeroStatus v{version.latest} is available</strong>
             <span>
               You are on v{version.current}. Run <code>{UPDATE_COMMAND}</code> next to your docker-compose.yml to update.
             </span>

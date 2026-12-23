@@ -149,9 +149,9 @@ pub async fn send_slack(webhook: &str, payload: &Value) -> anyhow::Result<()> {
     post_json(webhook, payload, None, "Slack").await
 }
 
-/// Posts JSON to the webhook. With a secret, the X-AeroStat-Signature header
+/// Posts JSON to the webhook. With a secret, the X-AeroStatus-Signature header
 /// holds "sha256=" and the HMAC-SHA256 of the body, so the receiver can check
-/// the request came from this AeroStat.
+/// the request came from this AeroStatus.
 pub async fn send_webhook(url: &str, secret: Option<&str>, payload: &Value) -> anyhow::Result<()> {
     post_json(url, payload, secret, "The webhook").await
 }
@@ -174,7 +174,11 @@ pub(super) async fn post_json(
             .map_err(|e| anyhow::anyhow!("{e}"))?;
         mac.update(&body);
         let signature = hex::encode(mac.finalize().into_bytes());
-        request = request.header("x-aerostat-signature", format!("sha256={signature}"));
+        let signature = format!("sha256={signature}");
+        // The second one is the name from before 0.48, for receivers that check it.
+        request = request
+            .header("x-aerostatus-signature", &signature)
+            .header("x-aerostat-signature", &signature);
     }
     let response = request.body(body).send().await?;
     if !response.status().is_success() {

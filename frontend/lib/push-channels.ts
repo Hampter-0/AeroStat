@@ -48,7 +48,7 @@ export const PUSH_CHANNELS: PushChannel[] = [
     name: 'Matrix',
     category: 'chat',
     description: 'Post messages in a Matrix room, on matrix.org or your own homeserver.',
-    intro: 'Use a separate account for AeroStat. Invite it to the room, then copy its access token from Settings → Help & About.',
+    intro: 'Use a separate account for AeroStatus. Invite it to the room, then copy its access token from Settings → Help & About.',
     fields: [
       { id: 'homeserver_url', label: 'Homeserver', placeholder: 'https://matrix.org', hint: 'The server of the bot account.', secret: false },
       { id: 'room_id', label: 'Room ID', placeholder: '!abc123:matrix.org', hint: 'Room settings → Advanced.', secret: false },
@@ -60,7 +60,7 @@ export const PUSH_CHANNELS: PushChannel[] = [
     name: 'Signal',
     category: 'chat',
     description: 'Send Signal messages through a signal-cli REST API that you run yourself.',
-    intro: 'Signal has no official API. Run the signal-cli-rest-api container next to AeroStat and link a phone number to it.',
+    intro: 'Signal has no official API. Run the signal-cli-rest-api container next to AeroStatus and link a phone number to it.',
     fields: [
       { id: 'api_url', label: 'signal-cli REST API', placeholder: 'http://signal-api:8080', hint: 'The address of your signal-cli-rest-api container.', secret: false },
       { id: 'number', label: 'Sender number', placeholder: '+31612345678', hint: 'The number linked to signal-cli, with the country code.', secret: false },
@@ -75,7 +75,7 @@ export const PUSH_CHANNELS: PushChannel[] = [
     intro: 'Pick a topic name that is hard to guess and subscribe to it in the ntfy app.',
     fields: [
       { id: 'server_url', label: 'Server (optional)', placeholder: 'https://ntfy.sh', hint: 'Leave empty for ntfy.sh, or fill in your own server.', secret: false },
-      { id: 'topic', label: 'Topic', placeholder: 'aerostat-alerts-x7k2', hint: 'Letters, numbers, - and _.', secret: false },
+      { id: 'topic', label: 'Topic', placeholder: 'aerostatus-alerts-x7k2', hint: 'Letters, numbers, - and _.', secret: false },
       { id: 'access_token', label: 'Access token (optional)', placeholder: 'tk_…', hint: 'Only for a topic that needs a login.', secret: true },
     ],
   },

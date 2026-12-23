@@ -544,7 +544,7 @@ pub async fn brand(db: &PgPool) -> Brand {
         })
         .unwrap_or_else(|| site_settings::theme_accent(&theme).to_string());
     // Emails get the logo as PNG, made from an SVG when needed, since
-    // Gmail doesn't show SVG. Without an uploaded logo, the AeroStat logo.
+    // Gmail doesn't show SVG. Without an uploaded logo, the AeroStatus logo.
     let logo_version: Option<(i64,)> = sqlx::query_as(
         "SELECT EXTRACT(EPOCH FROM updated_at)::bigint FROM brand_assets WHERE name = 'logo'",
     )

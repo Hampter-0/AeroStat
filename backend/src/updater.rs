@@ -1,5 +1,5 @@
 //! Updates from the panel. The optional updater container shares a folder
-//! with AeroStat: it touches `alive` every few seconds, runs
+//! with AeroStatus: it touches `alive` every few seconds, runs
 //! `docker compose pull` and `up -d` when a `request` file shows up, and
 //! writes `status` ("running", "done" or "failed" plus a time) and `log`.
 
@@ -114,7 +114,7 @@ impl Files {
         if interrupted || now.duration_since(*since).unwrap_or_default() > RUNNING_LIMIT {
             return Phase::Failed;
         }
-        // `up -d` reports lines like "Container aerostat-backend-1 Recreate",
+        // `up -d` reports lines like "Container aerostatus-backend-1 Recreate",
         // `pull` never does. An older log is from the update before.
         let restarting = self
             .log
@@ -152,7 +152,7 @@ pub fn state() -> UpdaterState {
     Files::load().state(SystemTime::now())
 }
 
-/// Asks the updater to pull the new images and restart AeroStat.
+/// Asks the updater to pull the new images and restart AeroStatus.
 pub fn request() -> anyhow::Result<()> {
     let state = state();
     if state.phase.active() {
@@ -196,13 +196,13 @@ mod tests {
         assert_eq!(pull.phase, Phase::Downloading);
         assert!(pull.available, "alive stands still during an update");
 
-        let up = running(Some((" Container aerostat-backend-1  Recreate", 150)));
+        let up = running(Some((" Container aerostatus-backend-1  Recreate", 150)));
         assert_eq!(up.state(at(200)).phase, Phase::Restarting);
     }
 
     #[test]
     fn ignores_the_log_of_the_update_before() {
-        let files = running(Some((" Container aerostat-backend-1  Started", 50)));
+        let files = running(Some((" Container aerostatus-backend-1  Started", 50)));
         assert_eq!(files.state(at(101)).phase, Phase::Downloading);
     }
 

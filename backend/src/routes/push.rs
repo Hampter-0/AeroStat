@@ -1,5 +1,5 @@
 //! The push URL of heartbeat checks and alert webhooks. A cron job or service
-//! calls it to say it is alive, and AeroStat marks the check down when the
+//! calls it to say it is alive, and AeroStatus marks the check down when the
 //! calls stop. An alert webhook gets alerts from Grafana, Alertmanager or
 //! Zabbix instead, and is down while one fires.
 

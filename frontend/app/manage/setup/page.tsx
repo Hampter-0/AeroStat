@@ -6,7 +6,7 @@ import { getCurrentUser, manageFetch } from '@/lib/manage'
 import { allTimezones } from '@/lib/time'
 
 export const metadata = {
-  title: 'Set up AeroStat',
+  title: 'Set up AeroStatus',
 }
 
 const LATER_STEPS: SetupStep[] = ['site', 'email', 'alerts', 'service', 'done']

@@ -483,7 +483,7 @@ fn radius_request(
         packet.push(value.len() as u8 + 2);
         packet.extend_from_slice(value);
     };
-    attribute(32, b"AeroStat");
+    attribute(32, b"AeroStatus");
     if let Some(username) = username {
         attribute(1, username.as_bytes());
         // A hidden password is as random as its key, so random bytes do.
@@ -619,7 +619,7 @@ fn mqtt_text(text: &str) -> Vec<u8> {
 fn mqtt_connect(username: Option<&str>, password: &str) -> Vec<u8> {
     let mut flags = 0x02;
     let mut body = mqtt_text("MQTT");
-    let client_id = format!("aerostat-{}", hex::encode(rand::random::<[u8; 6]>()));
+    let client_id = format!("aerostatus-{}", hex::encode(rand::random::<[u8; 6]>()));
     let mut payload = mqtt_text(&client_id);
     if let Some(username) = username {
         flags |= 0x80;
@@ -740,7 +740,7 @@ async fn mqtt_wait(
 async fn kafka(service: &CheckableService) -> Result<(), String> {
     const KAFKA: &str = "a Kafka broker";
     let id: i32 = rand::random();
-    let client = b"aerostat";
+    let client = b"aerostatus";
     let mut body = Vec::new();
     // ApiVersions, version 0.
     body.extend_from_slice(&18i16.to_be_bytes());

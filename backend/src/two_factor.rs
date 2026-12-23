@@ -192,7 +192,7 @@ mod tests {
     // The RFC 6238 test secret. Authenticator apps set up before a library
     // update must keep producing codes that match, so these must never change.
     fn test_totp() -> Totp {
-        totp(b"12345678901234567890".to_vec(), "AeroStat", "alex").unwrap()
+        totp(b"12345678901234567890".to_vec(), "AeroStatus", "alex").unwrap()
     }
 
     #[test]
@@ -208,7 +208,7 @@ mod tests {
     fn setup_link_stays_the_same() {
         assert_eq!(
             test_totp().to_url().unwrap(),
-            "otpauth://totp/AeroStat:alex?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=AeroStat"
+            "otpauth://totp/AeroStatus:alex?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=AeroStatus"
         );
     }
 

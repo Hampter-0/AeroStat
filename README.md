@@ -1,31 +1,31 @@
 <div align="center">
 
-<img src="frontend/public/brand/logo.svg" alt="AeroStat logo" width="120" />
+<img src="frontend/public/brand/logo.svg" alt="AeroStatus logo" width="120" />
 
-# AeroStat
+# AeroStatus
 
 [![Rust](https://img.shields.io/badge/Rust-1.80%2B-000000?logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![Axum](https://img.shields.io/badge/Axum-0.7-6E4A7E)](https://github.com/tokio-rs/axum)
 [![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%2B-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![Redis](https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white)](https://redis.io/)
-[![Docker pulls](https://img.shields.io/docker/pulls/hampternom/aerostat-backend?logo=docker&logoColor=white)](https://hub.docker.com/r/hampternom/aerostat-backend)
-[![License](https://img.shields.io/github/license/Hampter-0/AeroStat?color=blue)](https://github.com/Hampter-0/AeroStat/blob/main/LICENSE)
+[![Docker pulls](https://img.shields.io/docker/pulls/hampternom/aerostatus-backend?logo=docker&logoColor=white)](https://hub.docker.com/r/hampternom/aerostatus-backend)
+[![License](https://img.shields.io/github/license/Hampter-0/AeroStatus?color=blue)](https://github.com/Hampter-0/AeroStatus/blob/main/LICENSE)
 [![Docs](https://img.shields.io/badge/docs-aerostatus.nl%2Fdocs-1678C2?logo=readthedocs&logoColor=white)](https://aerostatus.nl/docs/)
 
 **A self-hosted status page with uptime monitoring, incidents and maintenance.**
 
-AeroStat checks your websites, servers, databases, mail and game servers, shows their uptime per day for the last 60 days,
+AeroStatus checks your websites, servers, databases, mail and game servers, shows their uptime per day for the last 60 days,
 and lets you post incidents and planned maintenance from a small admin panel.
 
 Runs with Docker Compose next to Postgres and Redis. You set it up in the browser and change everything from the panel.
 
-**[Documentation](https://aerostatus.nl/docs/)** - **[Website](https://aerostatus.nl)** - **[Releases](https://github.com/Hampter-0/AeroStat/releases)**
+**[Documentation](https://aerostatus.nl/docs/)** - **[Website](https://aerostatus.nl)** - **[Releases](https://github.com/Hampter-0/AeroStatus/releases)**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/status-page.png" />
   <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/status-page-light.png" />
-  <img src="docs/screenshots/status-page.png" alt="AeroStat status page" width="720" />
+  <img src="docs/screenshots/status-page.png" alt="AeroStatus status page" width="720" />
 </picture>
 
 </div>
@@ -108,12 +108,12 @@ Runs with Docker Compose next to Postgres and Redis. You set it up in the browse
 
 ## Install with Docker
 
-You need a Linux server with Docker and the Compose plugin. Postgres and Redis come with AeroStat.
+You need a Linux server with Docker and the Compose plugin. Postgres and Redis come with AeroStatus.
 
 ```bash
-mkdir aerostat && cd aerostat
-curl -O https://raw.githubusercontent.com/Hampter-0/AeroStat/main/deploy/docker-compose.yml
-curl -o .env https://raw.githubusercontent.com/Hampter-0/AeroStat/main/deploy/.env.example
+mkdir aerostatus && cd aerostatus
+curl -O https://raw.githubusercontent.com/Hampter-0/AeroStatus/main/deploy/docker-compose.yml
+curl -o .env https://raw.githubusercontent.com/Hampter-0/AeroStatus/main/deploy/.env.example
 ```
 
 Start it. The database password and keys are made on the first start:
@@ -141,4 +141,4 @@ The docs live in [aerostat-docs](https://github.com/Hampter-0/aerostat-docs). Fo
 
 ## License
 
-AeroStat is released under the [MIT License](LICENSE).
+AeroStatus is released under the [MIT License](LICENSE).

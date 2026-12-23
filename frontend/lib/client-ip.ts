@@ -32,7 +32,7 @@ function isPrivate(ip: string): boolean {
 }
 
 function peerAddress(peer: string | null): string | null {
-  const token = process.env.AEROSTAT_PEER_TOKEN
+  const token = process.env.AEROSTATUS_PEER_TOKEN
   if (!peer || !token) {
     return null
   }

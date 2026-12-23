@@ -403,5 +403,5 @@ export async function startUpdate(): Promise<FormState> {
     return failed(error)
   }
   revalidatePath('/manage/system')
-  return { error: null, success: 'Update started. AeroStat restarts in a minute or two.' }
+  return { error: null, success: 'Update started. AeroStatus restarts in a minute or two.' }
 }

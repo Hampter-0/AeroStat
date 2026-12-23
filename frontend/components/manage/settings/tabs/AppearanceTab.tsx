@@ -91,7 +91,7 @@ export default function AppearanceTab({
             <label className="check-row hint-row">
               <input type="checkbox" name="hide_powered_by" value="true" defaultChecked={value(settings, 'hide_powered_by') === 'true'} />
               <span>
-                <strong>Hide “Powered by AeroStat”</strong>
+                <strong>Hide “Powered by AeroStatus”</strong>
                 <small>Leaves out the line at the bottom of the status page.</small>
               </span>
             </label>

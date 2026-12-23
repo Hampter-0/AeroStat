@@ -8,7 +8,7 @@ export async function GET(request: Request) {
   try {
     res = await fetch(process.env.API_URL + '/api/metrics', { headers: headers, cache: 'no-store' })
   } catch {
-    return new Response('AeroStat is not reachable right now.\n', { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' } })
+    return new Response('AeroStatus is not reachable right now.\n', { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' } })
   }
   const out = new Headers({ 'content-type': res.headers.get('content-type') || 'text/plain; charset=utf-8', 'cache-control': 'no-store' })
   const challenge = res.headers.get('www-authenticate')

@@ -68,7 +68,7 @@ export default async function ManageServicesPage() {
     <div className="manage-page">
       <PageHeader
         title="Services"
-        description="What AeroStat checks, grouped the way visitors see it on the status page."
+        description="What AeroStatus checks, grouped the way visitors see it on the status page."
         action={
           <div className="header-actions">
             {can(user, 'services.check') && <CheckNowButton />}

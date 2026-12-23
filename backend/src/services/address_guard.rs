@@ -2,7 +2,7 @@
 //! services (169.254.169.254 and friends) hand out secret keys on most cloud
 //! servers, so a check is never allowed to read them. Private addresses, like
 //! 192.168.x.x or localhost, are allowed by default, since checking your own
-//! network is what many people use AeroStat for. The Monitoring setting
+//! network is what many people use AeroStatus for. The Monitoring setting
 //! "Block private addresses" turns that off.
 //!
 //! The check runs on the resolved address, for every connection, so a host

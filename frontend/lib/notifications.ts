@@ -104,7 +104,7 @@ export const EVENT_GROUPS: { title: string; events: { id: string; label: string;
     title: 'Admin',
     events: [
       { id: 'admin_backup_failed', label: 'A backup failed', hint: 'Scheduled or before an update' },
-      { id: 'admin_update_available', label: 'New version available', hint: 'Once per new AeroStat release' },
+      { id: 'admin_update_available', label: 'New version available', hint: 'Once per new AeroStatus release' },
       { id: 'admin_account_locked', label: 'Sign-in blocked', hint: 'An account had too many wrong passwords' },
       { id: 'admin_users', label: 'Users added or deleted', hint: 'Changes made by someone else' },
       {

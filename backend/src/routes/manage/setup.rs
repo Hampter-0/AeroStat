@@ -68,12 +68,12 @@ pub async fn init(db: &sqlx::PgPool) -> anyhow::Result<()> {
     let line = "=".repeat(60);
     println!();
     println!("{line}");
-    println!("  Welcome to AeroStat. Open the status page in your browser");
+    println!("  Welcome to AeroStatus. Open the status page in your browser");
     println!("  and go to /manage to set it up. It asks for this code:");
     println!();
     println!("      {code}");
     println!();
-    println!("  The code changes every time AeroStat starts, until the");
+    println!("  The code changes every time AeroStatus starts, until the");
     println!("  first account exists.");
     println!("{line}");
     println!();
@@ -118,7 +118,7 @@ async fn check_code(state: &AppState, headers: &HeaderMap, code: &str) -> Result
             return Err(closed());
         }
         return Err(ApiError::BadRequest(
-            "That code is not right. Copy it from the AeroStat logs.".into(),
+            "That code is not right. Copy it from the AeroStatus logs.".into(),
         ));
     }
     login_guard::release_ip(&state.redis, &ip).await;
@@ -178,7 +178,15 @@ pub async fn create_owner(
     *CODE.lock().unwrap_or_else(|e| e.into_inner()) = None;
 
     let ip = login_guard::client_ip(&headers);
-    activity::record_account(&state.db, Some(id), &username, "set up AeroStat", &ip, None).await;
+    activity::record_account(
+        &state.db,
+        Some(id),
+        &username,
+        "set up AeroStatus",
+        &ip,
+        None,
+    )
+    .await;
     tracing::info!("Setup finished, the owner account {username} exists");
     super::session::start_session(&state, id, &headers, &ip, None).await
 }

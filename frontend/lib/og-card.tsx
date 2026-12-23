@@ -62,7 +62,7 @@ export function ogCard({
     headlineSize = 42
   }
   let footerPrefix = siteName + ', powered by'
-  if (siteName === 'AeroStat') {
+  if (siteName === 'AeroStatus') {
     footerPrefix = 'Powered by'
   }
   let shortHeadline = headline
@@ -130,7 +130,7 @@ export function ogCard({
           <svg width="24" height="24" viewBox="0 0 36 36" style={{ marginLeft: 10, marginRight: 6 }}>
             <path d="M18 3 L32 31 H23 L18 21 L13 31 H4 Z M18 12 L13 24 H23 Z" fill="#56c7e4" fillRule="evenodd" />
           </svg>
-          <span style={{ color: '#64748b' }}>AeroStat</span>
+          <span style={{ color: '#64748b' }}>AeroStatus</span>
         </div>
       </div>
     ),

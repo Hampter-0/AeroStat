@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { useEffect, useSyncExternalStore } from 'react'
+import { oldName } from '@/lib/old-names'
 import { TIMEZONE_COOKIE, timezoneCookieValue, type TimezoneChoice } from '@/lib/timezone-choice'
 
 const ONE_YEAR = 60 * 60 * 24 * 365
@@ -32,6 +33,7 @@ function serverZones(): string[] {
 function saveChoice(choice: TimezoneChoice | null) {
   if (choice === null) {
     document.cookie = TIMEZONE_COOKIE + '=; path=/; max-age=0; samesite=lax'
+    document.cookie = oldName(TIMEZONE_COOKIE) + '=; path=/; max-age=0; samesite=lax'
     return
   }
   document.cookie =

@@ -23,7 +23,7 @@ function InstallButton({ latest }: { latest: string }) {
   async function install() {
     const ok = await confirm({
       title: 'Update to v' + latest + '?',
-      message: 'AeroStat pulls the new images and restarts. The panel and the status page are away for a minute.',
+      message: 'AeroStatus pulls the new images and restarts. The panel and the status page are away for a minute.',
       confirmText: 'Update now',
     })
     if (ok) {
@@ -81,12 +81,12 @@ export default function UpdateCheck({
   let failed = false
   if (updater && updater.phase === 'failed' && version.update_available) {
     failed = true
-    resultText = 'The last update from the panel failed. AeroStat still runs v' + version.current + '.'
+    resultText = 'The last update from the panel failed. AeroStatus still runs v' + version.current + '.'
   } else if (justFinished && version.update_available) {
     resultText =
-      'The update finished, but AeroStat still runs v' + version.current + '. Check whether AEROSTAT_VERSION in .env pins a version.'
+      'The update finished, but AeroStatus still runs v' + version.current + '. Check whether AEROSTATUS_VERSION (or the older AEROSTAT_VERSION) in .env pins a version.'
   } else if (justFinished) {
-    resultText = 'The update finished. AeroStat now runs v' + version.current + '.'
+    resultText = 'The update finished. AeroStatus now runs v' + version.current + '.'
   }
 
   let updaterOn = false
@@ -106,7 +106,7 @@ export default function UpdateCheck({
   return (
     <form action={formAction} className="update-check">
       <div className="update-check-info">
-        <strong>AeroStat v{version.current}</strong>
+        <strong>AeroStatus v{version.current}</strong>
         <span>{statusText}</span>
         {checkedText && (
           <small>

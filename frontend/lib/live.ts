@@ -7,7 +7,7 @@ export type LiveListener = (type: LiveType, data: string) => void
 
 const TYPES: LiveType[] = ['status', 'check']
 
-/** How long to wait before trying again after the stream could not open, like while AeroStat restarts. */
+/** How long to wait before trying again after the stream could not open, like while AeroStatus restarts. */
 const RETRY_MS = 30000
 
 interface Connection {

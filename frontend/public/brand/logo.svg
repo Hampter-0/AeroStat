@@ -4,7 +4,7 @@
   fill="none"
 >
   <defs>
-    <mask id="aerostat-cutout">
+    <mask id="aerostatus-cutout">
       <!-- Alles begint transparant -->
       <rect width="36" height="36" fill="black" />
 
@@ -37,6 +37,6 @@
     width="36"
     height="36"
     fill="#56c7e4"
-    mask="url(#aerostat-cutout)"
+    mask="url(#aerostatus-cutout)"
   />
 </svg>

@@ -1,11 +1,13 @@
-//! API keys for scripts and tools. A key is "aerostat_" and 64 hex
+//! API keys for scripts and tools. A key is "aerostatus_" and 64 hex
 //! characters. Only its SHA-256 is saved, like session tokens. Each key has
 //! scopes that say what it may read.
 
 use axum::http::HeaderMap;
 use sqlx::PgPool;
 
-pub const PREFIX: &str = "aerostat_";
+pub const PREFIX: &str = "aerostatus_";
+/// How keys started before 0.48. They keep working.
+const OLD_PREFIX: &str = "aerostat_";
 
 /// Reads /metrics.
 pub const METRICS: &str = "metrics";
@@ -35,9 +37,9 @@ pub fn from_headers(headers: &HeaderMap) -> Option<String> {
 }
 
 fn looks_valid(key: &str) -> bool {
-    key.len() == PREFIX.len() + 64
-        && key.starts_with(PREFIX)
-        && key[PREFIX.len()..].chars().all(|c| c.is_ascii_hexdigit())
+    key.strip_prefix(PREFIX)
+        .or_else(|| key.strip_prefix(OLD_PREFIX))
+        .is_some_and(|rest| rest.len() == 64 && rest.chars().all(|c| c.is_ascii_hexdigit()))
 }
 
 /// Whether the request carries a key that exists, has not expired and has
@@ -87,7 +89,9 @@ mod tests {
         assert_eq!(from_headers(&headers).as_deref(), Some(key.as_str()));
         headers.insert("authorization", HeaderValue::from_static("Basic abc"));
         assert_eq!(from_headers(&headers), None);
-        assert!(!looks_valid("aerostat_xyz"));
+        assert!(!looks_valid("aerostatus_xyz"));
+        assert!(looks_valid(&key.replace(PREFIX, OLD_PREFIX)));
+        assert!(!looks_valid(&key.replace(PREFIX, "other_")));
         assert_eq!(shown_prefix(&key).len(), PREFIX.len() + 6);
     }
 }

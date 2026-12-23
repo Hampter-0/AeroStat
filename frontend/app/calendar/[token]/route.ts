@@ -4,7 +4,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ tok
   try {
     res = await fetch(process.env.API_URL + '/api/calendar/' + encodeURIComponent(token), { cache: 'no-store' })
   } catch {
-    return new Response('AeroStat is not reachable right now.\n', { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' } })
+    return new Response('AeroStatus is not reachable right now.\n', { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' } })
   }
   if (!res.ok) {
     return new Response('Not found\n', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } })

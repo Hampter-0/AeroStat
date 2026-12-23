@@ -80,13 +80,13 @@ export default function TrustedProxiesForm({
           spellCheck={false}
         />
         <small className="field-hint">
-          AeroStat only believes the visitor address in X-Forwarded-For when it comes through one of these. Leave empty to trust your own reverse
+          AeroStatus only believes the visitor address in X-Forwarded-For when it comes through one of these. Leave empty to trust your own reverse
           proxy on this server, like before. Sign-in limits and the activity log use this address.
           {!isAdmin && ' Only an admin can change it.'}
         </small>
       </label>
       <p className="trusted-proxies-ip">
-        Your IP as AeroStat sees it: <strong>{seenText}</strong>
+        Your IP as AeroStatus sees it: <strong>{seenText}</strong>
       </p>
       {isAdmin && (
         <div className="trusted-proxies-actions">

@@ -64,8 +64,9 @@ export function defaultDescription(siteName: string): string {
 }
 
 export function envDefaults(): SiteConfig {
-  let siteName = 'AeroStat'
-  if (process.env.SITE_NAME) {
+  let siteName = 'AeroStatus'
+  // The old .env.example filled in the old product name, so that is not a name someone chose.
+  if (process.env.SITE_NAME && process.env.SITE_NAME !== 'AeroStat') {
     siteName = process.env.SITE_NAME
   }
   let accentColor = '#1678c2'

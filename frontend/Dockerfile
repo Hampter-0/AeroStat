@@ -16,13 +16,13 @@ ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     HOSTNAME=0.0.0.0 \
     PORT=3000
-RUN addgroup -S aerostat && adduser -S -G aerostat aerostat
+RUN addgroup -S aerostatus && adduser -S -G aerostatus aerostatus
 
-COPY --from=build --chown=aerostat:aerostat /app/.next/standalone ./
-COPY --from=build --chown=aerostat:aerostat /app/.next/static ./.next/static
-COPY --from=build --chown=aerostat:aerostat /app/public ./public
-COPY --from=build --chown=aerostat:aerostat /app/peer.mjs ./peer.mjs
+COPY --from=build --chown=aerostatus:aerostatus /app/.next/standalone ./
+COPY --from=build --chown=aerostatus:aerostatus /app/.next/static ./.next/static
+COPY --from=build --chown=aerostatus:aerostatus /app/public ./public
+COPY --from=build --chown=aerostatus:aerostatus /app/peer.mjs ./peer.mjs
 
-USER aerostat
+USER aerostatus
 EXPOSE 3000
 CMD ["node", "--import", "./peer.mjs", "server.js"]

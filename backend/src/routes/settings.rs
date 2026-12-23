@@ -275,7 +275,7 @@ fn svg_to_png(data: &[u8]) -> anyhow::Result<Vec<u8>> {
 }
 
 /// The email logo with its content type: the uploaded one, as PNG when it is
-/// an SVG, or the AeroStat logo when none is uploaded.
+/// an SVG, or the AeroStatus logo when none is uploaded.
 pub async fn email_logo_bytes(
     db: &sqlx::PgPool,
     scope: &Scope,
@@ -288,7 +288,7 @@ pub async fn email_logo_bytes(
 }
 
 /// The logo for emails: the uploaded one, as PNG when it is an SVG, or the
-/// AeroStat logo when none is uploaded.
+/// AeroStatus logo when none is uploaded.
 pub async fn email_logo(State(state): State<AppState>, scope: Scope) -> Result<Response, ApiError> {
     let (content_type, bytes) = email_logo_bytes(&state.db, &scope)
         .await

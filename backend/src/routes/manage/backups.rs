@@ -220,7 +220,7 @@ pub struct RestoreBody {
 
 #[derive(Serialize)]
 pub struct RestoreResult {
-    /// True when AeroStat restarts itself now (in Docker); otherwise the
+    /// True when AeroStatus restarts itself now (in Docker); otherwise the
     /// backend has to be restarted by hand.
     restarting: bool,
     safety_backup: String,
@@ -261,7 +261,7 @@ pub async fn restore(
         .ok_or(ApiError::NotFound)?;
     if backups::is_newer(&backup.version, CURRENT_VERSION) {
         return Err(ApiError::BadRequest(format!(
-            "This backup is from v{}, newer than this AeroStat (v{CURRENT_VERSION}). Update AeroStat first",
+            "This backup is from v{}, newer than this AeroStatus (v{CURRENT_VERSION}). Update AeroStatus first",
             backup.version
         )));
     }

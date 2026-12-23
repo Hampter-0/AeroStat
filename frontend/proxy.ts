@@ -1,13 +1,10 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { BASE_HEADER, PAGE_HEADER, pageCookie } from '@/lib/page-access'
 import { SESSION_COOKIE } from '@/lib/manage'
+import { readCookie } from '@/lib/old-names'
 
 function cookieValue(request: NextRequest, name: string): string {
-  const cookie = request.cookies.get(name)
-  if (!cookie) {
-    return ''
-  }
-  return cookie.value
+  return readCookie(request.cookies, name) || ''
 }
 
 interface PageLookup {

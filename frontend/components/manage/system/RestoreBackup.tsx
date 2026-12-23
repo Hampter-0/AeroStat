@@ -59,7 +59,7 @@ function RestartingScreen() {
     <div className="restore-screen" role="status" aria-live="polite">
       <div className="restore-screen-card">
         <span className="restore-spinner" aria-hidden="true" />
-        <h2>Backup restored, AeroStat is restarting</h2>
+        <h2>Backup restored, AeroStatus is restarting</h2>
         <p>{note}</p>
         <p className="field-hint">Your session belonged to the old data, so you sign in again.</p>
       </div>

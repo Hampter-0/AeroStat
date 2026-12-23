@@ -89,7 +89,7 @@ impl Kind {
 pub struct Backup {
     pub id: String,
     pub created_at: DateTime<Utc>,
-    /// The AeroStat version whose database this is.
+    /// The AeroStatus version whose database this is.
     pub version: String,
     pub kind: Kind,
     pub created_by: Option<String>,
@@ -242,7 +242,7 @@ pub async fn create(
     let now = Utc::now();
     let suffix: u16 = rand::random_range(0x1000..=0xffff);
     let id = format!(
-        "aerostat-{}-{}-{:x}",
+        "aerostatus-{}-{}-{:x}",
         now.format("%Y%m%d-%H%M%S"),
         kind.slug(),
         suffix
@@ -322,7 +322,7 @@ pub fn is_newer(version: &str, current: &str) -> bool {
 pub const MAX_UPLOAD_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
 /// Stores an uploaded dump. It must be a pg_dump file in custom format that
-/// pg_restore can read; the AeroStat version is read from inside it.
+/// pg_restore can read; the AeroStatus version is read from inside it.
 pub async fn import<S, E>(
     mut chunks: S,
     created_by: String,
@@ -341,7 +341,7 @@ where
     let now = Utc::now();
     let suffix: u16 = rand::random_range(0x1000..=0xffff);
     let id = format!(
-        "aerostat-{}-{}-{:x}",
+        "aerostatus-{}-{}-{:x}",
         now.format("%Y%m%d-%H%M%S"),
         Kind::Upload.slug(),
         suffix
@@ -354,7 +354,7 @@ where
         while let Some(chunk) = chunks.next().await {
             let chunk = chunk.map_err(|e| anyhow::anyhow!("The upload broke off: {e}"))?;
             if size == 0 && !chunk.is_empty() && !chunk.starts_with(b"PGDMP") {
-                anyhow::bail!("This is not an AeroStat backup. Upload a .dump file made by AeroStat or pg_dump --format=custom");
+                anyhow::bail!("This is not an AeroStatus backup. Upload a .dump file made by AeroStatus or pg_dump --format=custom");
             }
             size += chunk.len() as u64;
             if size > MAX_UPLOAD_BYTES {
@@ -455,7 +455,7 @@ async fn dump_version(config: &BackupConfig, path: &PathBuf) -> anyhow::Result<S
     }
     match newest {
         Some((_, version)) => Ok(version),
-        None => anyhow::bail!("This dump has no AeroStat data in it"),
+        None => anyhow::bail!("This dump has no AeroStatus data in it"),
     }
 }
 
@@ -662,7 +662,7 @@ const KEEP_UPDATE_BACKUPS: usize = 3;
 
 /// On start, before migrations: when this version runs for the first time on
 /// a database an older version made, back it up first. A failure is logged and
-/// the start goes on, so a missing pg_dump never keeps AeroStat down.
+/// the start goes on, so a missing pg_dump never keeps AeroStatus down.
 pub async fn before_update(db: &sqlx::PgPool, current: &str) {
     let previous: Option<String> = match sqlx::query_scalar::<_, Option<String>>(
         "SELECT CASE WHEN to_regclass('public.version_history') IS NULL THEN NULL ELSE '' END",
@@ -822,7 +822,7 @@ pub fn spawn_schedule(db: sqlx::PgPool, version: &'static str) {
                     if !failing {
                         backup_failed(
                             &db,
-                            "The scheduled backup failed. AeroStat tries again every hour."
+                            "The scheduled backup failed. AeroStatus tries again every hour."
                                 .to_string(),
                             &e,
                         );

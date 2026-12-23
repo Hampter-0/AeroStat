@@ -8,7 +8,7 @@ const POLL_MS = 2000
 const REQUEST_TIMEOUT_MS = 8000
 const SLOW_AFTER_MS = 5 * 60 * 1000
 
-const STEPS = ['Start the update', 'Download the new version', 'Restart AeroStat']
+const STEPS = ['Start the update', 'Download the new version', 'Restart AeroStatus']
 
 /**
  * Follows a running update and reloads the page when it ended. The panel itself restarts halfway,
@@ -63,7 +63,7 @@ export default function UpdateProgress({ from, to, startPhase }: { from: string;
   } else if (phase === 'restarting') {
     current = 2
   }
-  let title = 'Updating AeroStat'
+  let title = 'Updating AeroStatus'
   if (to) {
     title = 'Updating from v' + from + ' to v' + to
   }
@@ -92,7 +92,7 @@ export default function UpdateProgress({ from, to, startPhase }: { from: string;
         })}
       </ol>
       <p role="status">
-        {!slow && 'You keep seeing the old version until AeroStat restarts. This page reloads by itself when the update is done.'}
+        {!slow && 'You keep seeing the old version until AeroStatus restarts. This page reloads by itself when the update is done.'}
         {slow && 'This takes longer than usual. Run docker compose logs backend on the server to see what it is doing.'}
       </p>
     </div>

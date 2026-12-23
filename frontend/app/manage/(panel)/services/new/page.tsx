@@ -35,7 +35,7 @@ export default async function NewServicePage({ searchParams }: { searchParams: P
   return (
     <div className="manage-page">
       <BackLink href="/manage/services" label="Services" />
-      <PageHeader title="Add service" description="AeroStat starts checking it within a few seconds." />
+      <PageHeader title="Add service" description="AeroStatus starts checking it within a few seconds." />
       <section className="manage-panel">
         <ServiceForm groups={data.groups} service={null} defaultGroupId={defaultGroupId} certificateText={null} dockerHosts={dockerHosts} pages={data.pages} />
       </section>
