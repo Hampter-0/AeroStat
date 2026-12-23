@@ -38,6 +38,15 @@ pub(super) async fn card_image(
     link(settings, &format!("/og/card/{id}"))
 }
 
+/// The first line, and how many more there are.
+fn card_line(lines: &[String]) -> String {
+    match lines {
+        [] => String::new(),
+        [only] => only.trim_end_matches('.').to_string(),
+        [first, rest @ ..] => format!("{}, and {} more", first.trim_end_matches('.'), rest.len()),
+    }
+}
+
 pub(super) async fn event_card(db: &PgPool, event: &Event) -> Card {
     let times = Times::Email(site_settings::timezone(db).await);
     match event {
@@ -114,6 +123,28 @@ pub(super) async fn event_card(db: &PgPool, event: &Event) -> Card {
                 color: "amber",
                 headline: slow_headline(&labels),
                 subline,
+            }
+        }
+        Event::ServerLimit { service_id, lines } => {
+            let name = service_names(db, std::slice::from_ref(service_id))
+                .await
+                .remove(0);
+            Card {
+                icon: "alert",
+                color: "amber",
+                headline: format!("{name} needs attention"),
+                subline: card_line(lines),
+            }
+        }
+        Event::ServerNormal { service_id, lines } => {
+            let name = service_names(db, std::slice::from_ref(service_id))
+                .await
+                .remove(0);
+            Card {
+                icon: "check",
+                color: "green",
+                headline: format!("{name} is within its limits again"),
+                subline: card_line(lines),
             }
         }
         Event::ResponseNormal { services } => Card {

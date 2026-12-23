@@ -16,6 +16,7 @@ mod passkeys;
 mod password_reset;
 mod profile;
 mod roles;
+mod server_figures;
 mod service_tools;
 mod services;
 mod session;
@@ -202,6 +203,7 @@ pub fn router() -> Router<AppState> {
             "/services/{id}/response-times",
             get(service_tools::response_times),
         )
+        .route("/services/{id}/server", get(server_figures::get))
         .route("/response-times", get(service_tools::many_response_times))
         .route("/services/{id}/uptime", get(crate::routes::uptime::get_any))
         .route("/services/{id}/test", post(services::test_now))

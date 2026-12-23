@@ -162,6 +162,7 @@ pub async fn receive(
         status_code: None,
         error,
         details: None,
+        server: None,
     };
     crate::db::record(&state.db, &result)
         .await
@@ -213,6 +214,7 @@ async fn receive_alert(
         status_code: None,
         error,
         details: None,
+        server: None,
     };
     crate::db::record(&state.db, &result)
         .await

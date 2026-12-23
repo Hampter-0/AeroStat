@@ -200,6 +200,27 @@ pub(super) async fn content(
                 ids,
             )
         }
+        Event::ServerLimit { service_id, lines } | Event::ServerNormal { service_id, lines } => {
+            let name = service_names(db, std::slice::from_ref(service_id))
+                .await
+                .remove(0);
+            let details = lines.join("\n");
+            var("service", name.clone());
+            var("details", details.clone());
+            let (title, color) = if matches!(event, Event::ServerLimit { .. }) {
+                (format!("{name} needs attention"), YELLOW)
+            } else {
+                (format!("{name} is within its limits again"), GREEN)
+            };
+            // The figures are only in the panel, not on the status page.
+            (
+                title,
+                details,
+                color,
+                link(settings, &format!("/manage/services/{service_id}")),
+                Vec::new(),
+            )
+        }
         Event::ResponseNormal { services } => (
             normal_headline(&affected_labels(db, services).await),
             "Response times are within the limit again.".to_string(),

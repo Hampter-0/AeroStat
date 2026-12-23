@@ -59,7 +59,7 @@ pub struct Template {
     pub vars: &'static [(&'static str, &'static str, &'static str)],
 }
 
-pub const TEMPLATES: [Template; 21] = [
+pub const TEMPLATES: [Template; 23] = [
     Template {
         account: false,
         id: "service_down",
@@ -139,6 +139,36 @@ pub const TEMPLATES: [Template; 21] = [
         body: "Response times are within the limit again.",
         label: "Performance back to normal",
         vars: &[],
+    },
+    Template {
+        account: false,
+        id: "server_limit",
+        title: "{{ service }} needs attention",
+        body: "{{ details }}",
+        label: "Server over a limit",
+        vars: &[
+            ("service", "Service name", "web-1"),
+            (
+                "details",
+                "One line per figure that reached its limit",
+                "Disk / is 92% full, limit 90%.",
+            ),
+        ],
+    },
+    Template {
+        account: false,
+        id: "server_normal",
+        title: "{{ service }} is within its limits again",
+        body: "{{ details }}",
+        label: "Server within its limits again",
+        vars: &[
+            ("service", "Service name", "web-1"),
+            (
+                "details",
+                "One line per figure that is fine again",
+                "Disk / is 71% full.",
+            ),
+        ],
     },
     Template {
         account: false,

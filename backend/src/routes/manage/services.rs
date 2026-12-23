@@ -11,6 +11,7 @@ use crate::services::checker::{
     check_service, identity_from_pem, json_pointer, parse_headers, CheckableService, AUTH_TYPES,
     CHECK_COLUMNS, CHECK_TYPES, DNS_RECORD_TYPES, HTTP_METHODS,
 };
+use crate::services::exporters;
 use crate::state::AppState;
 
 const PERMISSION: &str = "services";
@@ -76,6 +77,14 @@ pub struct ServiceRow {
     has_client_key: bool,
     use_tls: bool,
     probe_query: Option<String>,
+    cpu_limit: Option<i32>,
+    memory_limit: Option<i32>,
+    disk_limit: Option<i32>,
+    temperature_limit: Option<i32>,
+    /// Only for people who may edit services, an address can hold a password.
+    extra_exporters: Option<String>,
+    /// The limits this server is over right now, in words.
+    server_warnings: Vec<String>,
     /// The secret of the push URL, only for people who may edit services.
     push_token: Option<String>,
     last_push_at: Option<chrono::DateTime<chrono::Utc>>,
@@ -168,6 +177,16 @@ pub struct ServiceBody {
     /// An SNMP OID, an MQTT topic or a gRPC service name.
     #[serde(default)]
     probe_query: Option<String>,
+    #[serde(default)]
+    cpu_limit: Option<i32>,
+    #[serde(default)]
+    memory_limit: Option<i32>,
+    #[serde(default)]
+    disk_limit: Option<i32>,
+    #[serde(default)]
+    temperature_limit: Option<i32>,
+    #[serde(default)]
+    extra_exporters: Option<String>,
     /// Left out or null sends to every channel.
     #[serde(default)]
     notify_channels: Option<Vec<String>>,
@@ -242,6 +261,11 @@ struct CleanService {
     client_key: Option<String>,
     use_tls: bool,
     probe_query: Option<String>,
+    cpu_limit: Option<i32>,
+    memory_limit: Option<i32>,
+    disk_limit: Option<i32>,
+    temperature_limit: Option<i32>,
+    extra_exporters: Option<String>,
     notify_channels: Option<Vec<String>>,
     resend_minutes: Option<i32>,
     description: Option<String>,
@@ -515,6 +539,11 @@ fn clean_service(body: ServiceBody) -> Result<CleanService, ApiError> {
         client_key: None,
         use_tls: false,
         probe_query: None,
+        cpu_limit: None,
+        memory_limit: None,
+        disk_limit: None,
+        temperature_limit: None,
+        extra_exporters: None,
         notify_channels,
         resend_minutes,
         description,
@@ -548,6 +577,8 @@ fn clean_service(body: ServiceBody) -> Result<CleanService, ApiError> {
         clean.url = clean_url(&body.url)?;
         clean.keyword = clean_text(body.keyword.clone(), 200, "keyword")?;
         clean.keyword_absent = clean.keyword.is_some() && body.keyword_absent;
+    } else if check_type == "server" {
+        clean_server_check(&body, &mut clean)?;
     } else if check_type == "tcp" {
         clean.url = clean_tcp_target(&body.url)?;
     } else if check_type == "ping" {
@@ -638,6 +669,75 @@ fn clean_protocol(body: &ServiceBody, clean: &mut CleanService) -> Result<(), Ap
     Ok(())
 }
 
+/// The exporters of a server, how to sign in and the limits.
+fn clean_server_check(body: &ServiceBody, clean: &mut CleanService) -> Result<(), ApiError> {
+    clean.url = clean_exporter(&body.url)?;
+    clean.upside_down = false;
+    let mut extra: Vec<String> = Vec::new();
+    for line in exporters::extra_addresses(body.extra_exporters.as_deref().unwrap_or("")) {
+        let url = clean_exporter(line)?;
+        if url != clean.url && !extra.contains(&url) {
+            extra.push(url);
+        }
+    }
+    if extra.len() > exporters::MAX_EXTRA {
+        return Err(ApiError::BadRequest(format!(
+            "Add at most {} more exporters",
+            exporters::MAX_EXTRA
+        )));
+    }
+    if !extra.is_empty() {
+        clean.extra_exporters = Some(extra.join("\n"));
+    }
+
+    clean_sign_in(body, clean)?;
+    clean.ignore_tls = body.ignore_tls;
+
+    for (limit, what) in [
+        (body.cpu_limit, "CPU"),
+        (body.memory_limit, "memory"),
+        (body.disk_limit, "disk"),
+    ] {
+        if limit.is_some_and(|limit| !(1..=100).contains(&limit)) {
+            return Err(ApiError::BadRequest(format!(
+                "The {what} limit must be between 1 and 100 percent"
+            )));
+        }
+    }
+    if body
+        .temperature_limit
+        .is_some_and(|limit| !(20..=150).contains(&limit))
+    {
+        return Err(ApiError::BadRequest(
+            "The temperature limit must be between 20 and 150 °C".into(),
+        ));
+    }
+    clean.cpu_limit = body.cpu_limit;
+    clean.memory_limit = body.memory_limit;
+    clean.disk_limit = body.disk_limit;
+    clean.temperature_limit = body.temperature_limit;
+    Ok(())
+}
+
+/// Exporters answer on /metrics, so "10.0.0.5:9100" is enough.
+fn clean_exporter(address: &str) -> Result<String, ApiError> {
+    let address = address.trim();
+    let full = if address.contains("://") {
+        address.to_string()
+    } else {
+        format!("http://{address}")
+    };
+    if full.chars().count() > 500 {
+        return Err(ApiError::BadRequest("The address is too long".into()));
+    }
+    let mut parsed = reqwest::Url::parse(&clean_url(&full)?)
+        .map_err(|_| ApiError::BadRequest("Enter an address like 10.0.0.5:9100".into()))?;
+    if parsed.path() == "/" {
+        parsed.set_path("/metrics");
+    }
+    Ok(parsed.to_string())
+}
+
 /// The password, token or key from the form, encrypted.
 fn seal_secret(body: &ServiceBody) -> Result<Option<String>, ApiError> {
     let Some(secret) = clean_text(body.auth_secret.clone(), MAX_SECRET_CHARS, "password")? else {
@@ -669,24 +769,7 @@ fn clean_request(body: &ServiceBody, clean: &mut CleanService) -> Result<(), Api
     }
     clean.http_method = method;
 
-    let auth_type = body.auth_type.trim().to_lowercase();
-    if !AUTH_TYPES.contains(&auth_type.as_str()) {
-        return Err(ApiError::BadRequest(
-            "Pick none, Basic or bearer token as the sign-in".into(),
-        ));
-    }
-    if auth_type == "basic" {
-        clean.auth_username = clean_text(body.auth_username.clone(), 200, "username")?;
-        if clean.auth_username.is_none() {
-            return Err(ApiError::BadRequest(
-                "Enter the username for Basic sign-in".into(),
-            ));
-        }
-    }
-    if auth_type != "none" {
-        clean.auth_secret = seal_secret(body)?;
-    }
-    clean.auth_type = auth_type;
+    clean_sign_in(body, clean)?;
 
     if !(0..=20).contains(&body.max_redirects) {
         return Err(ApiError::BadRequest(
@@ -735,6 +818,28 @@ fn clean_request(body: &ServiceBody, clean: &mut CleanService) -> Result<(), Api
             clean.client_key = Some(sealed);
         }
     }
+    Ok(())
+}
+
+fn clean_sign_in(body: &ServiceBody, clean: &mut CleanService) -> Result<(), ApiError> {
+    let auth_type = body.auth_type.trim().to_lowercase();
+    if !AUTH_TYPES.contains(&auth_type.as_str()) {
+        return Err(ApiError::BadRequest(
+            "Pick none, Basic or bearer token as the sign-in".into(),
+        ));
+    }
+    if auth_type == "basic" {
+        clean.auth_username = clean_text(body.auth_username.clone(), 200, "username")?;
+        if clean.auth_username.is_none() {
+            return Err(ApiError::BadRequest(
+                "Enter the username for Basic sign-in".into(),
+            ));
+        }
+    }
+    if auth_type != "none" {
+        clean.auth_secret = seal_secret(body)?;
+    }
+    clean.auth_type = auth_type;
     Ok(())
 }
 
@@ -944,7 +1049,8 @@ pub async fn list(
                auth_secret IS NOT NULL AS has_auth_secret, ignore_tls, timeout_seconds, max_redirects,
                upside_down, down_after_checks, retry_interval_seconds, paused_at, json_path,
                json_expected, http_proxy, client_cert, client_key IS NOT NULL AS has_client_key,
-               use_tls, probe_query,
+               use_tls, probe_query, cpu_limit, memory_limit, disk_limit, temperature_limit, extra_exporters,
+               ARRAY(SELECT message FROM server_warnings w WHERE w.service_id = services.id AND w.ended_at IS NULL ORDER BY w.started_at) AS server_warnings,
                push_token, last_push_at, notify_channels, resend_minutes, description, public_link,
                show_on_page,
                ARRAY(SELECT page_id FROM status_page_services sp WHERE sp.service_id = services.id ORDER BY page_id) AS page_ids
@@ -957,6 +1063,7 @@ pub async fn list(
         for service in &mut services {
             service.http_headers = None;
             service.http_proxy = None;
+            service.extra_exporters = None;
             service.push_token = None;
         }
     }
@@ -997,10 +1104,11 @@ pub async fn create(
             ignore_tls, timeout_seconds, max_redirects, upside_down, down_after_checks,
             retry_interval_seconds, json_path, json_expected, http_proxy, client_cert, client_key,
             notify_channels, resend_minutes, description, public_link, show_on_page,
-            use_tls, probe_query, push_token, push_started_at, sort_order)
+            use_tls, probe_query, cpu_limit, memory_limit, disk_limit, temperature_limit,
+            extra_exporters, push_token, push_started_at, sort_order)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19,
             $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $33, $34, $35, $36, $37,
-            $38, $39,
+            $38, $39, $40, $41, $42, $43, $44,
             CASE WHEN $3 IN ('push', 'alert') THEN $32 END, CASE WHEN $3 = 'push' THEN now() END,
             (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM services WHERE group_id IS NOT DISTINCT FROM $5))
         "#,
@@ -1044,6 +1152,11 @@ pub async fn create(
     .bind(service.show_on_page)
     .bind(service.use_tls)
     .bind(&service.probe_query)
+    .bind(service.cpu_limit)
+    .bind(service.memory_limit)
+    .bind(service.disk_limit)
+    .bind(service.temperature_limit)
+    .bind(&service.extra_exporters)
     .execute(&mut *tx)
     .await?;
     set_pages(&mut tx, &id, page_ids).await?;
@@ -1135,6 +1248,8 @@ pub async fn update(
             notify_channels = $33, resend_minutes = $34,
             description = $35, public_link = $36, show_on_page = $37,
             use_tls = $38, probe_query = $39,
+            cpu_limit = $40, memory_limit = $41, disk_limit = $42, temperature_limit = $43,
+            extra_exporters = $44,
             push_started_at = CASE WHEN $2 <> 'push' THEN NULL
                 WHEN check_type <> 'push' OR check_interval_seconds <> $11 THEN now()
                 ELSE push_started_at END,
@@ -1148,6 +1263,12 @@ pub async fn update(
         WHERE id = $12
         "#
     );
+    let moved: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM services WHERE id = $1 AND url <> $2)")
+            .bind(&id)
+            .bind(&service.url)
+            .fetch_one(&mut *tx)
+            .await?;
     let updated = sqlx::query(sqlx::AssertSqlSafe(query))
         .bind(&service.name)
         .bind(&service.check_type)
@@ -1188,11 +1309,19 @@ pub async fn update(
         .bind(service.show_on_page)
         .bind(service.use_tls)
         .bind(&service.probe_query)
+        .bind(service.cpu_limit)
+        .bind(service.memory_limit)
+        .bind(service.disk_limit)
+        .bind(service.temperature_limit)
+        .bind(&service.extra_exporters)
         .execute(&mut *tx)
         .await?
         .rows_affected();
     if updated == 0 {
         return Err(ApiError::NotFound);
+    }
+    if service.check_type != "server" || moved {
+        crate::services::server_stats::start_over(&mut tx, &id).await?;
     }
     set_pages(&mut tx, &id, page_ids).await?;
     tx.commit().await?;
@@ -1425,6 +1554,7 @@ pub async fn test_now(
             .map_err(ApiError::Internal)?;
         crate::notifications::after_check(&state.db, &id).await;
         crate::services::slow_checker::after_check(&state.db, &id).await;
+        crate::services::server_stats::after_check(&state.db, &result).await;
     }
     Ok(Json(TestResult {
         saved: !paused,

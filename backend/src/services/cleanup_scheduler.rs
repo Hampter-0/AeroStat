@@ -43,6 +43,9 @@ pub fn spawn(pool: PgPool, default_retention_days: i32) {
             {
                 tracing::error!("Activity log cleanup failed: {e}");
             }
+            if let Err(e) = super::server_stats::cleanup(&pool).await {
+                tracing::error!("Server figures cleanup failed: {e}");
+            }
             let cards = sqlx::query(
                 "DELETE FROM share_cards WHERE created_at < now() - make_interval(days => $1)",
             )

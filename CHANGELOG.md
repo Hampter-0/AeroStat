@@ -4,6 +4,22 @@ What changed in each release. The GitHub release for a version shows its section
 
 Add a section per release, newest first, with the version as the heading (`## 1.2.3`). Use `###` headings inside it, for example New, Fixes and Changes.
 
+## 0.46.0
+
+### New
+
+- **Check your servers.** The new check type **Server (CPU, memory, disk)** reads node_exporter on Linux or windows_exporter on Windows. The page of the service shows CPU, memory, disk space and network, with graphs of a day, week, month and year.
+- **Limits with a warning.** Choose from which percentage CPU, memory and disks give a warning, 90% by default. A server over a limit stays up, so it doesn't count as downtime. A short peak stays quiet, a warning needs three checks in a row.
+- **Drives and GPUs.** Add smartctl_exporter for the health and temperature of drives, and nvidia_gpu_exporter for the usage, memory and temperature of GPUs. A drive that says it is failing always gives a warning.
+- **New notification: Server limits.** It is on where **A service goes down** is on. The wording can be changed like the other messages.
+- **Only for you.** Figures and warnings show in the panel, never on the status page. A new server starts hidden from the status page.
+
+Exporters have no password of their own. Only let AeroStat reach their port, see [Servers](https://aerostatus.nl/docs/features/monitoring#servers) in the docs.
+
+### Fixes
+
+- **A host name that doesn't exist.** HTTP checks said "It did not answer" for an address that can't be found. They now say "The address could not be found".
+
 ## 0.45.0
 
 ### New
